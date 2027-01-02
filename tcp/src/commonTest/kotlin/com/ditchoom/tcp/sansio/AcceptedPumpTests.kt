@@ -33,8 +33,10 @@ import com.ditchoom.tcp.MockTcpClientConnection
 import com.ditchoom.tcp.OrderedWrites
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpEngine
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.tcpAvailable
@@ -85,7 +87,7 @@ class AcceptedPumpTests {
     fun aReadAndAWriteOfOneTurnNeverRunAtOnce() =
         runTest {
             val steps = Steps()
-            withContext(Dispatchers.Default) { echoing(SteppedConnection(steps)) }
+            withContext(Dispatchers.Default) { echoing(SteppedConnection(steps).asTestConnection()) }
             assertEquals(1, steps.most.load(), "steps of one pump inside at once")
         }
 
@@ -93,7 +95,7 @@ class AcceptedPumpTests {
     fun everyStepRunsOnOneViewOfTheSharedPool() =
         runTest {
             val steps = Steps(hold = Duration.ZERO)
-            withContext(Dispatchers.Default) { echoing(SteppedConnection(steps)) }
+            withContext(Dispatchers.Default) { echoing(SteppedConnection(steps).asTestConnection()) }
             val reader = steps.reader.load()
             assertNotNull(reader, "the reader ran")
             assertSame(reader, steps.writer.load(), "the reader and the writer share the pump's dispatcher")
@@ -155,8 +157,8 @@ class AcceptedPumpTests {
             try {
                 client.open(Dial("127.0.0.1", server.port()))
                 val accepted = withTimeout(10.seconds) { accepting.await() }
-                val closed = pool.async { echoing(accepted) }
-                withTimeout(30.seconds) { test(client, closed, accepted) }
+                val closed = pool.async { echoing(accepted.asTestConnection()) }
+                withTimeout(30.seconds) { test(client.asTestConnection(), closed, accepted.asTestConnection()) }
                 closed.cancelAndJoin()
             } finally {
                 client.close()
@@ -202,7 +204,7 @@ class AcceptedPumpTests {
     private class SteppedConnection(
         private val steps: Steps,
         private val inner: MockTcpClientConnection = MockTcpClientConnection(),
-    ) : TcpConnection by inner {
+    ) : TcpEngine by inner {
         private var reads = 0
 
         override val isOpen: Boolean get() = true

@@ -25,7 +25,7 @@ class TcpHalvesDoNotCompileTest {
     @Test
     fun theControlsCompile() {
         compiles("suspend fun f(c: TcpConnection): Outcome<Unit, Failure> = c.closeWrite()\n")
-        compiles("suspend fun f(c: TcpConnection) = c.close()\n")
+        compiles("suspend fun f(c: TcpConnection) = c.close(kotlin.time.Duration.INFINITE)\n")
         compiles("fun f(c: TcpConnection) = c.abort()\n")
         compiles("fun f(c: TcpConnection): BidiStream = c\n")
         compiles("fun f(c: TcpConnection): SendStream = c\n")

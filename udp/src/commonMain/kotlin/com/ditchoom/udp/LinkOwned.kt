@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
@@ -18,11 +19,12 @@ import com.ditchoom.sansio.group
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.shutdownReportOf
+import com.ditchoom.transport.unseenCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -30,6 +32,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -111,7 +114,10 @@ internal interface UdpBody {
 /**
  * One datagram socket (a link, or a `UdpSocket` channel) as its owner holds it. Every end may come twice or at once (the app
  * may close it while the owner ends it): the first end that gets in does the work, a later one answers
- * [OwnedEnd.Clean]. The graceful end sends what is queued and then closes; the immediate end drops the queue and closes, and says how
+ * [ShutdownReport.Clean.Confirmed] (it adds nothing to the first one's report).
+ *
+ * May it say Confirmed? Only when no datagram ever went to the system through it: UDP has no acknowledgement, so a datagram handed
+ * over is never seen arriving and the end says HandedOver of one; a socket that sent nothing says Confirmed. The graceful end sends what is queued and then closes; the immediate end drops the queue and closes, and says how
  * many datagrams per peer it dropped.
  *
  * Mid-end the app's calls on the link are refused (see [enter]), so the queue the end counts is the queue the end drops.
@@ -126,6 +132,9 @@ internal class OwnedUdp(
     private val clock: Clock,
 ) : Owned {
     private val lane = AtomicInt(IDLE)
+
+    /** Whether a datagram was ever handed to the system through this socket: then its end can never say Confirmed, for nobody sees it arrive. */
+    private val sentAny = AtomicBoolean(false)
     private val held = AtomicReference<Held?>(null)
 
     private class Held(
@@ -138,6 +147,17 @@ internal class OwnedUdp(
         place: Placed,
     ) {
         held.store(Held(owner, place))
+    }
+
+    /** A datagram was handed to the system (or the send may have been: anything but a drop that says nothing left). */
+    fun sent() {
+        sentAny.store(true)
+    }
+
+    /** [send] is what a channel's send answered: anything but a drop may have gone to the system. */
+    fun afterSend(send: DatagramSend): DatagramSend {
+        if (send !is DatagramSend.Dropped) sent()
+        return send
     }
 
     /** Whether it ended: every call of the app's is refused then. */
@@ -154,7 +174,7 @@ internal class OwnedUdp(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         val limit = limitOf(within)
         val end = gracefully()
         // Bounded here, and not by the owner's cancel: that one's limit may run on a test's virtual time (see [awaitGoneUntil]).
@@ -165,15 +185,16 @@ internal class OwnedUdp(
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd = immediately(why)
+    ): ShutdownReport = immediately(why)
 
     /**
      * Sends what is queued, then closes. Gives way to a cancel (the owner's limit): the end is left open, so the immediate end that
      * follows counts what is still queued.
      */
-    private suspend fun gracefully(): OwnedEnd {
-        if (!takeLane()) return OwnedEnd.Clean
+    private suspend fun gracefully(): ShutdownReport {
+        if (!takeLane()) return ShutdownReport.Clean.Confirmed
         var done = false
+        if (body.queuedNow().isNotEmpty()) sentAny.store(true)
         try {
             while (true) {
                 when (val sent = body.flushQueued()) {
@@ -193,8 +214,8 @@ internal class OwnedUdp(
     }
 
     /** Drops what is queued and closes now. Waits only for a call of the app's that is running. */
-    private suspend fun immediately(why: UnfinishedWhy): OwnedEnd {
-        if (!takeLane()) return OwnedEnd.Clean
+    private suspend fun immediately(why: UnfinishedWhy): ShutdownReport {
+        if (!takeLane()) return ShutdownReport.Clean.Confirmed
         return finish(why)
     }
 
@@ -213,16 +234,18 @@ internal class OwnedUdp(
     }
 
     /** Counts what is queued, drops it, closes, leaves the owner. The lane is [ENDING] on entry and [ENDED] on exit. */
-    private fun finish(why: UnfinishedWhy): OwnedEnd {
+    private fun finish(why: UnfinishedWhy): ShutdownReport {
         val queued = body.queuedNow()
         body.discardQueued()
         val closeFailed = body.closeSockets()
         lane.store(ENDED)
         val end =
             when {
-                queued.isNotEmpty() -> OwnedEnd.of(LinkUnfinished(at, why, queued.sumOf { it.notSent }, queued))
-                closeFailed != null -> OwnedEnd.of(LinkUnfinished(at, UnfinishedWhy.CloseFailed(closeFailed), 0, emptyList()))
-                else -> OwnedEnd.Clean
+                queued.isNotEmpty() -> shutdownReportOf(LinkUnfinished(at, why, queued.sumOf { it.notSent }, queued))
+                closeFailed != null -> shutdownReportOf(LinkUnfinished(at, UnfinishedWhy.CloseFailed(closeFailed), 0, emptyList()))
+                // A datagram that went to the system is never seen arriving: HandedOver. A socket that sent nothing has nothing to be missing.
+                sentAny.load() -> handedOver()
+                else -> ShutdownReport.Clean.Confirmed
             }
         held.load()?.let { it.owner.leave(it.place, end) }
         return end
@@ -245,12 +268,13 @@ internal class OwnedUdp(
                 is Shutdown.Graceful -> gracefullyWithin(how.within)
             }
         awaitGoneUntil(limit)
-        val said = if (end === OwnedEnd.Clean && !body.isGone) heldAtTheLimit() else end
-        return shutdownReportOf(said.unfinished, said.unseen)
+        val said = if (end is ShutdownReport.Clean && !body.isGone) heldAtTheLimit(end) else end
+        return said
     }
 
     /** Nothing was left unsent, but somebody still holds the socket: its port may be taken for as long as they do. */
-    private fun heldAtTheLimit(): OwnedEnd = OwnedEnd.of(LinkUnfinished(at, UnfinishedWhy.LimitReached, 0, emptyList()))
+    private fun heldAtTheLimit(ended: ShutdownReport): ShutdownReport =
+        shutdownReportOf(LinkUnfinished(at, UnfinishedWhy.LimitReached, 0, emptyList()), ended.unseenCount)
 
     private fun limitOf(within: Duration) = clock.now().after(within)
 
@@ -259,7 +283,7 @@ internal class OwnedUdp(
         if (!body.isGone) clock.awaitOrUntil(limit) { body.awaitGone() }
     }
 
-    private suspend fun gracefullyWithin(within: Duration): OwnedEnd =
+    private suspend fun gracefullyWithin(within: Duration): ShutdownReport =
         supervisorScope {
             val deadline = limitOf(within)
             val attempt = async { gracefully() }

@@ -154,6 +154,10 @@ val report = owner.shutdown(Shutdown.Graceful(30.seconds))
 if (report is ShutdownReport.Incomplete) report.unfinished.forEach { println(it) }
 ```
 
+A close that left nothing says `Clean`: `Clean.Confirmed` for an HTTP/3 connection whose every request got its answer and whose QUIC streams were all acknowledged, and for the listener;
+`Clean.HandedOver(n)` is what a WebTransport session on it says (the bytes of its streams are counted by the connection's own report). The table of what a normal close says, for each
+transport and platform, is in [error handling](../core-concepts/error-handling.md#what-a-close-reports).
+
 On the client, `Http3Connection.close(how)` does the same for one connection: a graceful close takes no new request and waits for the
 ones in flight (close every `Http3Response`: an open one keeps its request in flight). A request body that is cancelled half way
 resets the request with `H3_REQUEST_CANCELLED`, and one that throws with `H3_INTERNAL_ERROR`, so the server never reads a cut upload

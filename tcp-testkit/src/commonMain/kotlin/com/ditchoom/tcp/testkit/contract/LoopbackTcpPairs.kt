@@ -78,7 +78,7 @@ class LoopbackTcpPairs :
             for (j in serving) j.cancel()
             serving.joinAll()
             serving.clear()
-            for (c in made) c.close()
+            for (c in made) c.abort()
             made.clear()
             for (l in listeners) l.stopAccepting()
             listeners.clear()

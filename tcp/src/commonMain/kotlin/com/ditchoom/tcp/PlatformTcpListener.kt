@@ -15,7 +15,7 @@ interface PlatformTcpListener {
     suspend fun bind(
         at: BindTo,
         backlog: Backlog = Backlog.OsDefault,
-    ): Flow<TcpConnection>
+    ): Flow<TcpEngine>
 
     fun isListening(): Boolean
 

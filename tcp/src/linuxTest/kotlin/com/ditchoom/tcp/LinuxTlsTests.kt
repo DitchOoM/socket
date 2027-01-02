@@ -34,7 +34,7 @@ class LinuxTlsTests {
                 ),
             ) {
                 val socket = this
-                assertTrue(socket.isOpen, "TLS socket should be open")
+                assertTrue(socket.life() == TcpConnectionLife.Open, "TLS socket should be open")
                 socket.write { writeText("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n") }.orThrow()
                 val response = socket.readString(deadline = 5.seconds)
                 assertTrue(response.startsWith("HTTP/"), "Should receive HTTP response over TLS")

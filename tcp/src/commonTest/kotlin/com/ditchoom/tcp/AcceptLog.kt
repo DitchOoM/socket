@@ -42,11 +42,14 @@ internal class AcceptLog {
     private fun at() = "+${origin.elapsedNow()}"
 
     /** Registers this test's own client, after its `open()`. */
-    suspend fun client(socket: TcpConnection) {
+    suspend fun client(socket: TcpEngine) {
         val ports = Ports(client = socket.localPort(), server = socket.remotePort())
         lock.withLock { lines += "${at()} this test's client connected from local port ${ports.client} to ${ports.server}; $socket" }
         clientPorts.complete(ports)
     }
+
+    /** [client] for a connection an app holds. */
+    suspend fun client(socket: TcpConnection) = client(socket.engine)
 
     /** A step of this test's client, e.g. "wrote 10 bytes", in the same timeline. */
     suspend fun note(what: String) {
@@ -55,7 +58,7 @@ internal class AcceptLog {
 
     /** Runs [handle] on an accepted [socket]; if it throws, rethrows with this log as the message. */
     suspend fun <R> serve(
-        socket: TcpConnection,
+        socket: TcpEngine,
         handle: suspend () -> R,
     ): R {
         val ports = Ports(client = socket.remotePort(), server = socket.localPort())
@@ -75,6 +78,12 @@ internal class AcceptLog {
             throw AssertionError(describe(number, ports), e)
         }
     }
+
+    /** [serve] for a connection an app holds. */
+    suspend fun <R> serve(
+        socket: TcpConnection,
+        handle: suspend () -> R,
+    ): R = serve(socket.engine, handle)
 
     /** The log so far, for an assertion message on the client side. */
     suspend fun describe(): String = lock.withLock { lines.joinToString("\n  ", prefix = "accept log:\n  ") }
@@ -99,6 +108,14 @@ internal class AcceptLog {
 }
 
 /** [serveEach], with every accepted socket and any handler failure recorded in [log]. */
+@kotlin.jvm.JvmName("serveEachEngineLogged")
+internal suspend fun Flow<TcpEngine>.serveEach(
+    log: AcceptLog,
+    handle: suspend (TcpEngine) -> Unit,
+) = serveEach { client -> log.serve(client) { handle(client) } }
+
+/** [serveEach] for the connections of an owner's listener. */
+@kotlin.jvm.JvmName("serveEachConnection")
 internal suspend fun Flow<TcpConnection>.serveEach(
     log: AcceptLog,
     handle: suspend (TcpConnection) -> Unit,

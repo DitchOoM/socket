@@ -2024,7 +2024,7 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.tcp/SocketNetwor
         final fun <get-system>(): com.ditchoom.io.testkit.edge/HostSystem // com.ditchoom.testkit.net/FakeNetwork.system.<get-system>|<get-system>(){}[0]
 
     final fun addressOf(kotlin/String): kotlin/String // com.ditchoom.testkit.net/FakeNetwork.addressOf|addressOf(kotlin.String){}[0]
-    final fun allocateClient(com.ditchoom.tcp/TcpConfig, com.ditchoom.transport/DialRoute): com.ditchoom.tcp/TcpClientConnection // com.ditchoom.testkit.net/FakeNetwork.allocateClient|allocateClient(com.ditchoom.tcp.TcpConfig;com.ditchoom.transport.DialRoute){}[0]
+    final fun allocateClient(com.ditchoom.tcp/TcpConfig, com.ditchoom.transport/DialRoute): com.ditchoom.tcp/TcpClientEngine // com.ditchoom.testkit.net/FakeNetwork.allocateClient|allocateClient(com.ditchoom.tcp.TcpConfig;com.ditchoom.transport.DialRoute){}[0]
     final fun allocateServer(com.ditchoom.tcp/TcpConfig): com.ditchoom.tcp/PlatformTcpListener // com.ditchoom.testkit.net/FakeNetwork.allocateServer|allocateServer(com.ditchoom.tcp.TcpConfig){}[0]
     final fun announce(com.ditchoom.network/NetworkState) // com.ditchoom.testkit.net/FakeNetwork.announce|announce(com.ditchoom.network.NetworkState){}[0]
     final fun changeNetwork() // com.ditchoom.testkit.net/FakeNetwork.changeNetwork|changeNetwork(){}[0]
@@ -2506,16 +2506,20 @@ final class com.ditchoom.testkit/StrictSegmentsError : kotlin/AssertionError { /
         final fun <get-misuses>(): kotlin.collections/List<kotlin/Throwable> // com.ditchoom.testkit/StrictSegmentsError.misuses.<get-misuses>|<get-misuses>(){}[0]
 }
 
-open class com.ditchoom.testkit/FakeTcpConnection : com.ditchoom.tcp/TcpConnection { // com.ditchoom.testkit/FakeTcpConnection|null[0]
+open class com.ditchoom.testkit/FakeTcpConnection : com.ditchoom.tcp/TcpEngine { // com.ditchoom.testkit/FakeTcpConnection|null[0]
     constructor <init>(com.ditchoom.io/Deadline = ..., com.ditchoom.io/Deadline = ...) // com.ditchoom.testkit/FakeTcpConnection.<init>|<init>(com.ditchoom.io.Deadline;com.ditchoom.io.Deadline){}[0]
     constructor <init>(com.ditchoom.io/Deadline, com.ditchoom.io/Deadline, com.ditchoom.io/Clocks) // com.ditchoom.testkit/FakeTcpConnection.<init>|<init>(com.ditchoom.io.Deadline;com.ditchoom.io.Deadline;com.ditchoom.io.Clocks){}[0]
 
+    final val connection // com.ditchoom.testkit/FakeTcpConnection.connection|{}connection[0]
+        final fun <get-connection>(): com.ditchoom.tcp/TcpConnection // com.ditchoom.testkit/FakeTcpConnection.connection.<get-connection>|<get-connection>(){}[0]
     final val readPolicy // com.ditchoom.testkit/FakeTcpConnection.readPolicy|{}readPolicy[0]
         final fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.testkit/FakeTcpConnection.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     final val sent // com.ditchoom.testkit/FakeTcpConnection.sent|{}sent[0]
         final fun <get-sent>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.testkit/FakeTcpConnection.sent.<get-sent>|<get-sent>(){}[0]
     final val writePolicy // com.ditchoom.testkit/FakeTcpConnection.writePolicy|{}writePolicy[0]
         final fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.testkit/FakeTcpConnection.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+    open val given // com.ditchoom.testkit/FakeTcpConnection.given|{}given[0]
+        open fun <get-given>(): com.ditchoom.tcp/EngineGiven // com.ditchoom.testkit/FakeTcpConnection.given.<get-given>|<get-given>(){}[0]
     open val isOpen // com.ditchoom.testkit/FakeTcpConnection.isOpen|{}isOpen[0]
         open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.testkit/FakeTcpConnection.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
     open val scopedReads // com.ditchoom.testkit/FakeTcpConnection.scopedReads|{}scopedReads[0]
@@ -2536,6 +2540,7 @@ open class com.ditchoom.testkit/FakeTcpConnection : com.ditchoom.tcp/TcpConnecti
     final fun stallReads() // com.ditchoom.testkit/FakeTcpConnection.stallReads|stallReads(){}[0]
     final fun stallSends(com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.testkit/FakeTcpConnection.stallSends|stallSends(com.ditchoom.buffer.ByteCount){}[0]
     open fun abort() // com.ditchoom.testkit/FakeTcpConnection.abort|abort(){}[0]
+    open fun arrivalAtClose(): com.ditchoom.tcp/ArrivalAtClose // com.ditchoom.testkit/FakeTcpConnection.arrivalAtClose|arrivalAtClose(){}[0]
     open suspend fun close() // com.ditchoom.testkit/FakeTcpConnection.close|close(){}[0]
     open suspend fun closeWrite(): com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/TransferFailed> // com.ditchoom.testkit/FakeTcpConnection.closeWrite|closeWrite(){}[0]
     open suspend fun localPort(): com.ditchoom.tcp/ConnectionPort // com.ditchoom.testkit/FakeTcpConnection.localPort|localPort(){}[0]

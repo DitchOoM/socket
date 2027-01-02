@@ -123,7 +123,7 @@ private suspend fun bulk(
     val t1 = System.nanoTime()
     val a1 = allocatedBytes()
     val c1 = cpuNanos()
-    client.close()
+    client.abort()
     server.close()
     serverScope.cancel()
     val gotMib = got.toDouble() / (1 shl 20)
@@ -184,7 +184,7 @@ private suspend fun rtt(
     }
     val a1 = allocatedBytes()
     val c1 = cpuNanos()
-    client.close()
+    client.abort()
     server.close()
     serverScope.cancel()
     lat.sort()

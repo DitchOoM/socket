@@ -117,7 +117,7 @@ internal abstract class EpollTcpConnection(
     protected val config: TcpConfig,
     /** Where its seats run. */
     private val loops: ChannelLoopGroup,
-) : TcpConnection,
+) : TcpEngine,
     KernelAcks,
     SendProgress,
     LoopReceivable,
@@ -160,6 +160,11 @@ internal abstract class EpollTcpConnection(
     final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, { config.sendBudget }) { config.bufferFactory }
 
     final override val port: FeedPort = SeatFeedPort(this)
+
+    override val given: EngineGiven get() = EngineGiven.of(EnginePart.By(this), EnginePart.No, EnginePart.By(this))
+
+    /** What the kernel's send queue shows (see [unackedBytes]): the count, or [ArrivalAtClose.Unseen] once the descriptor is closed. */
+    override fun arrivalAtClose(): ArrivalAtClose = arrival()
 
     final override val linkSeat: TcpSeat get() = seat
     final override val linkClock: Clock get() = config.clocks.monotonic
@@ -628,7 +633,7 @@ internal class EpollTcpClientConnection(
     private val binding: NetworkBinding,
     private val contexts: LinuxTlsContexts = LinuxTlsContexts.Process,
 ) : EpollTcpConnection(config, TcpSeat.loops),
-    TcpClientConnection {
+    TcpClientEngine {
     /** The channel of the attempt that won, ended by a close as well as by its own outcome. */
     private suspend fun dialled(to: Dial) =
         raceUnlessClosed(closeRequested, closeWon = { it.close() }) {

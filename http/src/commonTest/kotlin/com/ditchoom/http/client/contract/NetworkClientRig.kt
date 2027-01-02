@@ -234,7 +234,7 @@ internal class NetworkClientRig(
             for ((i, piece) in script.body.withIndex()) {
                 if (script.end == ResponseEnd.CutMidBody && i == script.body.lastIndex) {
                     say(piece.take(1))
-                    this@answerHttp11.close()
+                    this@answerHttp11.abort()
                     return@readEach
                 }
                 say(if (chunked) "${piece.length.toString(16)}\r\n$piece\r\n" else piece)

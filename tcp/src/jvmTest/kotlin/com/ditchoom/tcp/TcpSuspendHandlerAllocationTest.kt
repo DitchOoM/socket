@@ -158,7 +158,10 @@ class TcpSuspendHandlerAllocationTest {
             // The client takes the echo with a callback too, on its own codec (see TcpLoopCallbackAllocationTest).
             val echoed = AtomicLong(0L)
             val clientCodec = TickCodec(WireSize.exact(32.bytes), DecodeCost.Parse)
-            check(wire.client.receiveFrames(clientCodec) { _: Tick, _ -> echoed.incrementAndGet() } == TcpReceiving.Receiving)
+            check(
+                wire.client.asTestConnection().receiveFrames(clientCodec) { _: Tick, _ -> echoed.incrementAndGet() } ==
+                    TcpReceiving.Receiving,
+            )
             val out =
                 Tick().also {
                     it.id = 1

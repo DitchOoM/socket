@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial

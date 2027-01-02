@@ -69,7 +69,7 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 ### Core Types (in `com.ditchoom.transport`)
 
-- `TcpConnection` - The connection interface: a `BidiStream` (`ByteIn`, `ByteOut`, `closeWrite()` = a FIN with reads still open) plus the socket's facts (`localPort()`, `remotePort()`, `tls`, `stats()`). It ends with `close()` (graceful: drains) or `abort()` (a reset); TCP has no `reset(code)` and no `stop(code)`, and the compiler refuses both. `connectTcp { }` dials one
+- `TcpConnection` - The connection interface: a `BidiStream` (`ByteIn`, `ByteOut`, `closeWrite()` = a FIN with reads still open) plus the socket's facts (`localPort()`, `remotePort()`, `tls`, `stats()`). It ends with `close(within)` (graceful: waits, at most that long, and answers a `ShutdownReport`) or `abort()` (a reset); TCP has no `reset(code)` and no `stop(code)`, and the compiler refuses both. `connectTcp { }` dials one
 - `TcpListener` - Server that emits `Flow<TcpConnection>` from `bind()`
 - `TcpClientConnection` - The not-yet-connected connection `TcpConnection.allocate()` hands back; `open(port, hostname)` dials it
 - `SocketOptions` - TCP options (keepAlive, buffer sizes; no-delay is always on)

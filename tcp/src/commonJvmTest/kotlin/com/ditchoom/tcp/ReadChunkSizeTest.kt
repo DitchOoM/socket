@@ -81,7 +81,7 @@ class ReadChunkSizeTest {
     }
 
     private fun assertReadsHoldTheChunk(
-        newSocket: (TcpConfig) -> TcpClientConnection,
+        newSocket: (TcpConfig) -> TcpClientEngine,
         chunk: Int =
             TransportConfig.Default
                 .leaked()

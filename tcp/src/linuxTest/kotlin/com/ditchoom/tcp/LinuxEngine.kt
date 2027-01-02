@@ -32,13 +32,13 @@ internal enum class LinuxEngine {
     Ring,
     ;
 
-    fun client(config: TcpConfig): TcpClientConnection =
+    fun client(config: TcpConfig): TcpClientEngine =
         when (this) {
             Epoll -> EpollTcpClientConnection(config, NetworkBinding.DefaultRoute)
             Ring -> LinuxTcpConnection(config)
         }
 
-    fun client(transport: TransportConfig = TransportConfig.Default): TcpClientConnection = client(TcpConfig.client(transport))
+    fun client(transport: TransportConfig = TransportConfig.Default): TcpClientEngine = client(TcpConfig.client(transport))
 
     fun listener(config: TcpConfig = TcpConfig.Default): PlatformTcpListener =
         when (this) {
@@ -49,11 +49,11 @@ internal enum class LinuxEngine {
     suspend fun connected(
         dial: Dial,
         config: TransportConfig = TransportConfig.Default,
-    ): TcpClientConnection = client(config).also { it.open(dial) }
+    ): TcpClientEngine = client(config).also { it.open(dial) }
 }
 
 /** The answer of [ask] about the connection's own descriptor, whichever engine carries it. */
-internal fun <T> TcpConnection.askDescriptor(ask: (fd: Int) -> T): T =
+internal fun <T> TcpEngine.askDescriptor(ask: (fd: Int) -> T): T =
     when (this) {
         is EpollTcpConnection -> withDescriptorOr<Answer<T>>(Answer.Closed) { Answer.Of(ask(it)) }.orThrow()
         is LinuxSocketWrapper -> withDescriptorNow(ask)
@@ -76,7 +76,7 @@ private sealed interface Answer<out T> {
 }
 
 /** Whether the kernel takes more of this connection's bytes now. */
-internal fun TcpConnection.takesMoreNow(): Boolean =
+internal fun TcpEngine.takesMoreNow(): Boolean =
     askDescriptor { fd ->
         memScoped {
             val asked = alloc<pollfd>()
@@ -91,7 +91,7 @@ internal fun TcpConnection.takesMoreNow(): Boolean =
  * the socket takes no more. The sender's room comes only from an acknowledgement, so from here on none arrives until the peer reads: a write
  * that waits for room waits for good, where before it, the peer's delayed acknowledgements and window updates free room in turns.
  */
-internal fun TcpConnection.sendSideIsStill(): Boolean =
+internal fun TcpEngine.sendSideIsStill(): Boolean =
     !takesMoreNow() &&
         askDescriptor { fd ->
             memScoped {
@@ -109,7 +109,7 @@ private const val TCP_INFO = 11
 private const val TCP_INFO_WORDS = 26
 
 /** Whether a write of this connection waits for the socket. */
-internal fun TcpConnection.hasAWriteWaiting(): Boolean =
+internal fun TcpEngine.hasAWriteWaiting(): Boolean =
     when (this) {
         is LinuxTcpConnection -> parkedWriteUserDataForTest() != 0L
         else -> !takesMoreNow()
@@ -125,3 +125,15 @@ internal object OpenSockets {
         awaitDescriptorClosesEnded()
     }
 }
+
+/** [askDescriptor] of the engine under this connection. */
+internal fun <T> TcpConnection.askDescriptor(ask: (fd: Int) -> T): T = engine.askDescriptor(ask)
+
+/** [takesMoreNow] of the engine under this connection. */
+internal fun TcpConnection.takesMoreNow(): Boolean = engine.takesMoreNow()
+
+/** [sendSideIsStill] of the engine under this connection. */
+internal fun TcpConnection.sendSideIsStill(): Boolean = engine.sendSideIsStill()
+
+/** [hasAWriteWaiting] of the engine under this connection. */
+internal fun TcpConnection.hasAWriteWaiting(): Boolean = engine.hasAWriteWaiting()

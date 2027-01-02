@@ -6,8 +6,11 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -23,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -47,7 +51,7 @@ class UdpOwnerTests {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             val channel = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
             assertTrue(channel.isOpen)
-            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown())
             assertFalse(channel.isOpen, "the owner's end closed the channel")
         }
 
@@ -60,12 +64,41 @@ class UdpOwnerTests {
                 assertNotNull(
                     okOf(owner.openUdp(Dial("127.0.0.1", server.localAddress.port.number), from = BindTo.loopback(LocalPort.Ephemeral))),
                 )
-            assertSame(ShutdownReport.Clean, client.close(Shutdown.Graceful()))
+            assertSame(ShutdownReport.Clean.Confirmed, client.close(Shutdown.Graceful()))
             assertFalse(client.isOpen)
-            assertSame(ShutdownReport.Clean, client.close(Shutdown.Immediate), "a second end says nothing more")
+            assertSame(ShutdownReport.Clean.Confirmed, client.close(Shutdown.Immediate), "a second end says nothing more")
             assertTrue(server.isOpen, "closing one channel leaves the owner's others")
-            assertSame(ShutdownReport.Clean, owner.shutdown(Shutdown.Immediate))
+            assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown(Shutdown.Immediate))
             assertFalse(server.isOpen)
+        }
+
+    @Test
+    fun aChannelThatSentADatagramIsHandedOverAndNeverConfirmed() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val server = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
+            val sent =
+                assertNotNull(
+                    okOf(owner.openUdp(Dial("127.0.0.1", server.localAddress.port.number), from = BindTo.loopback(LocalPort.Ephemeral))),
+                )
+            val silent =
+                assertNotNull(
+                    okOf(owner.openUdp(Dial("127.0.0.1", server.localAddress.port.number), from = BindTo.loopback(LocalPort.Ephemeral))),
+                )
+            val payload = BufferFactory.Default.allocate(1.bytes)
+            payload.writeByte(1)
+            payload.resetForRead()
+            assertSame(DatagramSend.Sent, sent.send(payload))
+            assertSame(
+                ShutdownReport.Clean.Confirmed,
+                silent.close(Shutdown.Graceful()),
+                "it sent nothing: there is nothing to have arrived",
+            )
+            assertEquals(
+                1,
+                assertIs<ShutdownReport.Clean.HandedOver>(sent.close(Shutdown.Graceful()), "UDP has no acknowledgement").connections,
+            )
+            assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown(), "the bound channel left sent nothing")
         }
 
     @Test
@@ -75,14 +108,14 @@ class UdpOwnerTests {
             val channel = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
             channel.close()
             assertFalse(channel.isOpen)
-            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown())
         }
 
     @Test
     fun anOpenOnAnOwnerThatEndedAnswersScopeEndedAndOpensNothing() =
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown())
             assertIs<ScopeEnded>(failureOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
             assertIs<ScopeEnded>(failureOf(owner.openUdp(Dial("127.0.0.1", 9), from = BindTo.loopback(LocalPort.Ephemeral))))
         }
@@ -114,7 +147,7 @@ class UdpOwnerTests {
             }
             assertFalse(assertNotNull(seen).isOpen)
             assertTrue(other.isOpen, "a throw ends only the channel whose block threw")
-            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown())
         }
 
     @Test
@@ -128,7 +161,7 @@ class UdpOwnerTests {
                 assertIs<NoDatagramEngine>(failureOf(opened))
             } else {
                 assertTrue(link.local.port > 0, "the system chose a port")
-                assertSame(ShutdownReport.Clean, owner.shutdown())
+                assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown())
                 assertTrue(link.owned.isEnded)
             }
         }

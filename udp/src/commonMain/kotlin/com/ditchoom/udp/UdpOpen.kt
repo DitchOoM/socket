@@ -14,12 +14,15 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.DatagramReceipt
+import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.LinkBesideVpn
 import com.ditchoom.io.datagram.LinkDialRefused
@@ -141,6 +144,17 @@ private class OwnedAnyPeer(
     OwnedChannel {
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = on.told(inner.receiveStep(handler))
 
+    override fun send(
+        to: SocketAddress,
+        payload: ReadBuffer,
+    ): DatagramSend = send(to, payload, DatagramSendOptions.Default)
+
+    override fun send(
+        to: SocketAddress,
+        payload: ReadBuffer,
+        options: DatagramSendOptions,
+    ): DatagramSend = owned.afterSend(inner.send(to, payload, options))
+
     override fun close() {
         owned.closeNow()
     }
@@ -154,6 +168,13 @@ private class OwnedOnePeer(
     OwnedChannel {
     override suspend fun receiveStep(handler: DatagramHandler): ReceiveStep = on.told(inner.receiveStep(handler))
 
+    override fun send(payload: ReadBuffer): DatagramSend = send(payload, DatagramSendOptions.Default)
+
+    override fun send(
+        payload: ReadBuffer,
+        options: DatagramSendOptions,
+    ): DatagramSend = owned.afterSend(inner.send(payload, options))
+
     override fun close() {
         owned.closeNow()
     }
@@ -164,14 +185,25 @@ private class OwnedMulticast(
     override val owned: OwnedUdp,
 ) : MulticastDatagramChannel by inner,
     OwnedChannel {
+    override fun send(
+        to: SocketAddress,
+        payload: ReadBuffer,
+    ): DatagramSend = send(to, payload, DatagramSendOptions.Default)
+
+    override fun send(
+        to: SocketAddress,
+        payload: ReadBuffer,
+        options: DatagramSendOptions,
+    ): DatagramSend = owned.afterSend(inner.send(to, payload, options))
+
     override fun close() {
         owned.closeNow()
     }
 }
 
 /**
- * Ends this channel on its own, [how], and answers its report: always [ShutdownReport.Clean] for a channel (its sends are not queued)
- * unless the close itself failed, or the socket was still held at the limit. The channel leaves its owner. Safe to call twice.
+ * Ends this channel on its own, [how], and answers its report: [ShutdownReport.Clean.Confirmed] for a channel that sent nothing and [ShutdownReport.Clean.HandedOver] of one once
+ * it sent a datagram (its sends are not queued, and nobody sees a datagram arrive), unless the close itself failed, or the socket was still held at the limit. The channel leaves its owner. Safe to call twice.
  *
  * It returns once the system has the socket back, so the same port can be bound again at once. That takes a receive that is waiting a
  * moment to end; a handler that does not return holds the socket, and then this returns at [how]'s limit (for [Shutdown.Immediate] the

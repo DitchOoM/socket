@@ -132,7 +132,7 @@ class Http3WebTransportFacadeTest {
                     val reply = withTimeout(10.seconds) { stream.read { readString() } }
                     assertEquals("echo:hello", reply.value())
                 } finally {
-                    assertEquals(ShutdownReport.Clean, session.close())
+                    assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(session.close()).connections)
                 }
             }
         }
@@ -154,7 +154,12 @@ class Http3WebTransportFacadeTest {
                             .Graceful(30.seconds),
                     )
                 assertIs<End.PeerClosed>(session.awaitEnd(), "the server ended the session it was asked to wind down")
-                assertEquals(com.ditchoom.transport.ShutdownReport.Clean, report, "the session finished in flight: nothing was left")
+                // The session is the connection's to count (its bytes are in the connection's report), and the connection saw every byte acknowledged.
+                assertEquals(
+                    com.ditchoom.transport.ShutdownReport.Clean.Confirmed,
+                    report,
+                    "the session finished in flight: nothing was left",
+                )
             }
         }
 
@@ -211,7 +216,7 @@ class Http3WebTransportFacadeTest {
                                 .Graceful(60.seconds),
                         )
                     }
-                assertEquals(com.ditchoom.transport.ShutdownReport.Clean, report)
+                assertEquals(com.ditchoom.transport.ShutdownReport.Clean.Confirmed, report)
             }
         }
 

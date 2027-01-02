@@ -27,7 +27,7 @@ import kotlin.time.Duration
  * that was cancelled with a part out goes on from a copy in the engine's own queue ([writesLeft]). A connection this side closed answers
  * `End.WeClosed`; any other I/O failure ends as a write's does ([linkEnd]); a cancellation is not an outcome.
  */
-internal suspend inline fun TcpConnection.endingOurDirection(
+internal suspend inline fun TcpEngine.endingOurDirection(
     writesLeft: () -> Unit,
     block: () -> Unit,
 ): Outcome<Unit, TransferFailed> {
@@ -74,7 +74,7 @@ internal suspend fun PackingWriter.finishWithin(
  * What a throw from the half-close came to. A closed connection is ours ([End.WeClosed]) only when this side closed it: one the
  * reads already saw lost (platforms close it themselves then) ended with the peer's reset, which is what is answered.
  */
-internal fun TcpConnection.closeWriteEnd(e: Throwable): End =
+internal fun TcpEngine.closeWriteEnd(e: Throwable): End =
     if (e is TransportException && e.failure is ClosedFault) {
         when (val lost = lossSeenByReads()) {
             is LinkLoss.Seen -> lost.end
@@ -84,7 +84,7 @@ internal fun TcpConnection.closeWriteEnd(e: Throwable): End =
         linkEnd(e)
     }
 
-private fun TcpConnection.lossSeenByReads(): LinkLoss {
+private fun TcpEngine.lossSeenByReads(): LinkLoss {
     val reads = scopedReads
     return if (reads is ChunkedReads) reads.lossSeen() else LinkLoss.NotSeen
 }

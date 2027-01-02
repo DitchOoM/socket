@@ -28,8 +28,9 @@ import com.ditchoom.tcp.ByteStreamLink
 import com.ditchoom.tcp.LinkCounts
 import com.ditchoom.tcp.MockTcpClientConnection
 import com.ditchoom.tcp.OrderedWrites
-import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpEngine
 import com.ditchoom.tcp.TcpReads
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
@@ -58,7 +59,7 @@ class ResetUnderAMachinesWriteTests {
             val told = Told()
             val counts = Counts()
             ByteStreamLink(
-                ResetUnderAWrite(),
+                ResetUnderAWrite().asTestConnection(),
                 counts,
             ).writeAll(listOf("head ".toReadBuffer(), "body ".toReadBuffer(), "tail".toReadBuffer()), told)
             assertEquals(0, told.written, "writes told as written")
@@ -75,7 +76,7 @@ class ResetUnderAMachinesWriteTests {
                     // The peer says nothing, so only the write can end the link: a link that hides its failure waits here for ever.
                     withTimeout(10.seconds) {
                         Session(Speaks(ending), Limits.Default, Reconnect.Never)
-                            .runOn(ResetUnderAWrite().transport(TransportConfig.Default))
+                            .runOn(ResetUnderAWrite().asTestConnection().transport(TransportConfig.Default))
                             .last
                     }
                 }
@@ -86,7 +87,7 @@ class ResetUnderAMachinesWriteTests {
     /** A connection whose peer resets under every write, and sends nothing. */
     private class ResetUnderAWrite(
         private val inner: MockTcpClientConnection = MockTcpClientConnection(),
-    ) : TcpConnection by inner {
+    ) : TcpEngine by inner {
         override val isOpen: Boolean get() = true
 
         override val scopedReads: TcpReads =

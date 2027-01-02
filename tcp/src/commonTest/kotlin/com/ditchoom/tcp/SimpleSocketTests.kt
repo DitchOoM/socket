@@ -103,7 +103,7 @@ class SimpleSocketTests {
                         clientToServer.write { writeText(index.toString()) }.orThrow()
                         val read = clientToServer.readString()
                         assertEquals("ack $index", read)
-                        clientToServer.close()
+                        clientToServer.closeInBackground()
                     }.orReturn { error("no connection: $it") }
             }
             processedClients.lockWithTimeout()
@@ -118,7 +118,7 @@ class SimpleSocketTests {
             val server = net.server()
             val text = "yolo swag lyfestyle"
             var serverToClientPort = 0
-            var acceptedSocket: TcpConnection? = null
+            var acceptedSocket: TcpEngine? = null
             val serverToClientMutex = Mutex(locked = true)
             val flow = net.bindLoopback(server)
             val accepts = AcceptLog()
@@ -141,7 +141,7 @@ class SimpleSocketTests {
             assertTrue(serverPort > 0, "No port ($serverPort) number from server")
             val clientToServer = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             clientToServer.open(Dial(FAKE_SERVER, serverPort))
-            accepts.client(clientToServer)
+            accepts.client(clientToServer.asTestConnection())
             clientToServer.writeOrThrow(text.toReadBuffer(), 1.seconds)
             accepts.note("client wrote ${text.length} bytes: $clientToServer")
             try {
@@ -167,7 +167,7 @@ class SimpleSocketTests {
             val text = "yolo swag lyfestyle"
             val server = net.server()
             var serverToClientPort = 0
-            var acceptedSocket: TcpConnection? = null
+            var acceptedSocket: TcpEngine? = null
             val serverToClientMutex = Mutex(locked = true)
             val acceptedClientFlow = net.bindLoopback(server)
             val accepts = AcceptLog()
@@ -189,7 +189,7 @@ class SimpleSocketTests {
             val serverPort = server.port().number
             assertTrue(serverPort > 0, "No port number from server")
             clientToServer.open(Dial(FAKE_SERVER, serverPort))
-            accepts.client(clientToServer)
+            accepts.client(clientToServer.asTestConnection())
             val buffer =
                 try {
                     clientToServer.readBuffer(5.seconds)
@@ -219,7 +219,7 @@ class SimpleSocketTests {
         val text = "yolo swag lyfestyle"
         val text2 = "old mac donald had a farm"
         var serverToClientPort = 0
-        var acceptedSocket: TcpConnection? = null
+        var acceptedSocket: TcpEngine? = null
         val serverToClientMutex = Mutex(locked = true)
         val acceptedClientFlow = net.bindLoopback(server)
         launch {
@@ -262,8 +262,8 @@ class SimpleSocketTests {
      * race and no dependence on OS tooling. `close()` is synchronous, so these hold immediately.
      */
     private fun assertSocketsClosed(
-        client: TcpConnection,
-        accepted: TcpConnection?,
+        client: TcpEngine,
+        accepted: TcpEngine?,
         server: PlatformTcpListener,
     ) {
         assertFalse(client.isOpen, "client socket reports open after close() — FD not released")

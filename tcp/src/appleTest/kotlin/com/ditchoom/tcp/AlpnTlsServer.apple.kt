@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, kotlinx.cinterop.ExperimentalForeignApi::class)
 
 package com.ditchoom.tcp
 
@@ -63,7 +63,7 @@ internal actual suspend fun startAlpnTlsServer(
              * (NULL), or the protocol's UTF-8 octets as hex. The library reads the same call, so this is what it saw.
              */
             override fun clientSaw(socket: TcpConnection): String {
-                val wrapper = socket as? NWSocketWrapper ?: return "not a Network.framework connection: $socket"
+                val wrapper = socket.engine as? NWSocketWrapper ?: return "not a Network.framework connection: $socket"
                 val picked = nw_helper_tls_negotiated_protocol(wrapper.connection) ?: return "NULL (no protocol negotiated)"
                 return "octets " + picked.encodeToByteArray().joinToString(" ") { (it.toInt() and 0xff).toString(16) }
             }

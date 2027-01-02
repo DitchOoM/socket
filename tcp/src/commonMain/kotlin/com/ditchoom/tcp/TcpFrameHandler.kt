@@ -127,9 +127,9 @@ fun <T, C> TcpConnection.receiveFrames(
         inRead = { TcpReceiving.NotReceiving.AlreadyReading },
         over = { end -> TcpReceiving.NotReceiving.Ended(end) },
     ) { given ->
-        when (this) {
-            is LoopReceivable -> installOnLoop(feed, given)
-            else -> feed.runOnWorkers(this)
+        when (val loop = engine.given.loop) {
+            is EnginePart.By -> loop.part.installOnLoop(feed, given)
+            EnginePart.No -> feed.runOnWorkers(this)
         }
     }
 }

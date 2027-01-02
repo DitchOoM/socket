@@ -62,6 +62,7 @@ import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.TlsIdentity
@@ -154,7 +155,7 @@ class MainActivity : Activity() {
                 firstRequestsDone()
             } finally {
                 request.freeIfNeeded()
-                client.close()
+                client.close(Shutdown.DEFAULT_WITHIN)
                 tcpServer.stopAccepting()
                 tcpEcho.cancel()
             }
@@ -263,8 +264,8 @@ class MainActivity : Activity() {
                 }.getOrElse { error("the QUIC server was not served: $it") }
             } finally {
                 tcpRequest.freeIfNeeded()
-                client.close()
-                codecClient.close()
+                client.close(Shutdown.DEFAULT_WITHIN)
+                codecClient.close(Shutdown.DEFAULT_WITHIN)
                 tcpServer.stopAccepting()
                 codecServer.stopAccepting()
                 tcpEcho.cancel()
@@ -289,7 +290,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             // The other side went away at the end of the workload.
         } finally {
-            peer.close()
+            peer.close(Shutdown.DEFAULT_WITHIN)
         }
     }
 
@@ -319,7 +320,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             // The other side went away at the end of the workload.
         } finally {
-            peer.close()
+            peer.close(Shutdown.DEFAULT_WITHIN)
         }
     }
 

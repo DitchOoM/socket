@@ -4,6 +4,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.within
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -24,18 +26,24 @@ import com.ditchoom.transport.Counted
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.askedClose
+import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.isDrain
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
@@ -74,13 +82,17 @@ class TcpUnfinished internal constructor(
 /** What a connection owes at one moment. */
 private class Owing(
     val notSent: Long,
-    val sentNoAck: Counted,
+    val delivery: ArrivalAtClose,
 )
 
 /**
  * A TCP connection as its owner holds it. Every end may come twice or at once (a handler may close it while the owner
  * ends it): the first graceful end issues the close, the immediate end resets, and each answers from
  * what the connection owed when it began.
+ *
+ * May it say Confirmed? Only when the engine's [ArrivalAtClose] is `All` (the kernel's or Network.framework's acknowledgement counter,
+ * read after the goodbye showed nothing unacknowledged); `Unseen` (JVM, Android, Node, or a counter that can no longer be read) is
+ * HandedOver of one.
  */
 internal class OwnedTcp(
     val connection: TcpConnection,
@@ -92,6 +104,14 @@ internal class OwnedTcp(
 ) : Owned,
     TcpOwnership {
     private val held = AtomicReference<Held?>(null)
+
+    /** What the connection owed when a read or a send found the peer's or the network's cut after our ask: once the link is over, what was queued is dropped. */
+    private val owingAtCut = AtomicReference<Owing?>(null)
+
+    init {
+        (reads as? ChunkedReads)?.onCutAfterClose { owingAtCut.compareAndSet(null, owing()).let { } }
+    }
+
     private val over = CompletableDeferred<End>()
     private val closeIssued = AtomicBoolean(false)
     private val threwTold = AtomicBoolean(false)
@@ -111,29 +131,89 @@ internal class OwnedTcp(
     /** The link is over (its final close ran): it leaves its owner, and an end that waits for it goes on. */
     fun ended(end: End) {
         over.complete(end)
-        held.load()?.let { it.owner.leave(it.place, cutAtClose()) }
+        held.load()?.let { it.owner.leave(it.place, leftWhenOver(end)) }
     }
 
-    /** What the background part of a graceful close cut, for a system that can lose the end of an answered write there. */
-    private fun cutAtClose(): OwnedEnd =
-        when (val left = if (connection is LeavesAtClose) connection.leftAtClose() else AtClose.Nothing) {
-            AtClose.Nothing -> OwnedEnd.Clean
-            is AtClose.Cut -> OwnedEnd.of(TcpUnfinished(at, left.why, 0L.bytes, Counted.NotVisible))
+    /** What the link's own end leaves for its owner: a peer that reset it, or a break, is a peer gone (what [gracefully] says too); our own ends are as before. */
+    private fun leftWhenOver(end: End): ShutdownReport =
+        when (end) {
+            End.PeerFinished, End.WeFinished, is End.WeClosed -> leftAtOurEnd(end)
+            is End.PeerClosed, is End.PeerReset, is End.Lost, is End.Truncated, is End.Overrun ->
+                unfinishedBy(
+                    UnfinishedWhy.PeerGone(end),
+                    owing(),
+                )
+            else -> cutAtClose(end)
         }
 
-    private fun owing(): Owing {
-        val acks = connection as? KernelAcks
-        val unacked = acks?.unackedBytes() ?: -1L
-        return Owing(
-            connection.scopedSends.owedBytes(),
-            if (unacked >= 0L) Counted.Known(unacked.bytes) else Counted.NotVisible,
-        )
-    }
+    /**
+     * The goodbye ended the link ([end] is ours or the peer's finish). The link's end is ours from our ask on, so a reset or a loss that a
+     * read or a send found after it is not in [end]: it is asked of the reads, and a peer that was gone is reported as gone, also when
+     * nothing of ours was left to send.
+     */
+    private fun leftAtOurEnd(end: End): ShutdownReport =
+        when (val cut = (connection.scopedReads as? ChunkedReads)?.cutAfterClose() ?: LinkLoss.NotSeen) {
+            is LinkLoss.Seen -> unfinishedBy(UnfinishedWhy.PeerGone(cut.end), owingAtCut.load() ?: owing())
+            LinkLoss.NotSeen -> cutAtClose(end)
+        }
+
+    /** What the background part of a graceful close cut, for a system that can lose the end of an answered write there. */
+    private fun cutAtClose(end: End): ShutdownReport =
+        when (val left = leftAtClose()) {
+            AtClose.Nothing -> gracefulEnd(end, connection.scopedSends.owedBytes(), connection.engine.arrivalAtClose())
+            is AtClose.Cut -> shutdownReportOf(TcpUnfinished(at, left.why, 0L.bytes, counted(connection.engine.arrivalAtClose())))
+        }
+
+    /** What the engine's close left undelivered, for an engine that can tell; else nothing is known to be missing. */
+    private fun leftAtClose(): AtClose =
+        when (val leaves = connection.engine.given.leaves) {
+            EnginePart.No -> AtClose.Nothing
+            is EnginePart.By -> leaves.part.leftAtClose()
+        }
+
+    private fun owing(): Owing = Owing(connection.scopedSends.owedBytes(), connection.engine.arrivalAtClose())
+
+    private fun counted(delivery: ArrivalAtClose): Counted =
+        when (delivery) {
+            ArrivalAtClose.All -> Counted.Known(0L.bytes)
+            is ArrivalAtClose.Missing -> delivery.bytes
+            ArrivalAtClose.Unseen -> Counted.NotVisible
+        }
+
+    /**
+     * The goodbye finished ([end] is ours or the peer's finish): what the engine knows of the last bytes is the report. Bytes known missing
+     * are left, and the type has no word for "closed while unacknowledged", so the honest nearest is named: the peer's finish before it
+     * acknowledged them is `PeerGone`, our own end with them still in the system is the goodbye's limit.
+     */
+    private fun gracefulEnd(
+        end: End,
+        notSent: Long,
+        delivery: ArrivalAtClose,
+    ): ShutdownReport =
+        when {
+            notSent > 0L || delivery is ArrivalAtClose.Missing ->
+                shutdownReportOf(
+                    TcpUnfinished(
+                        at,
+                        if (end ==
+                            End.PeerFinished
+                        ) {
+                            UnfinishedWhy.PeerGone(end)
+                        } else {
+                            UnfinishedWhy.LimitReached
+                        },
+                        notSent.bytes,
+                        counted(delivery),
+                    ),
+                )
+            delivery === ArrivalAtClose.Unseen -> handedOver()
+            else -> ShutdownReport.Clean.Confirmed
+        }
 
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         if (by.isDrain()) runDrain()
         return gracefully(CloseAsker.Owner(by))
     }
@@ -141,7 +221,7 @@ internal class OwnedTcp(
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd = immediately(CloseAsker.Owner(by), why)
+    ): ShutdownReport = immediately(CloseAsker.Owner(by), why)
 
     /**
      * Our own "please move": runs once, right before a drain's graceful end. What it throws is told to the observer
@@ -162,17 +242,39 @@ internal class OwnedTcp(
         if (!over.isCompleted && closeIssued.compareAndSet(expectedValue = false, newValue = true)) {
             val owed = connection.scopedSends.owedBytes()
             reads?.askedClose(if (owed > 0L) CloseWaits.OwedWrites else CloseWaits.Nothing, by)
-            connection.close()
+            connection.engine.close()
             if (reads == null) over.complete(End.WeClosed(EndCode.None))
         }
     }
 
-    /** Said goodbye and closed: what is written leaves first, in the background; answers when the link is over. Gives way to a cancel. */
-    private suspend fun gracefully(by: CloseAsker): OwnedEnd {
-        askClose(by)
+    /** What the connection owed when an [aborting] cut it: set once, and the wait of a close that is cut by it ends with it. */
+    private val owingAtAbort = AtomicReference<Owing?>(null)
+
+    /**
+     * [TcpConnection.abort] was called: a close that waits ends now, and reports that it was cut, with what the connection owed at that
+     * moment. Never suspends; any thread; once the link is over, or after the first call, it does nothing.
+     */
+    fun aborting() {
+        if (over.isCompleted) return
+        if (owingAtAbort.compareAndSet(null, owing())) over.complete(End.WeReset(EndCode.None))
+    }
+
+    /**
+     * Said goodbye and closed: what is written leaves first, in the background; answers when the link is over. Gives way to a cancel, which
+     * leaves the goodbye to finish in the background. A connection whose reads are not ours (a test's fake, an outsider's) has no end to
+     * watch: its engine's own close is the end, so that runs apart from the caller, where an [aborting] can still end the wait.
+     */
+    private suspend fun gracefully(by: CloseAsker): ShutdownReport {
+        if (reads == null) {
+            val apart = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
+            apart.launch(start = CoroutineStart.UNDISPATCHED) { askClose(by) }
+        } else {
+            askClose(by)
+        }
         val end = over.await()
+        owingAtAbort.load()?.let { return unfinishedBy(UnfinishedWhy.Immediate, it) }
         return when (end) {
-            End.PeerFinished, End.WeFinished, is End.WeClosed -> cutAtClose()
+            End.PeerFinished, End.WeFinished, is End.WeClosed -> leftAtOurEnd(end)
             else -> unfinishedBy(UnfinishedWhy.PeerGone(end), owing())
         }
     }
@@ -181,25 +283,33 @@ internal class OwnedTcp(
     private fun immediately(
         by: CloseAsker,
         why: UnfinishedWhy,
-    ): OwnedEnd {
+    ): ShutdownReport {
+        // A close that waits on this connection ends with it, and reports that it was cut.
+        if (why === UnfinishedWhy.Immediate) aborting()
         val before = owing()
         reads?.askedClose(CloseWaits.Immediate, by)
-        connection.abort()
+        connection.engine.abort()
         if (reads == null) over.complete(End.WeReset(EndCode.None))
         return unfinishedBy(why, before)
     }
 
+    /**
+     * The connection was cut, or the peer or the network ended it, for [why]. What is missing is what this side still owed and what the
+     * engine knows of the system's part. A peer that is gone is always reported, also when nothing was missing (it then says so: nothing
+     * unsent, and the acknowledgement count known as zero, or not visible); a cut that lost nothing is `Clean.Confirmed`, or `Clean.HandedOver` where the
+     * engine cannot see what arrived.
+     */
     private fun unfinishedBy(
         why: UnfinishedWhy,
         owing: Owing,
-    ): OwnedEnd {
-        val acked = owing.sentNoAck
-        val missing = owing.notSent > 0L || (acked is Counted.Known && acked.bytes.inWholeBytes > 0L)
+    ): ShutdownReport {
+        val sentNoAck = counted(owing.delivery)
+        val missing = owing.notSent > 0L || owing.delivery is ArrivalAtClose.Missing
         return when {
-            missing -> OwnedEnd.of(TcpUnfinished(at, why, owing.notSent.bytes, acked))
+            missing || why is UnfinishedWhy.PeerGone -> shutdownReportOf(TcpUnfinished(at, why, owing.notSent.bytes, sentNoAck))
             // Nobody can see whether the last bytes arrived, and the end was not the peer's answer to our goodbye.
-            acked is Counted.NotVisible -> OwnedEnd.unseen()
-            else -> OwnedEnd.Clean
+            owing.delivery === ArrivalAtClose.Unseen -> handedOver()
+            else -> ShutdownReport.Clean.Confirmed
         }
     }
 
@@ -225,12 +335,19 @@ internal class OwnedTcp(
             when (how) {
                 Shutdown.Immediate -> immediately(CloseAsker.App, UnfinishedWhy.Immediate)
                 is Shutdown.Graceful ->
-                    clock.within(how.within, { withContext(NonCancellable) { immediately(CloseAsker.App, UnfinishedWhy.LimitReached) } }) {
+                    if (how.within == Duration.INFINITE) {
                         gracefully(CloseAsker.App)
+                    } else {
+                        clock.within(
+                            how.within,
+                            { withContext(NonCancellable) { immediately(CloseAsker.App, UnfinishedWhy.LimitReached) } },
+                        ) {
+                            gracefully(CloseAsker.App)
+                        }
                     }
             }
         held.load()?.let { it.owner.leave(it.place, end) }
-        return shutdownReportOf(end.unfinished, end.unseen)
+        return end
     }
 
     override fun toString(): String = "OwnedTcp($at)"
@@ -254,6 +371,7 @@ internal suspend fun TcpConnection.takenOnto(
         return null
     }
     owned.placedOn(owner, place)
+    closedBy(owned)
     reads?.heldBy(owned)
     reads?.onEnded { owned.ended(it) }
     return owned
@@ -275,22 +393,4 @@ internal suspend fun ConnectionScope.holding(
 ): Outcome<TcpConnection, ScopeEnded> {
     val owned = connection.takenOnto(this, connection.linkName(), onThrow)
     return if (owned != null) Outcome.ok(connection) else Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
-}
-
-/**
- * Delivers: ends this connection on its own, waiting up to [within] for what was written to arrive, and answers its report:
- * [ShutdownReport.Clean], or what it left undelivered as a [TcpUnfinished]. It says what was written, says goodbye (under TLS:
- * close_notify first) and closes; what is left at [within] ends as with [abort], a reset, and with [Duration.INFINITE] nothing is
- * cut, however long it takes. The connection leaves its owner. Safe to call twice. `close()` without an argument returns at
- * once and reports nothing; [abort] cuts.
- *
- * A program that ends right after a close must use this one and wait for its answer: a `close()`, or a connect block that returned,
- * goes on in the background, and what is still in the process when it exits is lost.
- */
-suspend fun TcpConnection.close(within: Duration): ShutdownReport {
-    val owned = (scopedReads as? TcpReads)?.ownership as? OwnedTcp
-    if (owned != null) return owned.closeAlone(Shutdown.Graceful(within))
-    // A connection no owner holds (a test's fake): the plain close, and nothing to report.
-    close()
-    return ShutdownReport.Clean
 }

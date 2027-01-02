@@ -30,7 +30,7 @@ interface SocketNetwork {
     fun allocateClient(
         config: TcpConfig,
         route: DialRoute,
-    ): TcpClientConnection
+    ): TcpClientEngine
 
     /** The networks [allocateClient] can put a socket on, asked anew for each dial that may not use all of them. */
     fun networksHere(): NetworksHere = NetworksHere.CannotChoose

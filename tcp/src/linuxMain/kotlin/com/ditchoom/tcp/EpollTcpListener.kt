@@ -39,7 +39,7 @@ internal class EpollTcpListener(
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
-    ): Flow<TcpConnection> = accepting.bind(at, backlog)
+    ): Flow<TcpEngine> = accepting.bind(at, backlog)
 
     override fun isListening(): Boolean = accepting.isListening()
 
@@ -111,7 +111,7 @@ internal class EpollListenerEngine(
     override fun plain(
         fd: Int,
         config: TcpConfig,
-    ): TcpConnection = accepted(fd, config)
+    ): TcpEngine = accepted(fd, config)
 
     /** The connection owns [fd] once it is made, not before: until then a failure closes it here. */
     private fun accepted(
@@ -128,7 +128,7 @@ internal class EpollListenerEngine(
         config: TcpConfig,
         tls: LinuxServerTls,
         arrival: Arrival,
-    ): TcpConnection = accepted(fd, config).also { it.acceptTls(tls, arrival) }
+    ): TcpEngine = accepted(fd, config).also { it.acceptTls(tls, arrival) }
 
     override fun close() {
         when (val was = socket.getAndSet(Socket.Closed)) {

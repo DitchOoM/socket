@@ -78,7 +78,7 @@ class SocketGoneTests {
                 testScheduler.runCurrent()
                 assertFalse(closing.isCompleted, "$how returned while the socket was held")
                 socket.gone.tell()
-                assertSame(ShutdownReport.Clean, closing.await(), "$how")
+                assertSame(ShutdownReport.Clean.Confirmed, closing.await(), "$how")
             }
         }
 
@@ -111,7 +111,7 @@ class SocketGoneTests {
             delay(2.hours)
             assertFalse(closing.isCompleted, "the limit ran on the test's virtual time")
             socket.gone.tell()
-            assertSame(ShutdownReport.Clean, closing.await())
+            assertSame(ShutdownReport.Clean.Confirmed, closing.await())
         }
 
     /** The clock does not start at zero, where a limit that wraps would look like a late one. */
@@ -128,7 +128,7 @@ class SocketGoneTests {
             clock.awaitSleeperUntil(Duration.INFINITE)
             assertFalse(closing.isCompleted, "it returned while the socket was held")
             socket.gone.tell()
-            assertSame(ShutdownReport.Clean, closing.await())
+            assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(closing.await(), "its queued datagram was handed over").connections)
         }
 
     @Test
@@ -139,6 +139,6 @@ class SocketGoneTests {
             testScheduler.runCurrent()
             assertFalse(closing.isCompleted, "it returned while the socket was held")
             socket.gone.tell()
-            assertSame(ShutdownReport.Clean, closing.await())
+            assertSame(ShutdownReport.Clean.Confirmed, closing.await())
         }
 }

@@ -83,7 +83,7 @@ class CorePublicSurfaceTests {
                         }.orFail()
                 assertContentEquals(payload(), reply)
                 assertIs<QuicConnectionLife.Open>(client.life())
-                assertEquals(ShutdownReport.Clean, client.close())
+                assertEquals(ShutdownReport.Clean.Confirmed, client.close())
                 assertIs<QuicConnectionEnd.Closed.ByUs.App>(assertIs<QuicConnectionLife.Ended>(client.life()).end)
                 assertIs<End.PeerClosed>(
                     withTimeout(WAIT) { serverEnd.await() },

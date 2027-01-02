@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.testkit.app
 
 import com.ditchoom.outcome.LossKind
@@ -13,10 +15,10 @@ fun AppReplay.loseAfterDelivery(
     connection: TcpConnection,
     why: LossKind,
 ) {
-    if (connection is NetSocket) connection.loseAfterDelivery(why)
+    (connection.engine as? NetSocket)?.loseAfterDelivery(why)
 }
 
 /** Ends [connection] with a reset of the path, after the bytes the peer wrote before have arrived. */
 fun AppReplay.resetAfterDelivery(connection: TcpConnection) {
-    if (connection is NetSocket) connection.resetAfterDelivery()
+    (connection.engine as? NetSocket)?.resetAfterDelivery()
 }

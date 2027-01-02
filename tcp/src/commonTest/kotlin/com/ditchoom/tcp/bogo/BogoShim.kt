@@ -138,7 +138,7 @@ internal class BogoShim(
             try {
                 exchange(connection, flags, index, resumed)?.let { return it }
             } finally {
-                connection.close()
+                connection.abort()
             }
         }
         return ShimAnswer.Passed
@@ -383,8 +383,8 @@ internal class BogoShim(
                 b.join()
             }
         } finally {
-            toRunner.close()
-            toServer.close()
+            toRunner.abort()
+            toServer.abort()
         }
         return wire
     }

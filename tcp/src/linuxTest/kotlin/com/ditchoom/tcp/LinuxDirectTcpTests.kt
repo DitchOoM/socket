@@ -68,11 +68,11 @@ internal abstract class LinuxDirectTcpContract(
 ) {
     protected suspend fun <T> withPair(
         config: TransportConfig = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
-        block: suspend (client: TcpConnection, peer: TcpConnection) -> T,
+        block: suspend (client: TcpEngine, peer: TcpEngine) -> T,
     ): T {
         val server = engine.listener()
         val accepted = server.bindLoopback()
-        val serverSide = CompletableDeferred<TcpConnection>()
+        val serverSide = CompletableDeferred<TcpEngine>()
         val collection = CoroutineScope(Dispatchers.Default).launch { accepted.collect { serverSide.complete(it) } }
         val client = engine.client(config)
         try {
@@ -98,7 +98,7 @@ internal abstract class LinuxDirectTcpContract(
 
     /** Reads exactly [size] bytes from [from], handing every byte to [onByte] with its stream index. */
     private suspend fun drain(
-        from: TcpConnection,
+        from: TcpEngine,
         size: Int,
         onByte: (index: Int, value: Byte) -> Unit,
     ) {
@@ -429,7 +429,7 @@ internal abstract class LinuxDirectTcpContract(
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val server = engine.listener()
             val accepted = server.bindLoopback()
-            val serverSide = CompletableDeferred<TcpConnection>()
+            val serverSide = CompletableDeferred<TcpEngine>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val raw = connectRawTcpPeer(server.port().number)
             val side = serverSide.await()

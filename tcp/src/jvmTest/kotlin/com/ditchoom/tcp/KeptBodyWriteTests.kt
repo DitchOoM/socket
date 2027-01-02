@@ -54,7 +54,9 @@ class KeptBodyWriteTests {
                 val flow = server.bindLoopback()
                 val serving =
                     CoroutineScope(Dispatchers.Default).launch {
-                        flow.serveEach { peer -> Session(KeptEcho(header), Limits.Default, Reconnect.Never).runOn(peer.transport(config)) }
+                        flow.serveEach { peer ->
+                            Session(KeptEcho(header), Limits.Default, Reconnect.Never).runOn(peer.asTestConnection().transport(config))
+                        }
                     }
                 val client = TcpConnection.allocate(config.withConnectTimeout(5.seconds))
                 client.open(Dial("127.0.0.1", server.port()))

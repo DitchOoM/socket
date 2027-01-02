@@ -146,7 +146,10 @@ internal class DatagramLinkHandle internal constructor(
         if (!owned.enter()) return closedSend
         try {
             val result = link.send(outbox)
-            if (result is SendResult.Took) outbox.consume(result.count)
+            if (result is SendResult.Took) {
+                outbox.consume(result.count)
+                if (result.count > 0) owned.sent()
+            }
             return result
         } finally {
             owned.exit()
@@ -167,7 +170,8 @@ internal class DatagramLinkHandle internal constructor(
     val queuedCount: Int get() = outbox.count
 
     /**
-     * Ends this link on its own, [how], and answers its report: [ShutdownReport.Clean], or what it left queued as a [LinkUnfinished].
+     * Ends this link on its own, [how], and answers its report: [ShutdownReport.Clean.Confirmed] for a link that sent nothing, [ShutdownReport.Clean.HandedOver] once
+     * a datagram went to the system (nobody sees it arrive), or what it left queued as a [LinkUnfinished].
      * [Shutdown.Graceful] sends what is queued first, within its limit; what is left at the limit ends as with [Shutdown.Immediate].
      * The link leaves its owner. Safe to call twice.
      */

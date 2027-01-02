@@ -16,6 +16,7 @@ import com.ditchoom.io.queue
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
@@ -47,7 +48,7 @@ class CodecWriteAllocationTest {
                         ).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
                 val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(config))
                 try {
-                    server.accept().use { peer -> test(link, peer) }
+                    server.accept().use { peer -> test(link.asTestConnection(), peer) }
                 } finally {
                     link.close()
                 }

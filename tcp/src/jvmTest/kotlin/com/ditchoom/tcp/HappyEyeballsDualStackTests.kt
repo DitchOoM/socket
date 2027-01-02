@@ -101,7 +101,7 @@ class HappyEyeballsDualStackTests {
 
     private suspend fun serveAndRun(
         serving: PlatformTcpListener,
-        accepted: kotlinx.coroutines.flow.Flow<TcpConnection>,
+        accepted: kotlinx.coroutines.flow.Flow<TcpEngine>,
         port: Int,
         body: suspend (port: Int) -> Unit,
     ) {
@@ -216,7 +216,7 @@ class HappyEyeballsDualStackTests {
             // also be free on IPv4 for the serving side: when another process holds it there, pick another number.
             var stalled: java.net.ServerSocket? = null
             var serving: PlatformTcpListener? = null
-            var accepted: kotlinx.coroutines.flow.Flow<TcpConnection>? = null
+            var accepted: kotlinx.coroutines.flow.Flow<TcpEngine>? = null
             val failures = ArrayList<String>()
             for (attempt in 0 until 20) {
                 val candidate =

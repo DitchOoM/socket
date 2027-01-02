@@ -73,7 +73,7 @@ class FrameFeedPlacementTests {
                             if (replying) reply.trySend(value, codec)
                         }
                     },
-                link = wire.client,
+                link = wire.client.asTestConnection(),
                 memory = BufferFactory.Default,
                 clock = FixedClock,
                 replyCap = 1024.bytes,
@@ -210,7 +210,7 @@ class FrameFeedPlacementTests {
                                     reply.trySend(value, codec)
                                 }
                             },
-                        link = wire.client,
+                        link = wire.client.asTestConnection(),
                         memory = BufferFactory.Default,
                         clock = FixedClock,
                         replyCap = 1024.bytes,

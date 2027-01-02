@@ -198,7 +198,7 @@ internal class LoopbackRow(
             serverClosed = true
             peer.write(encode(Step.Frame(8)).buffer())
         }
-        peer.close()
+        peer.abort()
     }
 
     private fun completeEvents() = watch.events == row.expect.ok || row.expect.nonStrict.any { watch.events == it }

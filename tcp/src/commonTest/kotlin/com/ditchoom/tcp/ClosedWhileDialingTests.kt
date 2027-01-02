@@ -55,7 +55,7 @@ class ClosedWhileDialingTests {
     fun aResetEndsTheWaitOfADial() = dialWaitEndedBy { it.abort() }
 
     /** The name is never answered: only the end of the connection can end the dial's wait. */
-    private fun dialWaitEndedBy(end: suspend (TcpConnection) -> Unit) =
+    private fun dialWaitEndedBy(end: suspend (TcpEngine) -> Unit) =
         runTestNoTimeSkipping(timeout = 20.seconds) {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val asked = CompletableDeferred<Unit>()
@@ -89,7 +89,7 @@ class ClosedWhileDialingTests {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
-            val accepted = Channel<TcpConnection>(Channel.UNLIMITED)
+            val accepted = Channel<TcpEngine>(Channel.UNLIMITED)
             val collection = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.send(it) } }
             // One attempt at a time, each in the dialing coroutine; a resolver of our own, so that Apple's dial races here too.
             val config =
@@ -98,7 +98,7 @@ class ClosedWhileDialingTests {
                     .withConnectPacing(ConnectPacing.Sequential)
                     .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(IpAddress("127.0.0.1"))) })
             val client = TcpConnection.allocate(config)
-            var peer: TcpConnection? = null
+            var peer: TcpEngine? = null
             try {
                 val caller = Job()
                 var wins = 0
@@ -129,22 +129,22 @@ class ClosedWhileDialingTests {
         }
 
     /** [peer], the other end of a dial that failed, is told an end or a reset. A read that only ran out of time would mean a socket nobody can close. */
-    private suspend fun assertDialClosedItsSocket(peer: TcpConnection) {
+    private suspend fun assertDialClosedItsSocket(peer: TcpEngine) {
         val told = assertFailsWith<TransportException> { peer.readBuffer(10.seconds) }
         assertIs<TransportFailure.Closed>(told.failure, "the dial's socket is open")
     }
 
-    private fun endedWhileDialing(end: suspend (TcpConnection) -> Unit) =
+    private fun endedWhileDialing(end: suspend (TcpEngine) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
-            val opened = ArrayList<TcpConnection>()
+            val opened = ArrayList<TcpEngine>()
             val flow = server.bindLoopback()
-            val accepted = Channel<TcpConnection>(Channel.UNLIMITED)
+            val accepted = Channel<TcpEngine>(Channel.UNLIMITED)
             val collection = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.send(it) } }
             try {
                 val config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
-                lateinit var client: TcpClientConnection
+                lateinit var client: TcpClientEngine
                 client =
                     TcpConnection.allocate(
                         config.withNameResolution(

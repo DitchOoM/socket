@@ -50,10 +50,12 @@ import kotlin.time.Duration
 internal class LinuxSocketWrapper(
     /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
     private val config: TcpConfig = TcpConfig.Default,
-) : TcpConnection,
+) : TcpEngine,
     KernelAcks,
     SendProgress {
     override val tls: Tls get() = Tls.None
+
+    override val given: EngineGiven get() = EngineGiven.of(EnginePart.By(this), EnginePart.No, EnginePart.No)
 
     /**
      * Single per-connection source of io_uring receive buffers — a pool over [config]'s buffer factory
@@ -78,6 +80,9 @@ internal class LinuxSocketWrapper(
 
     /** Runs [block] with this socket's descriptor while it cannot be closed under it: for tests that read the descriptor's own state. */
     internal fun <T> withDescriptorNow(block: (fd: Int) -> T): T = descriptor.withOpenNow(block)
+
+    /** What the kernel's send queue shows (see [unackedBytes]): the count, or [ArrivalAtClose.Unseen] once the descriptor is closed. */
+    override fun arrivalAtClose(): ArrivalAtClose = arrival()
 
     /** What the kernel's send queue holds that the peer has not acknowledged (`SIOCOUTQ`), now; negative when the descriptor is closed or unreadable. */
     override fun unackedBytes(): Long =
@@ -342,7 +347,7 @@ internal class LinuxSocketWrapper(
     /** A write stopped with a part of its message out: the connection is reset, since a FIN would tell the peer that the part is all. */
     private fun cutLink() = descriptor.abort()
 
-    /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
+    /** Resets the connection (see [TcpEngine.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedSends.close()

@@ -70,7 +70,7 @@ class NodeServerAsksForANewHandshakeTests {
                             }
                             ended!!
                         } finally {
-                            client.close()
+                            client.abort()
                         }
                     assertEquals("before", text)
                     val lost = assertIs<End.Lost>(end, "the end of the read: $end")

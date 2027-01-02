@@ -30,7 +30,7 @@ internal fun quietReceiver(): FrameFeed<Tick> {
         framing = codec,
         maxFrameBytes = 64.bytes,
         handler = { _, _ -> },
-        link = FakeTcpConnection(),
+        link = FakeTcpConnection().connection,
         memory = BufferFactory.Default,
         clock = Still,
         replyCap = 64.bytes,

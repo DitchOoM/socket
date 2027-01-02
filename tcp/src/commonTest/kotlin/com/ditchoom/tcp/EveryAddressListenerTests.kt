@@ -37,7 +37,7 @@ class EveryAddressListenerTests {
                     try {
                         withTimeout(10.seconds) { accepted.await() }
                     } finally {
-                        client.close()
+                        client.closeInBackground()
                     }
                 } finally {
                     serving.cancel()

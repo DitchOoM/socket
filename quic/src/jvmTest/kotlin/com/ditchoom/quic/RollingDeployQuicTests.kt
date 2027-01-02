@@ -151,7 +151,7 @@ class RollingDeployQuicTests {
                                     finish.await()
                                     log += "ended:$name"
                                     onEnded?.invoke()
-                                    ShutdownReport.Clean
+                                    ShutdownReport.Clean.Confirmed
                                 }.startCoroutineUninterceptedOrReturn(answer)
                         }
                     }
@@ -193,7 +193,7 @@ class RollingDeployQuicTests {
                     }.startCoroutineUninterceptedOrReturn(answer)
                 }
                 "stopAccepting" -> Unit.also { log += "stopAccepting" }
-                "closeAll", "close" -> ShutdownReport.Clean.also { log += "closeAll" }
+                "closeAll", "close" -> ShutdownReport.Clean.Confirmed.also { log += "closeAll" }
                 "toString" -> "a held listener"
                 "hashCode" -> System.identityHashCode(self)
                 "equals" -> self === args[0]
@@ -252,7 +252,7 @@ class RollingDeployQuicTests {
             // c2 leaves in time; c3 never does: its own limit passes and it is cut.
             held[2].finish.complete(Unit)
             log.await("ended:c2")
-            assertSame(ShutdownReport.Clean, eastReport.await(), "east finished everything")
+            assertSame(ShutdownReport.Clean.Confirmed, eastReport.await(), "east finished everything")
             clock.advance(5.seconds)
 
             val incomplete = assertIs<ShutdownReport.Incomplete>(westReport.await())

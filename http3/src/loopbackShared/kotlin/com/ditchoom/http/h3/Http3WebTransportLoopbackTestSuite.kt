@@ -521,7 +521,10 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     onWebTransport = { offer -> offer.accept { serverEnd.complete(awaitEnd()) } },
                 ) {
                     withSession(request) {
-                        assertEquals(ShutdownReport.Clean, close(WebTransportAppErrorCode(42u), "all done"))
+                        assertEquals(
+                            1,
+                            assertIs<ShutdownReport.Clean.HandedOver>(close(WebTransportAppErrorCode(42u), "all done")).connections,
+                        )
                         assertEquals<EndCode>(RawCode(42), assertIs<End.WeClosed>(awaitEnd()).code)
                         // Held until the capsule and FIN have reached the server, the condition asserted below.
                         assertPeerClosed(42, "all done", ended(serverEnd))
@@ -565,7 +568,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         assertEquals(Outcome.Ok, withTimeout(5.seconds.scaled) { awaitDrain() })
                         // The peer's drain asks; it does not close.
                         assertSame(SessionState.Draining, core.state())
-                        assertEquals(ShutdownReport.Clean, close(reason = "drained, closing"))
+                        assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(close(reason = "drained, closing")).connections)
                         assertPeerClosed(0, "drained, closing", ended(serverEnd))
                     }.session()
                 }

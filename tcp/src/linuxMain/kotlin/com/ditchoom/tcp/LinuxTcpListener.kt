@@ -38,7 +38,7 @@ internal class LinuxTcpListener(
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
-    ): Flow<TcpConnection> = accepting.bind(at, backlog)
+    ): Flow<TcpEngine> = accepting.bind(at, backlog)
 
     override fun isListening(): Boolean = accepting.isListening()
 
@@ -62,7 +62,7 @@ private class RingListenerEngine(
     override fun plain(
         fd: Int,
         config: TcpConfig,
-    ): TcpConnection {
+    ): TcpEngine {
         // The same descriptor mode a client's connect leaves: the ring's accept hands over a blocking one.
         val wrapper =
             orClosed(fd) {
@@ -80,7 +80,7 @@ private class RingListenerEngine(
         config: TcpConfig,
         tls: LinuxServerTls,
         arrival: Arrival,
-    ): TcpConnection = LinuxTcpConnection(config).also { it.acceptTls(fd, tls, Duration.INFINITE, arrival) }
+    ): TcpEngine = LinuxTcpConnection(config).also { it.acceptTls(fd, tls, Duration.INFINITE, arrival) }
 
     override suspend fun accept(): Int =
         try {

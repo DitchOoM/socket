@@ -244,7 +244,7 @@ public class HttpClient internal constructor(
 
     /**
      * Ends the client: [Shutdown.Graceful] refuses new calls and lets those under way finish, within its limit; [Shutdown.Immediate] cuts
-     * every connection now. The answer is [ShutdownReport.Clean], or names each request that got no answer: `NotSent` is safe to send again,
+     * every connection now. The answer is [ShutdownReport.Clean.Confirmed] (every request got its response), or names each request that got no answer: `NotSent` is safe to send again,
      * `SentNoAck` may have been acted on. The owner's own end does the same. Safe to call twice.
      */
     public suspend fun shutdown(how: Shutdown = Shutdown.Graceful()): ShutdownReport = core.owned.closeAlone(how)

@@ -180,7 +180,7 @@ class WebTransportOwnerVirtualTest {
                 )
                 releaseServer.complete(Unit)
                 pair.runUntil(within = 30.seconds) { closing.isCompleted }
-                assertEquals(ShutdownReport.Clean, closing.await(), "the session finished in flight: nothing was left")
+                assertEquals(ShutdownReport.Clean.Confirmed, closing.await(), "the session finished in flight: nothing was left")
                 assertIs<End.PeerClosed>(clientEnd.await())
             }
         }
@@ -203,7 +203,7 @@ class WebTransportOwnerVirtualTest {
                 assertEquals(Outcome.Ok, clientDrain.await())
                 releaseServer.complete(Unit)
                 pair.runUntil(within = 30.seconds) { ending.isCompleted }
-                assertEquals(ShutdownReport.Clean, ending.await(), "the session finished in flight: nothing was left")
+                assertEquals(ShutdownReport.Clean.Confirmed, ending.await(), "the session finished in flight: nothing was left")
             }
         }
 
@@ -337,7 +337,7 @@ class WebTransportOwnerVirtualTest {
                 val ending = this@with.async { holder.shutdown(Shutdown.Graceful(60.seconds)) }
                 releaseServer.complete(Unit)
                 pair.runUntil(within = 30.seconds) { ending.isCompleted }
-                assertEquals(ShutdownReport.Clean, ending.await())
+                assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(ending.await()).connections)
                 assertIs<End.PeerClosed>(session.awaitEnd())
             }
         }
@@ -354,7 +354,7 @@ class WebTransportOwnerVirtualTest {
                 pair.runUntil(within = 30.seconds) { clientEnd.isCompleted }
                 val closing = async { h3.close(Shutdown.Graceful(60.seconds)) }
                 pair.runUntil(within = 30.seconds) { closing.isCompleted }
-                assertEquals(ShutdownReport.Clean, closing.await())
+                assertEquals(ShutdownReport.Clean.Confirmed, closing.await())
             }
         }
 }

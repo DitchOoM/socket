@@ -83,13 +83,13 @@ class CloseFactsVirtualTests {
             .withPmtuDiscovery(PmtuDiscovery.Off)
             .withIncomingStreams(IncomingStreams.Accept())
 
-    /** The test below expects [ShutdownReport.Clean] where the server's ACKs were lost: its bundle says why it is not. */
+    /** The test below expects [ShutdownReport.Clean.Confirmed] where the server's ACKs were lost: its bundle says why it is not. */
     @Test
     fun aReportMismatchBundleCarriesEachStreamsSplitAndTheAckAtClose() {
         val failure =
             assertFailsWith<RecordedFailure> {
                 VirtualPair.with(options) { pair ->
-                    assertEquals(ShutdownReport.Clean, serverAbortsAfterTheWholePayload(pair))
+                    assertEquals(ShutdownReport.Clean.Confirmed, serverAbortsAfterTheWholePayload(pair))
                 }
             }
         val files = assertIs<EvidenceWritten.Files>(failure.evidence)

@@ -176,7 +176,7 @@ public class Http2Connection internal constructor(
     /**
      * Ends this connection alone and leaves its owner. [Shutdown.Graceful] sends GOAWAY (no new stream), lets the streams in flight
      * finish and closes the link, within its limit; what is left at the limit ends as with [Shutdown.Immediate], which cuts the link now.
-     * The answer is [ShutdownReport.Clean], or an `HttpUnfinished` naming each request the end cut before its response came:
+     * The answer is [ShutdownReport.Clean.Confirmed] (every request got its response), or an `HttpUnfinished` naming each request the end cut before its response came:
      * `RequestUnfinished.NotSent` is safe to send again, `SentNoAck` may have been acted on. Safe to call twice: the first call reports.
      */
     public suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport = core.closeAlone(how)

@@ -41,7 +41,7 @@ class AppleTcpInFlightOwnershipTests {
     private fun com.ditchoom.buffer.ReadBuffer.text(): String = readText(remaining())
 
     /** Reads until [wanted] bytes arrive or a read times out. */
-    private suspend fun TcpConnection.readUpTo(
+    private suspend fun TcpEngine.readUpTo(
         wanted: Int,
         deadline: Duration = 2.seconds,
     ): String {
@@ -61,7 +61,7 @@ class AppleTcpInFlightOwnershipTests {
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val accepted = CompletableDeferred<TcpConnection>()
-            val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
+            val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it.asTestConnection()) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
@@ -76,7 +76,7 @@ class AppleTcpInFlightOwnershipTests {
 
             assertEquals("AB", client.readUpTo(2), "bytes collected by the cancelled reader's receive were lost")
             client.close()
-            peer.close()
+            peer.closeInBackground()
             server.close()
             serverJob.cancelAndJoin()
         }
@@ -88,7 +88,7 @@ class AppleTcpInFlightOwnershipTests {
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val accepted = CompletableDeferred<TcpConnection>()
-            val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
+            val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it.asTestConnection()) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
@@ -115,7 +115,7 @@ class AppleTcpInFlightOwnershipTests {
             client.writeOrThrow(bytesOf("end"), 5.seconds)
             assertEquals(0, big.position(), "a late send completion advanced a buffer the caller owns again (drained=$drained)")
             client.close()
-            peer.close()
+            peer.closeInBackground()
             server.close()
             serverJob.cancelAndJoin()
         }

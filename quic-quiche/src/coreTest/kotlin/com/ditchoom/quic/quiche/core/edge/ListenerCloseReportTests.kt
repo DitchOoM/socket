@@ -43,7 +43,7 @@ class ListenerCloseReportTests {
 
     private fun closed(full: Boolean): ShutdownReport =
         recordedBlocking {
-            var report: ShutdownReport = ShutdownReport.Clean
+            var report: ShutdownReport = ShutdownReport.Clean.Confirmed
             var io: Filling? = null
             val arrived = CompletableDeferred<Unit>()
             val serving = { real: EndpointLinks -> Filling(real).also { io = it } }
@@ -68,5 +68,5 @@ class ListenerCloseReportTests {
     }
 
     @Test
-    fun aListenerWhoseSocketTakesEverythingClosesClean() = assertSame(ShutdownReport.Clean, closed(full = false))
+    fun aListenerWhoseSocketTakesEverythingClosesClean() = assertSame(ShutdownReport.Clean.Confirmed, closed(full = false))
 }

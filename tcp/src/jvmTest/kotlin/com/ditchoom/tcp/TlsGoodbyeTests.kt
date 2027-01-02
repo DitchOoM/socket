@@ -103,7 +103,7 @@ class TlsGoodbyeTests {
             try {
                 block(Session(client, peer, recorder, told))
             } finally {
-                client.close()
+                client.closeInBackground()
             }
         }
     }
@@ -115,7 +115,7 @@ class TlsGoodbyeTests {
     fun aNormalCloseSendsWhatWasWrittenThenCloseNotifyThenTheFin() =
         withSession { s ->
             s.client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-            s.client.close()
+            s.client.closeInBackground()
             assertEquals(listOf(Seen.Data(14), Seen.CloseNotify, Seen.Fin), s.peerSees())
             val facts = s.facts()
             val said = goodbyes(facts).single()
@@ -133,7 +133,7 @@ class TlsGoodbyeTests {
         val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { told.trySend(it) })
         withSession(config) { s ->
             s.client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-            s.client.close()
+            s.client.closeInBackground()
             assertEquals(listOf(Seen.Data(14), Seen.CloseNotify, Seen.Fin), s.peerSees())
             val seen = ArrayList<Observed>()
             withTimeout(HANG_GUARD) { while (seen.none { it is BuffersEnded }) seen += told.receive() }
@@ -156,8 +156,8 @@ class TlsGoodbyeTests {
     @Test
     fun closingTwiceSaysGoodbyeOnce() =
         withSession { s ->
-            s.client.close()
-            s.client.close()
+            s.client.closeInBackground()
+            s.client.closeInBackground()
             assertEquals(listOf(Seen.CloseNotify, Seen.Fin), s.peerSees())
             assertEquals(listOf(GoodbyeOutcome.Sent), goodbyes(s.facts()).map { it.outcome })
         }
@@ -178,7 +178,7 @@ class TlsGoodbyeTests {
             val reading = async(Dispatchers.Default) { s.client.read(Deadline.Within(HANG_GUARD)) { consume() } }
             s.peer.sendGarbageRecord()
             assertIs<Failure>(withTimeout(HANG_GUARD) { reading.await() }.fold({ error("a bad record was read: $it") }, { it }))
-            s.client.close()
+            s.client.closeInBackground()
             val seen = s.peerSees()
             // The peer hears why (RFC 8446 section 6.2), and no goodbye.
             assertEquals<List<Seen>>(listOf(Seen.FatalAlert("bad_record_mac")), seen)
@@ -192,7 +192,7 @@ class TlsGoodbyeTests {
             // The peer reads nothing more: the write is under way once its first bytes arrived, and cannot finish.
             withContext(Dispatchers.IO) { s.peer.awaitBytes() }
             writing.cancelAndJoin()
-            s.client.close()
+            s.client.closeInBackground()
             assertEquals(listOf(GoodbyeOutcome.Cut), goodbyes(s.facts()).map { it.outcome })
             s.peer.asksWhileItWaits()
             val seen = s.peerSees()
@@ -203,7 +203,7 @@ class TlsGoodbyeTests {
     @Test
     fun aCloseThatPassesTheResetSendsNoCloseNotify() =
         withSession { s ->
-            val seat = (s.client as SeatTcpConnection).linkSeat
+            val seat = (s.client.engine as SeatTcpConnection).linkSeat
             val held = CountDownLatch(1)
             val release = CountDownLatch(1)
             seat.loop.submit(
@@ -218,7 +218,7 @@ class TlsGoodbyeTests {
             )
             held.await()
             seat.abort()
-            s.client.close()
+            s.client.closeInBackground()
             try {
                 // The end is told once the close is through, its part in the background too: only then the loop goes on.
                 s.facts()
@@ -239,7 +239,7 @@ class TlsGoodbyeTests {
             writing.cancelAndJoin()
             // The end is told with no close of ours: this waits for it.
             assertEquals(listOf(GoodbyeOutcome.Cut), goodbyes(s.facts()).map { it.outcome })
-            assertTrue(!s.client.isOpen)
+            assertTrue(s.client.life() != TcpConnectionLife.Open)
         }
 
     @Test
@@ -248,10 +248,10 @@ class TlsGoodbyeTests {
             // The write's failure is its own to report: left to fail the async, it would cancel the test's scope.
             val writing = async(Dispatchers.Default) { runCatching { s.client.writeAll(big()) }.exceptionOrNull() }
             withContext(Dispatchers.IO) { s.peer.awaitBytes() }
-            s.client.close()
+            s.client.closeInBackground()
             assertEquals(listOf(GoodbyeOutcome.LimitReached), goodbyes(s.facts()).map { it.outcome })
             assertIs<TransportException>(withTimeout(HANG_GUARD) { writing.await() })
-            assertTrue(!s.client.isOpen)
+            assertTrue(s.client.life() != TcpConnectionLife.Open)
         }
 
     @Test
@@ -260,7 +260,7 @@ class TlsGoodbyeTests {
             s.peer.reset()
             val why = s.client.read(Deadline.Within(HANG_GUARD)) { consume() }.fold({ error("read $it after a reset") }, { it })
             assertIs<Failure>(why)
-            s.client.close()
+            s.client.closeInBackground()
             assertEquals(listOf(GoodbyeOutcome.PeerGone), goodbyes(s.facts()).map { it.outcome })
         }
 
@@ -323,7 +323,7 @@ class TlsGoodbyeTests {
         val clocks = Clocks(clock, Clocks.System.wall)
         withSession(TransportConfig.Default.withSendBudget(owedBudget).withClocks(clocks)) { s ->
             s.client.owe(OWED_MESSAGES)
-            s.client.close()
+            s.client.closeInBackground()
             // Far past the goodbye's limit while the peer reads nothing: the bytes owed are still owed, and nothing was cut.
             clock.advance(100.seconds)
             val seen = async(Dispatchers.IO) { s.peerSees() }
@@ -345,13 +345,13 @@ class TlsGoodbyeTests {
         withSession(TransportConfig.Default.withClocks(clocks)) { s ->
             val writing = async(Dispatchers.Default) { runCatching { s.client.writeAll(big()) }.exceptionOrNull() }
             withContext(Dispatchers.IO) { s.peer.awaitBytes() }
-            s.client.close()
+            s.client.closeInBackground()
             // The goodbye waits behind the write under way; the clock reaching its limit gives it up.
             withTimeout(HANG_GUARD) { clock.awaitSleepUntil(GOODBYE_LIMIT) }
             clock.advance(GOODBYE_LIMIT)
             assertEquals(listOf(GoodbyeOutcome.LimitReached), goodbyes(s.facts()).map { it.outcome })
             assertIs<TransportException>(withTimeout(HANG_GUARD) { writing.await() })
-            assertTrue(!s.client.isOpen)
+            assertTrue(s.client.life() != TcpConnectionLife.Open)
         }
     }
 

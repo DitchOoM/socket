@@ -65,12 +65,12 @@ class ResourceCleanupTests {
                 ) {
                     val socket = this
                     socketRef = socket
-                    assertTrue(socket.isOpen, "Socket should be open inside use block")
+                    assertTrue(socket.life() == TcpConnectionLife.Open, "Socket should be open inside use block")
                     socket.readString(deadline = 1.seconds)
                 }.orReturn { error("no connection: $it") }
 
             // After the block, socket should be closed
-            assertFalse(socketRef?.isOpen ?: true, "Socket should be closed after use block")
+            assertFalse(socketRef?.life() == TcpConnectionLife.Open ?: true, "Socket should be closed after use block")
 
             server.close()
             serverJob.cancel()
@@ -106,7 +106,7 @@ class ResourceCleanupTests {
                         config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                     ) {
                         val socket = this
-                        socketWasOpen = socket.isOpen
+                        socketWasOpen = socket.life() == TcpConnectionLife.Open
                         throw RuntimeException("Test exception")
                     }.orReturn { error("no connection: $it") }
                 fail("Should have thrown")
@@ -188,7 +188,7 @@ class ResourceCleanupTests {
             val serverJob =
                 launch {
                     serverFlow.collect { client ->
-                        serverAccepted.complete(client)
+                        serverAccepted.complete(client.asTestConnection())
                         // Don't send anything - wait for cancel. Kept well under the
                         // 30s runTestNoTimeSkipping budget so the watchdog can't fire.
                         delay(5.seconds)
@@ -205,7 +205,7 @@ class ResourceCleanupTests {
                     val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                     client.open(Dial(FAKE_SERVER, server.port()))
                     serverAccepted.await()
-                    clientReading.complete(client)
+                    clientReading.complete(client.asTestConnection())
 
                     // This should block and be cancelled (5s keeps it inside the
                     // 30s test budget; the read is cancelled long before it fires).
@@ -219,12 +219,15 @@ class ResourceCleanupTests {
             clientJob.join()
 
             // Clean up client
-            client.close()
-            assertFalse(client.isOpen, "the client socket reports open after close() — its cancelled read kept the FD alive")
+            client.closeInBackground()
+            assertFalse(
+                client.life() == TcpConnectionLife.Open,
+                "the client socket reports open after close() — its cancelled read kept the FD alive",
+            )
 
             // The accepted server-side socket is this test's other resource; close it by hand,
             // because cancelling the collector does not close what it already handed out.
-            serverAccepted.await().close()
+            serverAccepted.await().closeInBackground()
             server.close()
             serverJob.cancel()
         }

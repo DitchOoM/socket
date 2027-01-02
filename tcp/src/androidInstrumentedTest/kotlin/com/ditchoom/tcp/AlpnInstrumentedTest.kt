@@ -60,7 +60,7 @@ class AlpnInstrumentedTest {
                     (socket.tls as Tls.Negotiated).alpn,
                 )
             } finally {
-                socket.close()
+                socket.closeInBackground()
             }
         }
 }

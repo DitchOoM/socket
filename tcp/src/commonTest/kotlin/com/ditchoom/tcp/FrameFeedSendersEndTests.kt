@@ -73,7 +73,7 @@ class FrameFeedSendersEndTests {
                         ends += end
                     }
                 },
-            link = link,
+            link = link.connection,
             memory = BufferFactory.managed(),
             clock = Still,
             replyCap = CAP.bytes,

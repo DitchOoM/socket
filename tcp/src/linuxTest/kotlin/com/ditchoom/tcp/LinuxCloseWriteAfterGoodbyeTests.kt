@@ -30,7 +30,7 @@ class LinuxCloseWriteAfterGoodbyeTests {
                 at = IpAddress("::1"),
                 config = config.withWritePolicy(Deadline.Within(50.milliseconds)),
                 handler = {
-                    close()
+                    closeInBackground()
                     closed.complete(Unit)
                 },
             ) { port ->
@@ -44,7 +44,7 @@ class LinuxCloseWriteAfterGoodbyeTests {
                     OpenSockets.awaitClosesEnded()
                     assertEquals<Any?>("done", client.closeWrite().fold({ "done" }, { it }))
                 } finally {
-                    client.close()
+                    client.closeInBackground()
                 }
             }
         }

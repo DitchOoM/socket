@@ -131,7 +131,7 @@ internal class Wire(
     private var virtualServer: PlatformTcpListener? = null
     private val accepted = CompletableDeferred<TcpConnection>()
     private var serving: Job? = null
-    lateinit var client: TcpClientConnection
+    lateinit var client: TcpClientEngine
         private set
     lateinit var served: TcpConnection
         private set
@@ -142,7 +142,7 @@ internal class Wire(
             val listener = net.server(config)
             virtualServer = listener
             val flow = net.bindLoopback(listener)
-            serving = virtual.scope.launch { flow.collect { accepted.complete(it) } }
+            serving = virtual.scope.launch { flow.collect { accepted.complete(it.asTestConnection()) } }
             client = net.client(clientConfig)
             client.open(Dial(FAKE_SERVER, listener.port()))
             served = withTimeout(10.seconds) { accepted.await() }
@@ -167,7 +167,7 @@ internal class Wire(
         serving?.cancel()
         server?.stopAccepting()
         if (virtualServer != null) {
-            served.close()
+            served.closeInBackground()
             virtualServer?.close()
         }
     }

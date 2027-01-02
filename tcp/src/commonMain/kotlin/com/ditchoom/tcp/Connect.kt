@@ -68,7 +68,7 @@ suspend fun TcpConnection.Companion.connect(
     return object : DialOpen<TcpConnection>(tcp.transport.releases) {
         override suspend fun open() = connectOnce(to, tcp, reach)
 
-        override suspend fun release(value: TcpConnection) = value.close()
+        override suspend fun release(value: TcpConnection) = value.abort()
     }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
 }
 
@@ -96,7 +96,7 @@ private suspend fun observedDial(
     val seated = if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
     // A cancel as the dial returns drops its answer: the connected socket is closed then.
     val answer =
-        heldUntilReturned<TcpConnection, Outcome<TcpConnection, NotOpened>>({ it.close() }) { hold ->
+        heldUntilReturned<TcpConnection, Outcome<TcpConnection, NotOpened>>({ it.abort() }) { hold ->
             withContext(recorder) { dial(to, seated, reach).also { dialed -> dialed.fold({ hold(it) }) { } } }
         }
     val socket =
@@ -126,19 +126,21 @@ private suspend fun dial(
  * caller's own cancel leaves as a cancellation. One that nobody asked for would end the caller's coroutine without a word, so it is an
  * answer like any other failure.
  */
-internal suspend inline fun TcpClientConnection.opened(
+internal suspend inline fun TcpClientEngine.opened(
     to: Dial,
     why: (Throwable) -> NotOpened,
 ): Outcome<TcpConnection, NotOpened> {
-    try {
-        open(to)
-    } catch (e: Throwable) {
-        // Every platform's close finishes under a cancel (CloseUnderCancellationTests), so it needs no NonCancellable.
-        close()
-        if (e is CancellationException && !currentCoroutineContext().isActive) throw e
-        return Outcome.failed(why(e))
-    }
-    return Outcome.ok(this)
+    val connection =
+        try {
+            open(to)
+            asConnection()
+        } catch (e: Throwable) {
+            // Every platform's close finishes under a cancel (CloseUnderCancellationTests), so it needs no NonCancellable.
+            close()
+            if (e is CancellationException && !currentCoroutineContext().isActive) throw e
+            return Outcome.failed(why(e))
+        }
+    return Outcome.ok(connection)
 }
 
 /** What an engine throws when a connect outlasted its [limit]: a failure by its type, never a cancellation. */

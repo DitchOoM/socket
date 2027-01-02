@@ -122,7 +122,7 @@ class NoRingForTcpAndUdpTests {
             assertEquals(0, IoUringManager.liveRings)
             assertEquals(ringsBefore, IoUringManager.ringsCreated.value)
         } finally {
-            client?.close()
+            client?.closeInBackground()
             tcpServer.close()
             udpClient.close()
             udpServer.close()

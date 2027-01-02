@@ -120,7 +120,7 @@ class NodeCancelledWriteAliasingTests {
                         "Node kept reading the caller's reused buffer",
                 )
             } finally {
-                client.close()
+                client.abort()
                 server.close {}
             }
         }

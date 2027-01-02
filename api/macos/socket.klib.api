@@ -417,9 +417,9 @@ abstract interface com.ditchoom.transport/Owned { // com.ditchoom.transport/Owne
     abstract val onThrow // com.ditchoom.transport/Owned.onThrow|{}onThrow[0]
         abstract fun <get-onThrow>(): com.ditchoom.transport/OnThrow // com.ditchoom.transport/Owned.onThrow.<get-onThrow>|<get-onThrow>(){}[0]
 
-    abstract suspend fun endGracefully(com.ditchoom.sansio/ScopeEnd, kotlin.time/Duration): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/Owned.endGracefully|endGracefully(com.ditchoom.sansio.ScopeEnd;kotlin.time.Duration){}[0]
-    abstract suspend fun endImmediately(com.ditchoom.sansio/ScopeEnd, com.ditchoom.sansio/UnfinishedWhy): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/Owned.endImmediately|endImmediately(com.ditchoom.sansio.ScopeEnd;com.ditchoom.sansio.UnfinishedWhy){}[0]
-    open suspend fun endAfterThrow(com.ditchoom.sansio/ScopeEnd): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/Owned.endAfterThrow|endAfterThrow(com.ditchoom.sansio.ScopeEnd){}[0]
+    abstract suspend fun endGracefully(com.ditchoom.sansio/ScopeEnd, kotlin.time/Duration): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/Owned.endGracefully|endGracefully(com.ditchoom.sansio.ScopeEnd;kotlin.time.Duration){}[0]
+    abstract suspend fun endImmediately(com.ditchoom.sansio/ScopeEnd, com.ditchoom.sansio/UnfinishedWhy): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/Owned.endImmediately|endImmediately(com.ditchoom.sansio.ScopeEnd;com.ditchoom.sansio.UnfinishedWhy){}[0]
+    open suspend fun endAfterThrow(com.ditchoom.sansio/ScopeEnd): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/Owned.endAfterThrow|endAfterThrow(com.ditchoom.sansio.ScopeEnd){}[0]
 }
 
 abstract interface com.ditchoom.transport/Pumped { // com.ditchoom.transport/Pumped|null[0]
@@ -3292,6 +3292,23 @@ sealed interface com.ditchoom.transport/Shutdown { // com.ditchoom.transport/Shu
 }
 
 sealed interface com.ditchoom.transport/ShutdownReport { // com.ditchoom.transport/ShutdownReport|null[0]
+    sealed interface Clean : com.ditchoom.transport/ShutdownReport { // com.ditchoom.transport/ShutdownReport.Clean|null[0]
+        final class HandedOver : com.ditchoom.transport/ShutdownReport.Clean { // com.ditchoom.transport/ShutdownReport.Clean.HandedOver|null[0]
+            final val connections // com.ditchoom.transport/ShutdownReport.Clean.HandedOver.connections|{}connections[0]
+                final fun <get-connections>(): kotlin/Int // com.ditchoom.transport/ShutdownReport.Clean.HandedOver.connections.<get-connections>|<get-connections>(){}[0]
+
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ShutdownReport.Clean.HandedOver.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/ShutdownReport.Clean.HandedOver.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/ShutdownReport.Clean.HandedOver.toString|toString(){}[0]
+        }
+
+        final object Confirmed : com.ditchoom.transport/ShutdownReport.Clean { // com.ditchoom.transport/ShutdownReport.Clean.Confirmed|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ShutdownReport.Clean.Confirmed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/ShutdownReport.Clean.Confirmed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/ShutdownReport.Clean.Confirmed.toString|toString(){}[0]
+        }
+    }
+
     final class Incomplete : com.ditchoom.transport/ShutdownReport { // com.ditchoom.transport/ShutdownReport.Incomplete|null[0]
         final val unfinished // com.ditchoom.transport/ShutdownReport.Incomplete.unfinished|{}unfinished[0]
             final fun <get-unfinished>(): kotlin.collections/List<com.ditchoom.sansio/Unfinished> // com.ditchoom.transport/ShutdownReport.Incomplete.unfinished.<get-unfinished>|<get-unfinished>(){}[0]
@@ -3301,12 +3318,6 @@ sealed interface com.ditchoom.transport/ShutdownReport { // com.ditchoom.transpo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ShutdownReport.Incomplete.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/ShutdownReport.Incomplete.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/ShutdownReport.Incomplete.toString|toString(){}[0]
-    }
-
-    final object Clean : com.ditchoom.transport/ShutdownReport { // com.ditchoom.transport/ShutdownReport.Clean|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ShutdownReport.Clean.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/ShutdownReport.Clean.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/ShutdownReport.Clean.toString|toString(){}[0]
     }
 }
 
@@ -5064,7 +5075,7 @@ final class com.ditchoom.transport/ConnectionScope { // com.ditchoom.transport/C
     final fun drainThrew(com.ditchoom.sansio/Where.Link, kotlin/Throwable) // com.ditchoom.transport/ConnectionScope.drainThrew|drainThrew(com.ditchoom.sansio.Where.Link;kotlin.Throwable){}[0]
     final fun group(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.transport/ConnectionScope // com.ditchoom.transport/ConnectionScope.group|group(com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
     final fun leave(com.ditchoom.transport/Placed) // com.ditchoom.transport/ConnectionScope.leave|leave(com.ditchoom.transport.Placed){}[0]
-    final fun leave(com.ditchoom.transport/Placed, com.ditchoom.transport/OwnedEnd): kotlin/Boolean // com.ditchoom.transport/ConnectionScope.leave|leave(com.ditchoom.transport.Placed;com.ditchoom.transport.OwnedEnd){}[0]
+    final fun leave(com.ditchoom.transport/Placed, com.ditchoom.transport/ShutdownReport): kotlin/Boolean // com.ditchoom.transport/ConnectionScope.leave|leave(com.ditchoom.transport.Placed;com.ditchoom.transport.ShutdownReport){}[0]
     final fun refusal(): com.ditchoom.transport/ScopeEnded? // com.ditchoom.transport/ConnectionScope.refusal|refusal(){}[0]
     final suspend fun awaitEnd(): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/ConnectionScope.awaitEnd|awaitEnd(){}[0]
     final suspend fun drain(kotlin.time/Duration, com.ditchoom.transport/Shutdown.Graceful = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/ConnectionScope.drain|drain(kotlin.time.Duration;com.ditchoom.transport.Shutdown.Graceful){}[0]
@@ -5381,22 +5392,6 @@ final class com.ditchoom.transport/OwnCodeThrew : com.ditchoom.transport/NotBoun
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/OwnCodeThrew.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/OwnCodeThrew.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/OwnCodeThrew.toString|toString(){}[0]
-}
-
-final class com.ditchoom.transport/OwnedEnd { // com.ditchoom.transport/OwnedEnd|null[0]
-    final val unfinished // com.ditchoom.transport/OwnedEnd.unfinished|{}unfinished[0]
-        final fun <get-unfinished>(): kotlin.collections/List<com.ditchoom.sansio/Unfinished> // com.ditchoom.transport/OwnedEnd.unfinished.<get-unfinished>|<get-unfinished>(){}[0]
-    final val unseen // com.ditchoom.transport/OwnedEnd.unseen|{}unseen[0]
-        final fun <get-unseen>(): kotlin/Int // com.ditchoom.transport/OwnedEnd.unseen.<get-unseen>|<get-unseen>(){}[0]
-
-    final object Companion { // com.ditchoom.transport/OwnedEnd.Companion|null[0]
-        final val Clean // com.ditchoom.transport/OwnedEnd.Companion.Clean|{}Clean[0]
-            final fun <get-Clean>(): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/OwnedEnd.Companion.Clean.<get-Clean>|<get-Clean>(){}[0]
-
-        final fun of(com.ditchoom.sansio/Unfinished, kotlin/Int = ...): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/OwnedEnd.Companion.of|of(com.ditchoom.sansio.Unfinished;kotlin.Int){}[0]
-        final fun of(kotlin.collections/List<com.ditchoom.sansio/Unfinished>, kotlin/Int = ...): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/OwnedEnd.Companion.of|of(kotlin.collections.List<com.ditchoom.sansio.Unfinished>;kotlin.Int){}[0]
-        final fun unseen(): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/OwnedEnd.Companion.unseen|unseen(){}[0]
-    }
 }
 
 final class com.ditchoom.transport/PhaseEnded : com.ditchoom.sansio/Fact, com.ditchoom.transport/ConnectStep, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/PhaseEnded|null[0]
@@ -5975,6 +5970,10 @@ final val com.ditchoom.transport/peerClosed // com.ditchoom.transport/peerClosed
     final fun <get-peerClosed>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/peerClosed.<get-peerClosed>|<get-peerClosed>(){}[0]
 final val com.ditchoom.transport/refusesOurCertificate // com.ditchoom.transport/refusesOurCertificate|@com.ditchoom.transport.TlsAlert{}refusesOurCertificate[0]
     final fun (com.ditchoom.transport/TlsAlert).<get-refusesOurCertificate>(): kotlin/Boolean // com.ditchoom.transport/refusesOurCertificate.<get-refusesOurCertificate>|<get-refusesOurCertificate>@com.ditchoom.transport.TlsAlert(){}[0]
+final val com.ditchoom.transport/unfinishedList // com.ditchoom.transport/unfinishedList|@com.ditchoom.transport.ShutdownReport{}unfinishedList[0]
+    final fun (com.ditchoom.transport/ShutdownReport).<get-unfinishedList>(): kotlin.collections/List<com.ditchoom.sansio/Unfinished> // com.ditchoom.transport/unfinishedList.<get-unfinishedList>|<get-unfinishedList>@com.ditchoom.transport.ShutdownReport(){}[0]
+final val com.ditchoom.transport/unseenCount // com.ditchoom.transport/unseenCount|@com.ditchoom.transport.ShutdownReport{}unseenCount[0]
+    final fun (com.ditchoom.transport/ShutdownReport).<get-unseenCount>(): kotlin/Int // com.ditchoom.transport/unseenCount.<get-unseenCount>|<get-unseenCount>@com.ditchoom.transport.ShutdownReport(){}[0]
 
 final fun (com.ditchoom.address/AllowedNetworks).com.ditchoom.transport/firstOf(com.ditchoom.transport/NetworksHere, com.ditchoom.address/Dialed, com.ditchoom.address/AroundVpn): com.ditchoom.transport/RouteAnswer // com.ditchoom.transport/firstOf|firstOf@com.ditchoom.address.AllowedNetworks(com.ditchoom.transport.NetworksHere;com.ditchoom.address.Dialed;com.ditchoom.address.AroundVpn){}[0]
 final fun (com.ditchoom.address/AllowedNetworks).com.ditchoom.transport/toward(com.ditchoom.address/Dialed): com.ditchoom.address/AllowedNetworks // com.ditchoom.transport/toward|toward@com.ditchoom.address.AllowedNetworks(com.ditchoom.address.Dialed){}[0]
@@ -6014,6 +6013,7 @@ final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, c
 final fun com.ditchoom.transport/UdpNotOpened(com.ditchoom.transport/TransportFailure, com.ditchoom.address/Dialed): com.ditchoom.transport/UdpNotOpened // com.ditchoom.transport/UdpNotOpened|UdpNotOpened(com.ditchoom.transport.TransportFailure;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/acceptEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/acceptEnd|acceptEnd(kotlin.Throwable){}[0]
 final fun com.ditchoom.transport/dialEnd(kotlin/Throwable, com.ditchoom.address/Dialed): com.ditchoom.transport/NotOpened // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable;com.ditchoom.address.Dialed){}[0]
+final fun com.ditchoom.transport/handedOver(kotlin/Int = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/handedOver|handedOver(kotlin.Int){}[0]
 final fun com.ditchoom.transport/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>){}[0]
 final fun com.ditchoom.transport/levelOf(com.ditchoom.outcome/End): com.ditchoom.sansio/Level // com.ditchoom.transport/levelOf|levelOf(com.ditchoom.outcome.End){}[0]
 final fun com.ditchoom.transport/levelOfNoLink(com.ditchoom.outcome/Failure): com.ditchoom.sansio/Level // com.ditchoom.transport/levelOfNoLink|levelOfNoLink(com.ditchoom.outcome.Failure){}[0]
@@ -6021,6 +6021,7 @@ final fun com.ditchoom.transport/linkEnd(kotlin/Throwable): com.ditchoom.outcome
 final fun com.ditchoom.transport/notPut(com.ditchoom.address/Dialed, com.ditchoom.transport/NetworkRefusal): com.ditchoom.transport/TransportException // com.ditchoom.transport/notPut|notPut(com.ditchoom.address.Dialed;com.ditchoom.transport.NetworkRefusal){}[0]
 final fun com.ditchoom.transport/refusalOf(kotlin.collections/List<com.ditchoom.address/NetworkVerdict>): com.ditchoom.transport/NetworkRefusal // com.ditchoom.transport/refusalOf|refusalOf(kotlin.collections.List<com.ditchoom.address.NetworkVerdict>){}[0]
 final fun com.ditchoom.transport/resolvedInOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>, com.ditchoom.address/Host.Name): com.ditchoom.transport/Resolution // com.ditchoom.transport/resolvedInOrder|resolvedInOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>;com.ditchoom.address.Host.Name){}[0]
+final fun com.ditchoom.transport/shutdownReportOf(com.ditchoom.sansio/Unfinished, kotlin/Int = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/shutdownReportOf|shutdownReportOf(com.ditchoom.sansio.Unfinished;kotlin.Int){}[0]
 final fun com.ditchoom.transport/shutdownReportOf(kotlin.collections/List<com.ditchoom.sansio/Unfinished>, kotlin/Int = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/shutdownReportOf|shutdownReportOf(kotlin.collections.List<com.ditchoom.sansio.Unfinished>;kotlin.Int){}[0]
 final fun com.ditchoom.transport/udpDialEnd(kotlin/Throwable, com.ditchoom.address/Dialed): com.ditchoom.transport/UdpNotOpened // com.ditchoom.transport/udpDialEnd|udpDialEnd(kotlin.Throwable;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/wayOver(com.ditchoom.transport/NetworkHere, com.ditchoom.transport/BesideDefault.May): com.ditchoom.transport/DialRoute.Over // com.ditchoom.transport/wayOver|wayOver(com.ditchoom.transport.NetworkHere;com.ditchoom.transport.BesideDefault.May){}[0]

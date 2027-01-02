@@ -90,7 +90,7 @@ class CloseReportVirtualTests {
         onAStream { rig ->
             rig.write(FITS, SendEnd.Finish)
             rig.pair.runFor(300.milliseconds)
-            assertIs<ShutdownReport.Clean>(rig.closed(Shutdown.Immediate))
+            assertIs<ShutdownReport.Clean.Confirmed>(rig.closed(Shutdown.Immediate))
         }
 
     private class Rig(

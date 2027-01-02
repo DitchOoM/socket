@@ -487,7 +487,7 @@ class Http2ConnectionTest {
             call.response().value().close()
             runCurrent()
             rig.link.finish()
-            assertSame(ShutdownReport.Clean, closing.await())
+            assertSame(ShutdownReport.Clean.Confirmed, closing.await())
         }
 
     @Test

@@ -84,7 +84,7 @@ class ReadTimeoutContractTests {
                     "read timed out but far past the deadline (${outcome.elapsed} vs $deadline)",
                 )
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }
@@ -125,7 +125,7 @@ class ReadTimeoutContractTests {
                 val received = buffer.readText(buffer.remaining())
                 assertEquals(payload, received, "second read returned unexpected data")
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }
@@ -163,7 +163,7 @@ class ReadTimeoutContractTests {
                         "not honored. Outcome: $outcome",
                 )
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }
@@ -198,7 +198,7 @@ class ReadTimeoutContractTests {
                 val buffer = client.readBuffer(watchdog)
                 assertEquals(payload, buffer.readText(buffer.remaining()))
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }
@@ -224,7 +224,7 @@ class ReadTimeoutContractTests {
                 assertNotNull(wrote, "write after a read-timeout hung — connection unusable (RFC Axis 2)")
                 wrote.fold({ }, { why -> fail("the read timeout was destructive to the write half (RFC Axis 2): the write answered $why") })
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }

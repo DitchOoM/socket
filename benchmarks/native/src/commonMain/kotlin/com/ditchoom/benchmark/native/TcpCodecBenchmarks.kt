@@ -99,7 +99,7 @@ internal class TcpCodecEcho(
     }
 
     override suspend fun tearDown() {
-        client.close()
+        client.abort()
         server.stopAccepting()
         serverScope.cancel()
     }
@@ -118,7 +118,7 @@ internal class TcpCodecEcho(
         } catch (_: Exception) {
             // Teardown closed the connection.
         } finally {
-            peer.close()
+            peer.abort()
         }
     }
 }
@@ -136,7 +136,7 @@ internal class WireTcpCodecEcho(
     }
 
     override suspend fun tearDown() {
-        client.close()
+        client.abort()
     }
 
     override suspend fun op() {
@@ -162,7 +162,7 @@ internal suspend fun serveCodecEcho(
                 peer.queue(got, BlobCodec).fold({ }, { break })
             }
         } finally {
-            peer.close()
+            peer.abort()
         }
     }
 }

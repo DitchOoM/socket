@@ -48,16 +48,16 @@ class AbortTests {
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             val first = CompletableDeferred<TcpConnection>()
-            val accepting = launch(Dispatchers.Default) { connections.collect { first.complete(it) } }
+            val accepting = launch(Dispatchers.Default) { connections.collect { first.complete(it.asTestConnection()) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 client.open(Dial("127.0.0.1", server.port()))
                 val accepted = withTimeout(5.seconds) { first.await() }
                 try {
-                    block(client, accepted)
+                    block(client.asTestConnection(), accepted)
                 } finally {
                     // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
-                    runCatching { accepted.close() }
+                    runCatching { accepted.closeInBackground() }
                 }
             } finally {
                 // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
@@ -91,7 +91,7 @@ class AbortTests {
     fun readsAndWritesAfterAnAbortFailAsClosed() =
         withConnectedPair { client, _ ->
             client.abort()
-            assertTrue(!client.isOpen)
+            assertTrue(client.life() != TcpConnectionLife.Open)
             assertFailsWithFailure<TransportFailure.Closed> { client.writeOrThrow(chunk(16), Duration.INFINITE) }
             val why = client.read(Deadline.Within(2.seconds)) { }.fold({ fail("a read after the abort returned $it") }, { it })
             assertEquals(LinkFailures.weClosed, why)
@@ -102,14 +102,14 @@ class AbortTests {
         withConnectedPair { client, _ ->
             client.abort()
             client.abort()
-            client.close()
+            client.closeInBackground()
             client.abort()
         }
 
     @Test
     fun abortAfterACloseIsHarmless() =
         withConnectedPair { client, _ ->
-            client.close()
+            client.closeInBackground()
             client.abort()
             client.abort()
         }

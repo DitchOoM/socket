@@ -43,15 +43,15 @@ class ScopedSocketTests {
         val server = net.server()
         val accepted = CompletableDeferred<TcpConnection>()
         val flow = net.bindLoopback(server)
-        val serving = launch { flow.collect { accepted.complete(it) } }
+        val serving = launch { flow.collect { accepted.complete(it.asTestConnection()) } }
         val client = net.client()
         client.open(Dial(FAKE_SERVER, server.port()))
         val served = withTimeout(10.seconds) { accepted.await() }
         try {
-            test(client, served)
+            test(client.asTestConnection(), served)
         } finally {
             client.close()
-            served.close()
+            served.closeInBackground()
             server.close()
             serving.cancel()
         }
@@ -77,7 +77,7 @@ class ScopedSocketTests {
                     client.write(text, TextCodec).ok()
                     assertEquals(text, client.read(TextCodec) { got: String -> got }.orReturn { error("failed: $it") })
                 }
-                client.close()
+                client.closeInBackground()
                 assertIs<End>(withTimeout(10.seconds) { echo.await() })
                 assertEquals(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))
             }
@@ -109,7 +109,7 @@ class ScopedSocketTests {
             withPair(net) { client, _ ->
                 val waiting = async { client.readEach { } }
                 delay(100.milliseconds)
-                client.close()
+                client.closeInBackground()
                 assertEquals<Any>(LinkFailures.weClosed, withTimeout(10.seconds) { waiting.await() })
             }
         }

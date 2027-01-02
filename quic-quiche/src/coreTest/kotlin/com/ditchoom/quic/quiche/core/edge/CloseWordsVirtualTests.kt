@@ -62,10 +62,10 @@ class CloseWordsVirtualTests {
 
     @Test
     fun aCloseSaysTheAppsCodeAndReason() =
-        assertSaid(7, "all done") { assertSame(ShutdownReport.Clean, close(QuicAppErrorCode(7), "all done")) }
+        assertSaid(7, "all done") { assertSame(ShutdownReport.Clean.Confirmed, close(QuicAppErrorCode(7), "all done")) }
 
     @Test
-    fun aCloseWithNothingToSaySaysCodeZero() = assertSaid(0, "") { assertSame(ShutdownReport.Clean, close()) }
+    fun aCloseWithNothingToSaySaysCodeZero() = assertSaid(0, "") { assertSame(ShutdownReport.Clean.Confirmed, close()) }
 
     @Test
     fun anAbortSaysTheAppsCodeAndReason() = assertSaid(9, "given up") { abort(QuicAppErrorCode(9), "given up") }
@@ -79,7 +79,7 @@ class CloseWordsVirtualTests {
         assertSaid(1, "first") {
             abort(QuicAppErrorCode(1), "first")
             abort(QuicAppErrorCode(2), "second")
-            assertSame(ShutdownReport.Clean, close(QuicAppErrorCode(3), "third"))
+            assertSame(ShutdownReport.Clean.Confirmed, close(QuicAppErrorCode(3), "third"))
         }
 
     @Test

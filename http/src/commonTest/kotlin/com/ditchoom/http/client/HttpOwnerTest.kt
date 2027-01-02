@@ -53,7 +53,7 @@ class HttpOwnerTest {
             assertTrue(link.writtenHex().endsWith("|Finished|"), "the answered connection said its goodbye in order: ${link.writtenHex()}")
             assertFalse(ending.isCompleted, "it ends when the peer has answered the goodbye")
             link.finish()
-            assertSame(ShutdownReport.Clean, ending.await())
+            assertSame(ShutdownReport.Clean.Confirmed, ending.await())
             assertEquals(0, o.pool.lentCount())
         }
 
@@ -72,7 +72,7 @@ class HttpOwnerTest {
             link.flush()
             assertTrue(link.writtenHex().endsWith("|Finished|"), "the goodbye is a FIN, not a reset: ${link.writtenHex()}")
             link.finish()
-            assertSame(ShutdownReport.Clean, ending.await())
+            assertSame(ShutdownReport.Clean.Confirmed, ending.await())
         }
 
     @Test
@@ -246,7 +246,7 @@ class HttpOwnerTest {
             assertEquals("one", first.await().value())
             assertEquals(1, o.pool.idleCount())
             link.finish()
-            assertSame(ShutdownReport.Clean, o.owner.shutdown(Shutdown.Graceful()))
+            assertSame(ShutdownReport.Clean.Confirmed, o.owner.shutdown(Shutdown.Graceful()))
             val late = o.get("/b").failure()
             assertIs<ScopeEnded>(
                 assertIs<RequestNotSent.NoConnection>(late).why,
@@ -302,7 +302,7 @@ class HttpOwnerTest {
                     BufferFactory.managed(),
                     unconfined,
                 )
-            assertSame(ShutdownReport.Clean, one.shutdown(Shutdown.Immediate))
+            assertSame(ShutdownReport.Clean.Confirmed, one.shutdown(Shutdown.Immediate))
             val call = async { Origin.get(two, "/b") }
             runCurrent()
             val link = net.open()
@@ -310,6 +310,6 @@ class HttpOwnerTest {
             link.feed(Origin.ok("two"))
             assertEquals("two", call.await().value())
             link.finish()
-            assertSame(ShutdownReport.Clean, owner.shutdown(Shutdown.Graceful()))
+            assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown(Shutdown.Graceful()))
         }
 }

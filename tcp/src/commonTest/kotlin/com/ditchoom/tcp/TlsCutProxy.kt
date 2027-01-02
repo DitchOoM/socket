@@ -76,7 +76,11 @@ internal class TlsCutProxy(
         // holds on 127.0.0.1 alone (macOS allows both), and the connect then reaches that process.
         val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         // ATOMIC: a relay cancelled before its first step still runs [serve], which closes what was accepted.
-        return scope.launch(Dispatchers.Default) { accepted.collect { front -> launch(start = CoroutineStart.ATOMIC) { serve(front) } } }
+        return scope.launch(Dispatchers.Default) {
+            accepted.collect { front ->
+                launch(start = CoroutineStart.ATOMIC) { serve(front.asTestConnection()) }
+            }
+        }
     }
 
     fun port() = server.port()
@@ -100,12 +104,12 @@ internal class TlsCutProxy(
                         var sent = 0
                         eachChunk(front) {
                             sent += it.size
-                            send(back, it)
+                            send(back.asTestConnection(), it)
                         }
                         note("client ended after $sent bytes up")
-                        finish(back, "upstream")
+                        finish(back.asTestConnection(), "upstream")
                     }
-                down(front, back)
+                down(front, back.asTestConnection())
                 up.join()
             }
         } catch (e: TransportException) {
@@ -113,7 +117,7 @@ internal class TlsCutProxy(
             note("socket exception: $e")
         } finally {
             note("relay closed")
-            front.close()
+            front.closeInBackground()
             back.close()
         }
     }

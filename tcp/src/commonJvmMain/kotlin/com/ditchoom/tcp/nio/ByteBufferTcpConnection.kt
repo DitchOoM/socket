@@ -29,7 +29,7 @@ import com.ditchoom.tcp.KernelBuffer
 import com.ditchoom.tcp.OurDirection
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpEngine
 import com.ditchoom.tcp.TcpOption
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TcpReads
@@ -72,7 +72,7 @@ import kotlin.time.Duration
 internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TcpConfig = TcpConfig.Default,
-) : TcpConnection {
+) : TcpEngine {
     protected lateinit var socket: T
     internal var tlsHandler: JvmTlsHandler? = null
 
@@ -412,7 +412,7 @@ internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     internal open suspend fun closeChannel() = socket.aClose()
 
     /**
-     * Resets the connection now (see [TcpConnection.abort]): closed to callers at once, the reset itself a command the owning
+     * Resets the connection now (see [TcpEngine.abort]): closed to callers at once, the reset itself a command the owning
      * loop runs on its next turn. Nothing is staged for a read or a write; they pay nothing for this being here.
      */
     override fun abort() = resetWith(GoodbyeOutcome.Aborted)

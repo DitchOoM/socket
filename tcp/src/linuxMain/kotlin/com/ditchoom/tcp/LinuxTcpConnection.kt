@@ -88,7 +88,7 @@ internal class LinuxTcpConnection(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TcpConfig,
     private val tlsContexts: LinuxTlsContexts,
-) : TcpClientConnection,
+) : TcpClientEngine,
     KernelAcks,
     SendProgress {
     constructor(config: TcpConfig = TcpConfig.Default) : this(config, LinuxTlsContexts.Process)
@@ -98,6 +98,11 @@ internal class LinuxTcpConnection(
         private set
 
     override val tls: Tls get() = handshake
+
+    override val given: EngineGiven get() = EngineGiven.of(EnginePart.By(this), EnginePart.No, EnginePart.No)
+
+    /** What the kernel's send queue shows (see [unackedBytes]): the count, or [ArrivalAtClose.Unseen] once the descriptor is closed. */
+    override fun arrivalAtClose(): ArrivalAtClose = arrival()
 
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
     private val salvage = RecvSalvage { readBufferSource.giveBack(it) }
@@ -1027,7 +1032,7 @@ internal class LinuxTcpConnection(
         closeRequested.complete(Unit)
     }
 
-    /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
+    /** Resets the connection (see [TcpEngine.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
         resetAsked = true
         scopedReads.askedClose(CloseWaits.Immediate)

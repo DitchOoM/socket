@@ -58,7 +58,7 @@ class OpensLeaveNothingTests {
             object : OpenCase<Outcome<TcpConnection, Failure>> {
                 override suspend fun open() = net.dial(Dial("server", 80), config.withEndWork(on))
 
-                override suspend fun close(opened: Outcome<TcpConnection, Failure>) = opened.fold({ it.close() }, { })
+                override suspend fun close(opened: Outcome<TcpConnection, Failure>) = opened.fold({ it.abort() }, { })
 
                 override fun leftOpen() = List(net.liveLinks) { "a socket" }
 

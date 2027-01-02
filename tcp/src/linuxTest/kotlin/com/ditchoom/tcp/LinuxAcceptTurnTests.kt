@@ -34,14 +34,14 @@ class LinuxAcceptTurnTests {
         override fun plain(
             fd: Int,
             config: TcpConfig,
-        ): TcpConnection = error("no accept of this script gives a connection")
+        ): TcpEngine = error("no accept of this script gives a connection")
 
         override suspend fun secured(
             fd: Int,
             config: TcpConfig,
             tls: LinuxServerTls,
             arrival: Arrival,
-        ): TcpConnection = error("no accept of this script gives a connection")
+        ): TcpEngine = error("no accept of this script gives a connection")
 
         override fun close() {
             if (bound != NONE) close(bound)

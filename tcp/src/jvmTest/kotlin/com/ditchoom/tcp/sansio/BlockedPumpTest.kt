@@ -18,6 +18,7 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Want
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.transport
@@ -47,7 +48,7 @@ class BlockedPumpTest {
                     flow.collect { accepted ->
                         launch {
                             val session = Session(Blocks(entered, release), Limits.Default, Reconnect.Never)
-                            session.runOn(accepted.transport(TransportConfig.Default)).let { }
+                            session.runOn(accepted.asTestConnection().transport(TransportConfig.Default)).let { }
                         }
                     }
                 }

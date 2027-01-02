@@ -153,7 +153,7 @@ class FrameEchoTests {
             assertEquals(TcpReceiving.Receiving, wire.served.receiveFrames(serving, handler = handler))
             coroutineScope {
                 launch {
-                    wire.client.writeRound(FrameCodec(), 0)
+                    wire.client.asTestConnection().writeRound(FrameCodec(), 0)
                     wire.client.closeWrite().orReturn { error("end of the client's direction: $it") }
                 }
                 val codec = FrameCodec()
@@ -210,7 +210,7 @@ class FrameEchoTests {
                 launch {
                     val codec = FrameCodec()
                     repeat(rounds) { round ->
-                        wire.client.writeRound(codec, round)
+                        wire.client.asTestConnection().writeRound(codec, round)
                     }
                 }
                 val codec = FrameCodec()

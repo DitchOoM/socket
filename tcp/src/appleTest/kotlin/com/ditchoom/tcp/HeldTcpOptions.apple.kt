@@ -37,8 +37,8 @@ internal actual fun prepareToReadTcpOptions() = Unit
  * is the listener's and whose peer port is the client's. The kernel is asked, getsockopt, for what it holds.
  */
 internal actual suspend fun heldTcpOptions(connection: TcpConnection): HeldTcpOptions {
-    val local = connection.localPort().number()
-    val remote = connection.remotePort().number()
+    val local = connection.ends.local.number()
+    val remote = connection.ends.remote.number()
     val directory = opendir("/dev/fd") ?: error("cannot list /dev/fd")
     try {
         while (true) {

@@ -93,7 +93,7 @@ class EpollCloseWithABusyLoopTests {
             val again = assertFailsWith<UdpBindException> { UdpSocket.bind(BindTo.loopback(LocalPort.At(bound.channel.localAddress.port))) }
             assertIs<UdpBindError.AddressInUse>(again.error)
             letGo()
-            assertSame(ShutdownReport.Clean, closing.await())
+            assertSame(ShutdownReport.Clean.Confirmed, closing.await())
             assertTrue(isGone(bound))
         }
     }

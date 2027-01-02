@@ -30,7 +30,7 @@ class LinuxCancelledReadKeepsBytesTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
-            val serverSide = CompletableDeferred<TcpConnection>()
+            val serverSide = CompletableDeferred<TcpEngine>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
@@ -51,7 +51,7 @@ class LinuxCancelledReadKeepsBytesTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
-            val serverSide = CompletableDeferred<TcpConnection>()
+            val serverSide = CompletableDeferred<TcpEngine>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
@@ -67,8 +67,8 @@ class LinuxCancelledReadKeepsBytesTests {
         }
 
     private suspend fun assertCancelledReadKeepsBytes(
-        reader: TcpConnection,
-        writer: TcpConnection,
+        reader: TcpEngine,
+        writer: TcpEngine,
     ) {
         val stepped = SteppedDispatcher()
         val cancelled = CoroutineScope(stepped).async { reader.readBuffer(10.seconds) }

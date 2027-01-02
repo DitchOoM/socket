@@ -67,14 +67,39 @@ class ScopeEnded(
 }
 
 /**
- * What an owner's end left undelivered. [Clean] is the usual case and one shared object. [Incomplete] lists each connection
- * with something missing, and counts the connections whose last bytes the system took where nobody can see whether they
- * arrived (TCP on JVM, Android and Node).
+ * What an end left undelivered, in three answers. [Clean] says nothing is known to be missing, and then [Clean.Confirmed] says
+ * the end SAW that everything arrived, [Clean.HandedOver] that everything was sent and for some connections arrival cannot be seen
+ * from here. [Incomplete] says something IS missing.
+ *
+ * Every producer decides once whether it may say [Clean.Confirmed], and writes the fact it rests on in its own KDoc; when in
+ * doubt it answers [Clean.HandedOver]. A transport never says [Clean.Confirmed] for bytes it only gave to the system.
  */
 sealed interface ShutdownReport {
-    data object Clean : ShutdownReport
+    /** Nothing is known to be missing. Match `is ShutdownReport.Clean` for "nothing missing" and the leaf for how sure. */
+    sealed interface Clean : ShutdownReport {
+        /**
+         * Everything arrived and this end saw it: TCP with a readable acknowledgement counter, QUIC's acknowledgements, an HTTP
+         * connection or client whose every request got its answer, a datagram channel that sent nothing.
+         */
+        data object Confirmed : Clean
 
-    /** At least one of [unfinished] or [unseen] is not empty. */
+        /**
+         * Everything was sent and nothing is known to be missing, but for [connections] of them the arrival cannot be seen here
+         * (TCP on JVM, Android and Node; an Apple or Linux close that cannot read the counter; a datagram handed to the system;
+         * a browser session). Always at least 1.
+         */
+        @Value
+        class HandedOver internal constructor(
+            val connections: Int,
+        ) : Clean {
+            override fun toString(): String = "HandedOver($connections)"
+        }
+    }
+
+    /**
+     * Something IS missing: [unfinished] is never empty (only [shutdownReportOf] makes one, and only from a non-empty list). [unseen] counts, beside it, the connections whose last bytes the system
+     * took where nobody can see whether they arrived.
+     */
     @Value
     class Incomplete internal constructor(
         val unfinished: List<Unfinished>,
@@ -85,14 +110,52 @@ sealed interface ShutdownReport {
 }
 
 /**
- * The report of one connection, server or link that ended on its own (`QuicConnection.close(how)`): [ShutdownReport.Clean]
- * when it left nothing, else [ShutdownReport.Incomplete] with [unfinished] and [unseen]. The owner builds its own.
+ * The one place a report is made, for one connection, server or link that ended on its own (`QuicConnection.close(how)`), and for
+ * an owner from what its connections answered: [ShutdownReport.Incomplete] when [unfinished] is not empty, else
+ * [ShutdownReport.Clean.HandedOver] when [unseen] connections could not say, else [ShutdownReport.Clean.Confirmed]. So the
+ * producer that passes `unseen = 0` is the one that says it saw everything arrive.
  */
 @InternalSocketApi
 fun shutdownReportOf(
     unfinished: List<Unfinished>,
     unseen: Int = 0,
-): ShutdownReport = if (unfinished.isEmpty() && unseen == 0) ShutdownReport.Clean else ShutdownReport.Incomplete(unfinished, unseen)
+): ShutdownReport =
+    when {
+        unfinished.isNotEmpty() -> ShutdownReport.Incomplete(unfinished, unseen)
+        unseen > 0 -> ShutdownReport.Clean.HandedOver(unseen)
+        else -> ShutdownReport.Clean.Confirmed
+    }
+
+/** One [unfinished] and [unseen] as [shutdownReportOf] reads them. */
+@InternalSocketApi
+fun shutdownReportOf(
+    unfinished: Unfinished,
+    unseen: Int = 0,
+): ShutdownReport = ShutdownReport.Incomplete(listOf(unfinished), unseen)
+
+/**
+ * The end of [connections] whose last bytes went to the system where nobody sees them arrive: [ShutdownReport.Clean.HandedOver] of them (of one, by
+ * default); [ShutdownReport.Clean.Confirmed] for none. Neither this nor [shutdownReportOf] can make an `Incomplete` without an entry, or a
+ * `HandedOver` of nobody: the constructors are not public.
+ */
+@InternalSocketApi
+fun handedOver(connections: Int = 1): ShutdownReport =
+    if (connections > 0) ShutdownReport.Clean.HandedOver(connections) else ShutdownReport.Clean.Confirmed
+
+/** What this report lists as missing: empty for every [ShutdownReport.Clean]. */
+@InternalSocketApi
+val ShutdownReport.unfinishedList: List<Unfinished>
+    get() = if (this is ShutdownReport.Incomplete) unfinished else emptyList()
+
+/** How many connections could not say whether their last bytes arrived. */
+@InternalSocketApi
+val ShutdownReport.unseenCount: Int
+    get() =
+        when (this) {
+            ShutdownReport.Clean.Confirmed -> 0
+            is ShutdownReport.Clean.HandedOver -> connections
+            is ShutdownReport.Incomplete -> unseen
+        }
 
 /** Bytes counted at the end. A layer that cannot see a count says so; it never guesses. */
 sealed interface Counted {

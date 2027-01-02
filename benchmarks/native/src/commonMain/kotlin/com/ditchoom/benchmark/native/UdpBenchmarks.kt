@@ -126,7 +126,7 @@ internal class TcpUdpMixed(
     }
 
     override suspend fun tearDown() {
-        client.close()
+        client.abort()
         server.stopAccepting()
         serverScope.cancel()
         request.freeIfNeeded()
@@ -168,7 +168,7 @@ internal class TcpUdpMixed(
         } catch (_: Exception) {
             // Teardown closed the connection.
         } finally {
-            peer.close()
+            peer.abort()
         }
     }
 }

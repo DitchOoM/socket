@@ -14,3 +14,9 @@ internal suspend fun TcpConnection.closeWriteOrFail() {
 internal suspend fun TcpConnection.closeWriteIfPossible() {
     closeWrite().fold({ }, { if (it !== HalfCloseNotOnTheWire) throw AssertionError("closeWrite failed: $it") })
 }
+
+/** [closeWriteIfPossible] for an engine no connection was made over. */
+@kotlin.jvm.JvmName("closeWriteEngineIfPossible")
+internal suspend fun TcpEngine.closeWriteIfPossible() {
+    closeWrite().fold({ }, { if (it !== HalfCloseNotOnTheWire) throw AssertionError("closeWrite failed: $it") })
+}

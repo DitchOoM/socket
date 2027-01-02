@@ -79,7 +79,7 @@ internal interface ListenerEngine {
     fun plain(
         fd: Int,
         config: TcpConfig,
-    ): TcpConnection
+    ): TcpEngine
 
     /**
      * The connection on the accepted [fd] once its handshake under [tls] is done. It takes [fd] over: whatever this throws is the
@@ -90,7 +90,7 @@ internal interface ListenerEngine {
         config: TcpConfig,
         tls: LinuxServerTls,
         arrival: Arrival,
-    ): TcpConnection
+    ): TcpEngine
 
     /** Any thread: ends a pending accept and closes the socket, no earlier than nothing uses it. */
     fun close()
@@ -120,7 +120,7 @@ internal class LinuxAccepting(
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
-    ): Flow<TcpConnection> {
+    ): Flow<TcpEngine> {
         val effectivePort =
             when (val wanted = at.port) {
                 LocalPort.Ephemeral -> 0
@@ -190,7 +190,7 @@ internal class LinuxAccepting(
         }
     }
 
-    private suspend fun accepting(): Flow<TcpConnection> {
+    private suspend fun accepting(): Flow<TcpEngine> {
         val serverTls = config.serverTls
         if (serverTls != null) {
             val tls =
@@ -217,7 +217,7 @@ internal class LinuxAccepting(
      * client holds up nobody, and a failed one is closed and reported ([HandshakeRefused]) while the listener goes on. At most
      * [MAX_PENDING_HANDSHAKES] are in flight; past that [HandshakePlaces] says who makes room.
      */
-    private fun handshaken(tls: LinuxServerTls): Flow<TcpConnection> =
+    private fun handshaken(tls: LinuxServerTls): Flow<TcpEngine> =
         handshakenFlow<AcceptedFd>(
             maxPending = MAX_PENDING_HANDSHAKES,
             timeout = config.connectTimeout,

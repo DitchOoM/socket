@@ -43,7 +43,7 @@ class ChildProcessInheritanceTests {
                                 Dial(LOOPBACK, server.port.number),
                                 ClientTls.Plaintext,
                             ).orReturn { fail("no connection: $it") }
-                    val child = startedOrSkip() ?: return@runTestNoTimeSkipping client.close()
+                    val child = startedOrSkip() ?: return@runTestNoTimeSkipping client.closeInBackground()
                     try {
                         // An abort is the reset a last close sends; a copy of the descriptor in the program keeps it from going out.
                         client.abort()
@@ -94,7 +94,7 @@ class ChildProcessInheritanceTests {
                             child.stop()
                         }
                     } finally {
-                        client.close()
+                        client.closeInBackground()
                     }
                 } finally {
                     serving.cancel()
@@ -157,9 +157,9 @@ class ChildProcessInheritanceTests {
      */
     private suspend fun assertNothingListensOn(port: Int) {
         val answered = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).fold({ it }, { null }) ?: return
-        val local = answered.localPort()
-        val peer = answered.remotePort()
-        answered.close()
+        val local = answered.ends.local
+        val peer = answered.ends.remote
+        answered.closeInBackground()
         if (!aListenerAnswered(local, peer)) return
         fail("something still listens on port $port after stopAccepting: the dial was answered, local port $local, peer port $peer")
     }

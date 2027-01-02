@@ -55,6 +55,6 @@ class Http2PumpBeginsTests {
             core.start()
             assertFalse(ends.single().isCompleted, "the pump has not run yet: a connection that is over runs nothing any more")
             pumps.run()
-            assertSame(ShutdownReport.Clean, ends.single().await())
+            assertSame(ShutdownReport.Clean.Confirmed, ends.single().await())
         }
 }

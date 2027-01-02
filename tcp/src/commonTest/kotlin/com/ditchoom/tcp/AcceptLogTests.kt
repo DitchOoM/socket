@@ -43,7 +43,7 @@ class AcceptLogTests {
                 // server can accept: which one it sees first is then not a race.
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(Dial("127.0.0.1", elsewhere.port()))
-                accepts.client(client)
+                accepts.client(client.asTestConnection())
 
                 val failure = assertIs<AssertionError>(runCatching { served.await() }.exceptionOrNull())
                 val message = failure.message.orEmpty()
@@ -83,7 +83,7 @@ class AcceptLogTests {
 
     private suspend fun failureOf(
         accepts: AcceptLog,
-        accepted: TcpConnection,
+        accepted: TcpEngine,
     ): String =
         assertIs<AssertionError>(runCatching { accepts.serve(accepted) { error("the handler failed") } }.exceptionOrNull())
             .message
@@ -93,7 +93,7 @@ class AcceptLogTests {
     private class Between(
         private val local: Int,
         private val remote: Int,
-    ) : TcpConnection by MockTcpClientConnection() {
+    ) : TcpEngine by MockTcpClientConnection() {
         override suspend fun localPort(): ConnectionPort = ConnectionPort.Known(Port(local))
 
         override suspend fun remotePort(): ConnectionPort = ConnectionPort.Known(Port(remote))

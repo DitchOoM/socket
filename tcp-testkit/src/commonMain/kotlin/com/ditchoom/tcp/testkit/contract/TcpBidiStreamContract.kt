@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -52,12 +53,12 @@ abstract class TcpBidiStreamContract(
         runTcpContract(pairs) {
             val pair = pairs.create()
             pair.client.write { writeText("last words") }.mustSucceed()
-            // close() waits (bounded) for the peer's end, so it runs beside the peer's reading.
-            val closing = async { pair.client.close() }
+            // close() waits for the peer's end, so it runs beside the peer's reading.
+            val closing = async { pair.client.close(Duration.INFINITE) }
             val read = pair.accepted.readToEnd()
             assertEquals("last words", read.text)
             assertSame(End.PeerFinished, read.end)
-            pair.accepted.close()
+            pair.accepted.close(Duration.INFINITE)
             closing.await()
         }
 
@@ -115,7 +116,7 @@ abstract class TcpBidiStreamContract(
         }
 
     @Test
-    fun aWriteAfterOurCloseAnswersThatWeClosed() = writesAfterOurEnd { client.close() }
+    fun aWriteAfterOurCloseAnswersThatWeClosed() = writesAfterOurEnd { client.close(Duration.INFINITE) }
 
     @Test
     fun aWriteAfterOurAbortAnswersThatWeClosed() = writesAfterOurEnd { client.abort() }
@@ -125,13 +126,16 @@ abstract class TcpBidiStreamContract(
             val pair = pairs.create()
             val hearing = async { pair.accepted.readToEnd() }
             assertSame(TcpConnectionLife.Open, pair.client.life())
-            pair.end()
+            // A graceful end waits for the peer's own end, which this peer never gives: the wait runs apart, and ends with the peer's reset below.
+            val ending = async(start = CoroutineStart.UNDISPATCHED) { pair.end() }
             assertIs<End.WeClosed>(assertIs<TcpConnectionLife.Ended>(pair.client.life()).end)
             for (shape in MessageShape.entries) {
                 assertIs<End.WeClosed>(pair.client.writeMessage('a', SHORT_MESSAGE, shape).failureOrFail(), "$shape")
             }
             assertIs<End.WeClosed>(pair.client.write { writeText("built") }.failureOrFail())
             assertEquals("", hearing.await().text)
+            pair.accepted.abort()
+            ending.await()
         }
 
     @Test

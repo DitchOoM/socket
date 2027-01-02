@@ -45,6 +45,7 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.Negotiation
+import com.ditchoom.quic.quiche.core.conn.UndeliveredAtEnd
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.CloseWords
@@ -64,6 +65,7 @@ import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.StagedMemory
 import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.Tallied
+import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -420,7 +422,7 @@ internal class CoreQuicConnection(
         return reportOf(outcome, by, how, why, core.hold.letGo(core.clocks))
     }
 
-    /** One report, whoever asked and however often. */
+    /** One report, whoever asked and however often. Confirmed only when the end was read out and its stream accounts (QUIC's acks) are empty: else HandedOver. */
     private fun reportOf(
         outcome: CloseOutcome,
         by: CloseAsker,
@@ -431,7 +433,7 @@ internal class CoreQuicConnection(
         val ended =
             when (val end = core.edge.end()) {
                 is EdgeEnd.Ended -> end
-                EdgeEnd.Open -> return ShutdownReport.Clean
+                EdgeEnd.Open -> return handedOver()
             }
         val left = core.unfinishedOf(ended, outcome.whyUnfinished(ended, how, asked), linkName(), ownership.load().layer)
         val unfinished = left.plusHeld(letGo) { linkName() }
@@ -440,7 +442,8 @@ internal class CoreQuicConnection(
             core.edge.watch.reported(left)
             core.hold.tellOnce(letGo) { core.edge.watch.reported(listOf(LentChannelStillHeld(linkName()))) }
         }
-        return if (unfinished.isEmpty()) ShutdownReport.Clean else shutdownReportOf(unfinished)
+        val unseen = if (ended.held.undelivered is UndeliveredAtEnd.NotRead) 1 else 0
+        return shutdownReportOf(unfinished, unseen)
     }
 
     private fun coreChoiceOf(

@@ -31,6 +31,7 @@ import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TcpReceiving
 import com.ditchoom.tcp.Tick
 import com.ditchoom.tcp.TickCodec
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.tcp.internal.seat.SeatTcpConnection
 import com.ditchoom.tcp.internal.seat.TcpSeat
 import com.ditchoom.tcp.leakedConfig
@@ -135,7 +136,7 @@ internal class ScriptedTcpLoop(
         val timer = on.loop.port.rearmable(DeadlineFired { })
         val codec = codecOf(conduct)
         val receiving =
-            connection.receiveFrames(codec) { _: Tick, reply ->
+            connection.asTestConnection().receiveFrames(codec) { _: Tick, reply ->
                 if (conduct == Conduct.AnswersAndSetsATimer) {
                     on.loop.port.arm(timer, Nanos(on.loop.now().value + 1.hours.inWholeNanoseconds))
                 }

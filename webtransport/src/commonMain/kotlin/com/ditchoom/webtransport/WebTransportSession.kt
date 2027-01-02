@@ -103,7 +103,8 @@ interface WebTransportSession :
      * the close, so with a page at the other end, let the page close once it has everything, or have it answer that it does.
      *
      * All of it takes at most [within]. What the peer has not acknowledged by then is cut: the answer is [ShutdownReport.Incomplete] with a
-     * [WebTransportSessionCut] then, and also when the session had ended before without a close; it is [ShutdownReport.Clean] otherwise. The bytes
+     * [WebTransportSessionCut] then, and also when the session had ended before without a close; it is [ShutdownReport.Clean.HandedOver] otherwise (a browser never sees an acknowledgement; a native session leaves the bytes to its connection's own report), and no
+     * implementation may say [ShutdownReport.Clean.Confirmed] without having seen it. The bytes
      * are in the report of the session's connection, which its observer is told. A caller that is cancelled goes at once, and the close goes on
      * without it, by the same limit.
      *

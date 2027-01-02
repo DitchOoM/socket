@@ -2,8 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.transport.Counted
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.TransportConfig
@@ -39,11 +41,39 @@ internal fun inBackground(work: suspend () -> Unit) {
 /**
  * A connection that can say how many of the bytes it handed to the system the peer has not acknowledged yet: Linux native reads
  * the kernel's send queue (`SIOCOUTQ`), Apple what Network.framework still holds. A connection that cannot (JVM, Android,
- * Node: the system shows no ack counter) does not implement it, and its owner reports `Counted.NotVisible`, never a guess.
+ * Node: the system shows no ack counter) does not implement it, and says [ArrivalAtClose.Unseen], never a guess.
  */
 internal interface KernelAcks {
     /** Bytes handed to the system and not yet acknowledged by the peer, now; any thread; never suspends. Negative when it cannot be read. */
     fun unackedBytes(): Long
+}
+
+/** What this counter of the kernel's shows, as an engine's answer: the count when it can be read, else [ArrivalAtClose.Unseen]. */
+internal fun KernelAcks.arrival(): ArrivalAtClose {
+    val unacked = unackedBytes()
+    return when {
+        unacked < 0L -> ArrivalAtClose.Unseen
+        unacked == 0L -> ArrivalAtClose.All
+        else -> ArrivalAtClose.Missing(Counted.Known(unacked.bytes))
+    }
+}
+
+/**
+ * What a [TcpEngine] knows, when its link is over or about to be cut, of the bytes it handed to the system: one of three, and an engine
+ * must say which ([TcpEngine.arrivalAtClose] has no default, so an engine that cannot tell cannot be taken for one that can).
+ */
+@InternalSocketApi
+sealed interface ArrivalAtClose {
+    /** Everything that left this engine is known to have arrived, and the goodbye finished. */
+    data object All : ArrivalAtClose
+
+    /** Some is known to be missing: [bytes] of it, [Counted.NotVisible] when the system shows that some is missing but not how much. */
+    class Missing(
+        val bytes: Counted,
+    ) : ArrivalAtClose
+
+    /** The engine cannot tell whether the last bytes arrived (no acknowledgement counter, or one it can no longer read): the report is `Clean.HandedOver`, never Confirmed. */
+    data object Unseen : ArrivalAtClose
 }
 
 /**

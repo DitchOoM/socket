@@ -186,7 +186,8 @@ class NodeAbortTests {
         val ours =
             TcpConnection
                 .connect(Dial("127.0.0.1", port), clientTls, config = config.withConnectTimeout(GUARD))
-                .orReturn { error("no connection: $it") } as NodeSocket
+                .orReturn { error("no connection: $it") }
+                .engine as NodeSocket
         val peer = withTimeout(GUARD) { accepted.await() }
         return Link(ours, peer) { server.close { } }
     }
@@ -199,7 +200,7 @@ class NodeAbortTests {
         val server = PlatformTcpListener.allocate(TcpConfig.server(config, tls = serverTls))
         val connections = server.bindLoopback()
         val accepted = CompletableDeferred<TcpConnection>()
-        val collecting = launch { connections.collect { accepted.complete(it) } }
+        val collecting = launch { connections.collect { accepted.complete(it.asTestConnection()) } }
         val connected = CompletableDeferred<Unit>()
         val options: dynamic = js("({})")
         options.port = server.port()
@@ -213,7 +214,7 @@ class NodeAbortTests {
             }
         val peer = Peer(socket)
         withTimeout(GUARD) { connected.await() }
-        val ours = withTimeout(GUARD) { accepted.await() } as NodeSocket
+        val ours = withTimeout(GUARD) { accepted.await() }.engine as NodeSocket
         return Link(ours, peer) {
             collecting.cancel()
             server.close()

@@ -88,7 +88,7 @@ class CloseWriteAfterResetTests {
                 awaitResetLanded(client)
                 assertEquals<Any>(LinkFailures.peerReset, client.send().fold({ "ok" }, { it }))
             } finally {
-                client.close()
+                client.closeInBackground()
                 listener.close()
             }
         }

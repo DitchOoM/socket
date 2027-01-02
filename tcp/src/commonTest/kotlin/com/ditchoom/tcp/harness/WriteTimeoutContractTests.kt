@@ -12,6 +12,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpConnectionLife
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.runTestNoTimeSkipping
@@ -104,7 +105,7 @@ class WriteTimeoutContractTests {
                         "park, not fail (RFC write §1). Outcome: $outcome",
                 )
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }
@@ -132,7 +133,7 @@ class WriteTimeoutContractTests {
                     "write timed out but far past the deadline (${outcome.elapsed} vs $deadline)",
                 )
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }
@@ -161,7 +162,7 @@ class WriteTimeoutContractTests {
                         "(RFC write §3). Error: ${outcome.error}",
                 )
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }
@@ -207,7 +208,7 @@ class WriteTimeoutContractTests {
                 )
 
                 assertFalse(
-                    client.isOpen,
+                    client.life() == TcpConnectionLife.Open,
                     "connection stayed open after a bounded write-timeout — the timeout must be destructive " +
                         "(auto-close) for writes (RFC write §4); $timedOut",
                 )
@@ -221,7 +222,7 @@ class WriteTimeoutContractTests {
                         "${second.exceptionOrNull()?.let { it::class.simpleName } ?: "succeed"} (RFC write §4)",
                 )
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }
@@ -263,7 +264,7 @@ class WriteTimeoutContractTests {
                         "${enclosing.exceptionOrNull()}, not as the caller's own timeout",
                 )
             } finally {
-                client.close()
+                client.abort()
                 peer.close()
             }
         }

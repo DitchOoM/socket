@@ -200,7 +200,7 @@ class ServerTlsTests {
                 plain.write { writeText("GET / HTTP/1.0\r\n\r\n") }.orThrow()
                 val refused = events.next<HandshakeRefused>()
                 assertIs<TransportFailure.Tls>(assertIs<TransportException>(refused.failure).failure)
-                plain.close()
+                plain.closeInBackground()
                 // The next client is served.
                 connectTcp(Dial(LOOPBACK, port), client()) {
                     write { writeText("still here") }.orThrow()
@@ -219,7 +219,7 @@ class ServerTlsTests {
                     write { writeText("served") }.orThrow()
                     assertEquals("served", readString(deadline = 5.seconds))
                 }.orReturn { error("no connection: $it") }
-                silent.close()
+                silent.closeInBackground()
                 assertTrue(true)
             }
         }
@@ -239,7 +239,7 @@ class ServerTlsTests {
             ) { port ->
                 val silent = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { error("no connection: $it") }
                 assertIs<TransportFailure.Tls>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
-                silent.close()
+                silent.closeInBackground()
             }
         }
 

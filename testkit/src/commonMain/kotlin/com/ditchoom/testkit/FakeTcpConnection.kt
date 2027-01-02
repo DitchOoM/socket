@@ -20,14 +20,19 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
+import com.ditchoom.tcp.ArrivalAtClose
+import com.ditchoom.tcp.ConnectionEnds
 import com.ditchoom.tcp.ConnectionPort
+import com.ditchoom.tcp.EngineGiven
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpEngine
+import com.ditchoom.tcp.asConnection
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.Tls
 
 /**
- * A [TcpConnection] whose peer is the test: it behaves as a real socket, because the read and send verbs, their guards, unread
+ * The engine of a [TcpConnection] whose peer is the test ([connection] is the connection): it behaves as a real socket, because the read and send verbs, their guards, unread
  * bytes, deadlines and close are the real ones, over bytes held in memory. It has no clock and no thread: a wait follows the
  * scheduler the test runs on, so `runTest`'s virtual time ends a deadline at once.
  *
@@ -35,7 +40,7 @@ import com.ditchoom.transport.tls.Tls
  * val socket = FakeTcpConnection()
  * socket.enqueue("hello")
  * socket.finish()
- * codeUnderTest(socket)
+ * codeUnderTest(socket.connection)
  * assertEquals("ping", socket.sentText())
  * ```
  *
@@ -48,7 +53,7 @@ open class FakeTcpConnection internal constructor(
     final override val readPolicy: Deadline,
     final override val writePolicy: Deadline,
     private val link: MemoryLink,
-) : TcpConnection {
+) : TcpEngine {
     constructor(
         readPolicy: Deadline = Deadline.UntilClosed,
         writePolicy: Deadline = Deadline.UntilClosed,
@@ -62,6 +67,16 @@ open class FakeTcpConnection internal constructor(
     ) : this(readPolicy, writePolicy, MemoryLink(DEFAULT_MAX_FRAME_BYTES, {}, clocks.monotonic))
 
     private var open = true
+
+    /** The connection an app holds over this fake: its ends are the fake's own ([LOCAL_PORT], [REMOTE_PORT]) and it carries no TLS. */
+    val connection: TcpConnection by lazy {
+        asConnection(ConnectionEnds(ConnectionPort.Known(LOCAL_PORT), ConnectionPort.Known(REMOTE_PORT)), Tls.None)
+    }
+
+    override val given: EngineGiven get() = EngineGiven.Bare
+
+    /** The test is the peer and keeps everything sent: what this engine handed over is all there, and what it still owed the connection counts. */
+    override fun arrivalAtClose(): ArrivalAtClose = ArrivalAtClose.All
 
     /** Plaintext: a fake carries no TLS. */
     override val tls: Tls get() = Tls.None

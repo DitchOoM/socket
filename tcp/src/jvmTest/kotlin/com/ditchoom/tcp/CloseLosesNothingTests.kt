@@ -87,9 +87,9 @@ class CloseLosesNothingTests {
                     peer.use {
                         peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
                         peer.getOutputStream().flush()
-                        awaitUnread((client as SeatTcpConnection).nioChannel)
+                        awaitUnread((client.engine as SeatTcpConnection).nioChannel)
                         client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                        client.close()
+                        client.closeInBackground()
                         assertEquals(PlainSeen(14, reset = false), readPlain(peer))
                     }
                 }
@@ -131,9 +131,9 @@ class CloseLosesNothingTests {
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 withContext(Dispatchers.IO) {
                     peer.sendData(UNREAD)
-                    awaitUnread((client as SeatTcpConnection).nioChannel)
+                    awaitUnread((client.engine as SeatTcpConnection).nioChannel)
                     client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    client.close()
+                    client.closeInBackground()
                     assertEquals(listOf(Seen.Data(14), Seen.CloseNotify, Seen.Fin), withTimeout(HANG_GUARD) { peer.readAll() })
                 }
             }
@@ -150,9 +150,9 @@ class CloseLosesNothingTests {
                 CloseLosesNothingTests::class,
                 handler = {
                     handshaken.complete(Unit)
-                    awaitUnread((this as SeatTcpConnection).nioChannel)
+                    awaitUnread((this.engine as SeatTcpConnection).nioChannel)
                     write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    close()
+                    closeInBackground()
                     closed.complete(Unit)
                 },
             ) { port ->
@@ -194,7 +194,7 @@ class CloseLosesNothingTests {
                     TcpConnection
                         .connect(Dial("127.0.0.1", listener.localPort), ClientTls.Plaintext, config = TransportConfig.Default)
                         .fold({ it }, { why -> error("no connection: $why") })
-                val channel = (client as SeatTcpConnection).nioChannel
+                val channel = (client.engine as SeatTcpConnection).nioChannel
                 withContext(Dispatchers.IO) {
                     val peer = withTimeout(HANG_GUARD) { accepting.await() }
                     peer.use {
@@ -202,8 +202,8 @@ class CloseLosesNothingTests {
                         peer.getOutputStream().flush()
                         awaitUnread(channel)
                         client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                        client.close()
-                        client.close()
+                        client.closeInBackground()
+                        client.closeInBackground()
                         assertDrainsOnAfterTwoCloses(channel)
                         assertEquals(PlainSeen(14, reset = false), readPlain(peer))
                         assertDrainsOnAfterTwoCloses(channel)
@@ -252,13 +252,13 @@ class CloseLosesNothingTests {
                             TcpConfig.client(TransportConfig.Default.withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure),
                         ).fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
-                val channel = (client as SeatTcpConnection).nioChannel
+                val channel = (client.engine as SeatTcpConnection).nioChannel
                 withContext(Dispatchers.IO) {
                     peer.sendData(UNREAD)
                     awaitUnread(channel)
                     client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    client.close()
-                    client.close()
+                    client.closeInBackground()
+                    client.closeInBackground()
                     assertEquals(listOf(Seen.Data(14), Seen.CloseNotify, Seen.Fin), withTimeout(HANG_GUARD) { peer.readAll() })
                     assertDrainsOnAfterTwoCloses(channel)
                     peer.close()
@@ -276,11 +276,11 @@ class CloseLosesNothingTests {
                 CloseLosesNothingTests::class,
                 handler = {
                     handshaken.complete(Unit)
-                    val channel = (this as SeatTcpConnection).nioChannel
+                    val channel = (this.engine as SeatTcpConnection).nioChannel
                     awaitUnread(channel)
                     write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    close()
-                    close()
+                    closeInBackground()
+                    closeInBackground()
                     closed.complete(channel)
                 },
             ) { port ->

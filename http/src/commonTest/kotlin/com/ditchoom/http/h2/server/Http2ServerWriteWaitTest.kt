@@ -43,9 +43,11 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.EngineGiven
 import com.ditchoom.tcp.SendProgress
 import com.ditchoom.tcp.ServerTls
-import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpEngine
+import com.ditchoom.tcp.asConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
@@ -78,10 +80,12 @@ import kotlin.time.Duration.Companion.seconds
 class Http2ServerWriteWaitTest {
     /** A connection that says to the byte how much of its writes went out, as the engines of the JVM, Android and Linux do. */
     private class Counting(
-        private val connection: TcpConnection,
-    ) : TcpConnection by connection,
+        private val connection: TcpEngine,
+    ) : TcpEngine by connection,
         SendProgress {
         var sent = 0L
+
+        override val given: EngineGiven = EngineGiven.sendingProgress(this)
 
         override suspend fun sendProgress(): Long = sent
     }
@@ -122,10 +126,10 @@ class Http2ServerWriteWaitTest {
                 net
                     .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = config) {
                         serve {
-                            val fake = this as FakeTcpConnection
-                            val counting = Counting(this)
+                            val fake = engine as FakeTcpConnection
+                            val counting = Counting(engine)
                             link.complete(fake to counting)
-                            val transport = if (counts) counting.transport(config) else transport(config)
+                            val transport = if (counts) counting.asConnection(ends, tls).transport(config) else transport(config)
                             ConnectionScope(backgroundScope, config)
                                 .serveHttp2(transport, options.withDispatcher(thread)) {
                                     respond(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty)) {

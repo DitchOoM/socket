@@ -271,7 +271,7 @@ class HttpsCutTest {
 
             override suspend fun abort(code: EndCode) = connection.abort()
 
-            override suspend fun close() = connection.close()
+            override suspend fun close() = connection.abort()
         }
     }
 

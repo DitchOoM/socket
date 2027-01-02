@@ -18,10 +18,10 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.Seating
 import com.ditchoom.transport.ServedOnce
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.handled
@@ -134,7 +134,7 @@ internal class SocketServer(
         handler: suspend TcpConnection.(A) -> Unit,
     ) {
         served.served()
-        runner.each(accepted, on, close = { it.close() }, seat = {
+        runner.each(accepted, on, close = { it.closeInBackground() }, seat = {
             socket,
             number,
             ->
@@ -170,23 +170,26 @@ internal class SocketServer(
 
     private fun neverServedIfSo() = served.ended(watch, at) { port }
 
-    /** The owner's end: no new connection; the connections the server accepted end with the owner (or their groups) themselves. */
+    /**
+     * The owner's end: no new connection; the connections the server accepted end with the owner (or their groups) themselves.
+     * May it say Confirmed? Yes: a listener sends no byte of its own, so nothing of it can be missing (the fact is that it holds none).
+     */
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         neverServedIfSo()
         server.close()
-        return OwnedEnd.Clean
+        return ShutdownReport.Clean.Confirmed
     }
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd {
+    ): ShutdownReport {
         neverServedIfSo()
         withContext(NonCancellable) { server.close() }
-        return OwnedEnd.Clean
+        return ShutdownReport.Clean.Confirmed
     }
 
     /** Tells the observer, when one watches, that [socket] was accepted, and arms its end; answers what its facts are named by. */
@@ -194,7 +197,7 @@ internal class SocketServer(
         val reads = socket.scopedReads as? TcpReads
         if (watch !is Watch.On) return LinkNames.next("tcp")
         val at = LinkNames.next("tcp")
-        val remotePort = socket.remotePort().numberInFacts()
+        val remotePort = socket.ends.remote.numberInFacts()
         watch.tell { Accepted(remotePort, at) }
         reads?.observe(watch, at, Tcp, slowStep)
         return at

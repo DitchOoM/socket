@@ -33,14 +33,14 @@ class OthersTurnTests {
         val server = PlatformTcpListener.allocate()
         val accepted = server.bindLoopback()
         val side = CompletableDeferred<TcpConnection>()
-        val collection = CoroutineScope(Dispatchers.Default).launch { accepted.collect { side.complete(it) } }
+        val collection = CoroutineScope(Dispatchers.Default).launch { accepted.collect { side.complete(it.asTestConnection()) } }
         val client = TcpConnection.allocate(config)
         try {
             client.open(Dial("127.0.0.1", server.port()))
-            block(client, side.await())
+            block(client.asTestConnection(), side.await())
         } finally {
             client.close()
-            if (side.isCompleted) side.await().close()
+            if (side.isCompleted) side.await().closeInBackground()
             server.close()
             collection.cancel()
         }
@@ -133,7 +133,7 @@ class OthersTurnTests {
                 }.join()
                 assertTrue(writes in 1 until WRITES, "the writer kept its thread for all of its $writes writes")
                 message.freeIfNeeded()
-                check(peer.isOpen)
+                check(peer.life() == TcpConnectionLife.Open)
             }
         }
 

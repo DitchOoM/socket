@@ -87,7 +87,7 @@ connectionScope {
 its own "no error" there (HTTP/3's is 0x100). `abort(code, reason)` cuts: what is on its way is lost, and it needs a code, because throwing work away has a reason.
 Both send an application's CONNECTION_CLOSE; QUIC's own error codes are the library's to send. The reason is for people, and at most 512 bytes of UTF-8 of it are sent.
 
-`close` answers a `ShutdownReport`: `Clean`, or `Incomplete` with a `QuicUnfinished` that lists, per stream, the bytes
+`close` answers a `ShutdownReport`: `Clean.Confirmed` (every stream byte was seen acknowledged), or `Incomplete` with a `QuicUnfinished` that lists, per stream, the bytes
 `notSent`, `sentNoAck` and `acked` (the delivery words of `QuicStreamDelivery`) and the datagrams that never left. A
 failure ends the smallest unit: a stream block that throws resets only its stream (`StreamOnThrow` says otherwise, e.g.
 `StreamOnThrow.CutConnection`), and a cancelled stream block resets its stream once everything it wrote is acknowledged.

@@ -156,7 +156,7 @@ internal abstract class FrameFeedModel {
             framing = codec,
             maxFrameBytes = 1024.bytes,
             handler = { t, reply -> handle(t, reply) },
-            link = link,
+            link = link.connection,
             memory = memory,
             clock = Still,
             replyCap = 64.bytes,

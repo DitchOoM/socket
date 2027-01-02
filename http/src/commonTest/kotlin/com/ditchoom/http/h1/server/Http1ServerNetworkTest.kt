@@ -80,7 +80,7 @@ class Http1ServerNetworkTest {
                     net
                         .bindTcp(BindTo.anyAddress(Port(80)), ServerTls.Plaintext, config = config) {
                             serve {
-                                val link = this as FakeTcpConnection
+                                val link = engine as FakeTcpConnection
                                 ConnectionScope(test.backgroundScope, config)
                                     .serveHttp1(transport(config), options) { onRequest(link) }
                                     .let { }

@@ -130,12 +130,12 @@ class NodeEarlyClientsTests {
 
     private class Bound(
         val server: NodeTcpListener,
-        val accepted: Flow<TcpConnection>,
+        val accepted: Flow<TcpEngine>,
         val client: TcpConfig,
         val spy: AcceptSpy,
     ) {
         private val scope = CoroutineScope(SupervisorJob())
-        private val taken = Channel<TcpConnection>(Channel.UNLIMITED)
+        private val taken = Channel<TcpEngine>(Channel.UNLIMITED)
         private var collecting: Job? = null
 
         /** Starts the one collection of the flow, as a server's accept loop does; what it takes is [next]'s. */
@@ -143,7 +143,7 @@ class NodeEarlyClientsTests {
             collecting = scope.launch { accepted.collect { taken.send(it) } }
         }
 
-        suspend fun next(): TcpConnection = withTimeout(20.seconds) { taken.receive() }
+        suspend fun next(): TcpEngine = withTimeout(20.seconds) { taken.receive() }
 
         /** Ends the collection the way a cancelled accept loop does. */
         suspend fun stopCollecting() {
@@ -198,7 +198,7 @@ class NodeEarlyClientsTests {
             val taken = (0 until 3).map { bound.next() }
             assertEquals(listOf("early 0", "early 1", "early 2"), taken.map { it.readString(deadline = 10.seconds) })
             taken.forEach { it.close() }
-            clients.forEach { it.close() }
+            clients.forEach { it.abort() }
         } finally {
             bound.end()
         }
@@ -218,7 +218,7 @@ class NodeEarlyClientsTests {
             connection.write { writeText("ack") }.orThrow()
             assertEquals("ack", client.readString(deadline = 10.seconds))
             connection.close()
-            client.close()
+            client.abort()
         } finally {
             bound.end()
         }
@@ -267,7 +267,7 @@ class NodeEarlyClientsTests {
             val first = bound.next()
             assertEquals("keeper", first.readString(deadline = 10.seconds), "the reset connection is not handed out")
             first.close()
-            keeper.close()
+            keeper.abort()
         } finally {
             bound.end()
         }
@@ -308,7 +308,7 @@ class NodeEarlyClientsTests {
                 val taken = listOf(bound.next(), bound.next())
                 assertEquals(listOf("a", "b"), taken.map { it.readString(deadline = 10.seconds) })
                 taken.forEach { it.close() }
-                listOf(first, second, surplus).forEach { it.close() }
+                listOf(first, second, surplus).forEach { it.abort() }
             } finally {
                 bound.end()
             }
@@ -325,7 +325,7 @@ class NodeEarlyClientsTests {
                 val taken = bound.next()
                 taken.close()
                 bound.stopCollecting()
-                client.close()
+                client.abort()
                 assertTrue(withTimeout(20.seconds) { bound.accepted.toList() }.isEmpty(), "a closed server accepts nothing more")
             } finally {
                 bound.end()
@@ -340,6 +340,6 @@ class NodeEarlyClientsTests {
             bound.spy.accepted(1)
             bound.end()
             assertNull(client.readCopyOrNull(Deadline.Within(10.seconds)), "the waiting client sees its connection end")
-            client.close()
+            client.abort()
         }
 }

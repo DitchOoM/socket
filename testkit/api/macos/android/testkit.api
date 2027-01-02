@@ -37,16 +37,19 @@ public final class com/ditchoom/testkit/DeadlineMeterKt {
 	public static synthetic fun withDeadlineMeter$default (Ljava/lang/String;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/testkit/DeadlineMeter;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public class com/ditchoom/testkit/FakeTcpConnection : com/ditchoom/tcp/TcpConnection {
+public class com/ditchoom/testkit/FakeTcpConnection : com/ditchoom/tcp/TcpEngine {
 	public fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Clocks;)V
 	public fun abort ()V
+	public fun arrivalAtClose ()Lcom/ditchoom/tcp/ArrivalAtClose;
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun closeWrite-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
+	public final fun getConnection ()Lcom/ditchoom/tcp/TcpConnection;
+	public fun getGiven ()Lcom/ditchoom/tcp/EngineGiven;
 	public fun getMaxFrameBytes-6dmygjs ()J
 	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
@@ -57,7 +60,6 @@ public class com/ditchoom/testkit/FakeTcpConnection : com/ditchoom/tcp/TcpConnec
 	public fun getTls ()Lcom/ditchoom/transport/tls/Tls;
 	public final fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
 	public fun isOpen ()Z
-	public fun life ()Lcom/ditchoom/tcp/TcpConnectionLife;
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun lose-CiyOTC4 (I)V
 	public fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -68,7 +70,6 @@ public class com/ditchoom/testkit/FakeTcpConnection : com/ditchoom/tcp/TcpConnec
 	public final fun stallReads ()V
 	public final fun stallSends-LRkh7Os (J)V
 	public static synthetic fun stallSends-LRkh7Os$default (Lcom/ditchoom/testkit/FakeTcpConnection;JILjava/lang/Object;)V
-	public fun stats ()Lcom/ditchoom/tcp/LinkStats;
 }
 
 public final class com/ditchoom/testkit/ForgottenAndroidContextKt {
@@ -1295,7 +1296,7 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/tcp/Socke
 	public fun <init> (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/edge/HostSystem;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Lkotlinx/coroutines/test/TestScope;Lcom/ditchoom/io/testkit/edge/HostSystem;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;
-	public fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;Lcom/ditchoom/transport/DialRoute;)Lcom/ditchoom/tcp/TcpClientConnection;
+	public fun allocateClient (Lcom/ditchoom/tcp/TcpConfig;Lcom/ditchoom/transport/DialRoute;)Lcom/ditchoom/tcp/TcpClientEngine;
 	public fun allocateServer (Lcom/ditchoom/tcp/TcpConfig;)Lcom/ditchoom/tcp/PlatformTcpListener;
 	public final fun announce (Lcom/ditchoom/network/NetworkState;)V
 	public final fun changeNetwork ()V

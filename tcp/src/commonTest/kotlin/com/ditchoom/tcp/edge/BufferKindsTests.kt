@@ -72,6 +72,6 @@ internal class FakePairs(
     }
 
     override suspend fun dispose() {
-        for (connection in made) connection.close()
+        for (connection in made) connection.abort()
     }
 }

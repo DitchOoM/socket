@@ -98,7 +98,7 @@ class KeptReplayTests {
                         }
                     }
                 } finally {
-                    socket.close()
+                    socket.abort()
                 }
             }
             val same = got == expectedRead

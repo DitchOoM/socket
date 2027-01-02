@@ -42,6 +42,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -153,10 +154,10 @@ class AcceptedConnectionFailureTests {
                         error("no connection: $it")
                     }
                 // The flow is cold: nothing was accepted before this, so the reset connection waited in the backlog.
-                val serving = scope.launch { serveEchoing(server, accepted) }
+                val serving = scope.launch { serveEchoing(server, accepted.map { it.asConnection() }) }
                 keeper.write { writeText("still served") }.orThrow()
                 assertEquals("still served", keeper.readString(deadline = 10.seconds))
-                keeper.close()
+                keeper.abort()
                 serving.cancelAndJoin()
             } finally {
                 scope.cancel()
@@ -192,7 +193,7 @@ class AcceptedConnectionFailureTests {
             lateinit var serving: Job
             val accepted =
                 flow {
-                    emit(connection)
+                    emit(connection.connection)
                     serving.cancel()
                     awaitCancellation()
                 }
@@ -206,7 +207,7 @@ class AcceptedConnectionFailureTests {
         override suspend fun bind(
             at: BindTo,
             backlog: Backlog,
-        ): Flow<TcpConnection> = error("not bound here")
+        ): Flow<TcpEngine> = error("not bound here")
 
         override fun isListening(): Boolean = true
 

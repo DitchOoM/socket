@@ -7,7 +7,7 @@ import com.ditchoom.transport.TransportException
 internal actual fun TcpConnection.Companion.allocate(
     config: TcpConfig,
     binding: NetworkBinding,
-): TcpClientConnection {
+): TcpClientEngine {
     requireSockets()
     return NodeTcpConnection(config, binding)
 }

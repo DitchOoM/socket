@@ -18,7 +18,7 @@ import com.ditchoom.transport.tls.ProtocolNegotiation
 /** What an ALPN input comes to: the offer it makes, or the answer to it. */
 internal sealed interface AlpnVerdict {
     /** The offer is made: its names in order, as the octets each occupies on the wire. */
-    data class Offered(
+    data class EnginePart(
         val octets: List<Int>,
     ) : AlpnVerdict
 
@@ -81,9 +81,9 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
 
     val rows: List<Row> =
         listOf(
-            offer("3.1", "h2 then http/1.1 are offered in order", listOf("h2", "http/1.1"), AlpnVerdict.Offered(listOf(2, 8))),
-            offer("3.1", "a one-octet name is offered", listOf("x"), AlpnVerdict.Offered(listOf(1))),
-            offer("3.1", "a 255-octet name is offered", listOf("a".repeat(255)), AlpnVerdict.Offered(listOf(255))),
+            offer("3.1", "h2 then http/1.1 are offered in order", listOf("h2", "http/1.1"), AlpnVerdict.EnginePart(listOf(2, 8))),
+            offer("3.1", "a one-octet name is offered", listOf("x"), AlpnVerdict.EnginePart(listOf(1))),
+            offer("3.1", "a 255-octet name is offered", listOf("a".repeat(255)), AlpnVerdict.EnginePart(listOf(255))),
             offer("3.1", "a 256-octet name is refused", listOf("a".repeat(256)), AlpnVerdict.Refused("TooLong(octets=256)")),
             offer("3.1", "an empty name is refused", listOf(""), AlpnVerdict.Refused("Empty")),
             offer(
@@ -92,8 +92,8 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
                 listOf("é".repeat(128)),
                 AlpnVerdict.Refused("TooLong(octets=256)"),
             ),
-            offer("3.1", "a two-octet character is two octets", listOf("é"), AlpnVerdict.Offered(listOf(2))),
-            offer("3.1", "an astral character is four octets", listOf("😀"), AlpnVerdict.Offered(listOf(4))),
+            offer("3.1", "a two-octet character is two octets", listOf("é"), AlpnVerdict.EnginePart(listOf(2))),
+            offer("3.1", "an astral character is four octets", listOf("😀"), AlpnVerdict.EnginePart(listOf(4))),
             offer(
                 "3.1",
                 "an unpaired high surrogate is refused",
@@ -106,7 +106,7 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
                 listOf(unpaired(Char(0xDE00))),
                 AlpnVerdict.Refused("UnpairedSurrogate(index=0)"),
             ),
-            offer("3.1", "no names is an empty offer", emptyList(), AlpnVerdict.Offered(emptyList())),
+            offer("3.1", "no names is an empty offer", emptyList(), AlpnVerdict.EnginePart(emptyList())),
             offer(
                 "3.1",
                 "an offer of 255-octet names is cut at its 16-bit length",
@@ -119,7 +119,7 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
                 "3.1",
                 "an offer exactly at its 16-bit length is made",
                 List(255) { "a".repeat(255) } + listOf("a".repeat(254)),
-                AlpnVerdict.Offered(
+                AlpnVerdict.EnginePart(
                     List(255) { 255 } + listOf(254),
                 ),
             ),
@@ -148,7 +148,7 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
             is AlpnInput.Offer ->
                 try {
                     val names = input.names.map { ApplicationProtocol(it) }
-                    AlpnVerdict.Offered(ApplicationProtocol.checkedOffer(names).map { it.octets })
+                    AlpnVerdict.EnginePart(ApplicationProtocol.checkedOffer(names).map { it.octets })
                 } catch (e: InvalidApplicationProtocolException) {
                     AlpnVerdict.Refused(e.reason.toString())
                 }

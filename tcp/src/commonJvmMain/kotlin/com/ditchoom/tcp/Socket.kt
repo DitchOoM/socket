@@ -8,6 +8,6 @@ import com.ditchoom.transport.NetworkBinding
 internal actual fun TcpConnection.Companion.allocate(
     config: TcpConfig,
     binding: NetworkBinding,
-): TcpClientConnection = SeatTcpClientConnection(config, binding)
+): TcpClientEngine = SeatTcpClientConnection(config, binding)
 
 internal actual fun PlatformTcpListener.Companion.allocate(config: TcpConfig): PlatformTcpListener = SelectorTcpListener(config)

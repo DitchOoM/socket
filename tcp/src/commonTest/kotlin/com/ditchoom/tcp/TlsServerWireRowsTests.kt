@@ -81,7 +81,7 @@ class TlsServerWireRowsTests {
             }
             return heard.toByteArray()
         } finally {
-            peer.close()
+            peer.closeInBackground()
         }
     }
 

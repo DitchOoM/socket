@@ -598,14 +598,19 @@ class BoundedRecordingTests {
                         callers.closing { place ->
                             edge.freed.await(place)
                             if (place == CloserPlace.ItsOwn) beside.incrementAndGet().also { all.countDown() }
-                            ShutdownReport.Clean
+                            ShutdownReport.Clean.Confirmed
                         }
-                    if (report == ShutdownReport.Clean) holding.hold() else told += report
+                    if (report == ShutdownReport.Clean.Confirmed) holding.hold() else told += report
                 }
             }
             try {
                 assertEquals(3 * MOST_SINKS, told.size, "told before their connections were over")
-                assertTrue(told.all { it is ShutdownReport.Incomplete && it.unseen == 1 }, "$told")
+                assertTrue(
+                    told.all {
+                        it is ShutdownReport.Clean.HandedOver && it.connections == 1
+                    },
+                    "a report given before the close is over cannot be Confirmed: $told",
+                )
                 edges.forEach { it.released(Qlog.None) }
                 holding.entered.await()
                 // Their connections close all the same, and so does that of a caller with a dispatcher.
@@ -616,11 +621,11 @@ class BoundedRecordingTests {
                     async(Dispatchers.Default) {
                         callers.closing {
                             own.freed.await(it)
-                            ShutdownReport.Clean
+                            ShutdownReport.Clean.Confirmed
                         }
                     }
                 own.released(Qlog.None)
-                withTimeout(HANG_GUARD) { assertEquals(ShutdownReport.Clean, report.await()) }
+                withTimeout(HANG_GUARD) { assertEquals(ShutdownReport.Clean.Confirmed, report.await()) }
             } finally {
                 holding.release.countDown()
                 capture.letGo()
@@ -640,7 +645,7 @@ class BoundedRecordingTests {
                 callers.closing { place ->
                     assertSame(CloserPlace.ItsOwn, place)
                     freed.await(place)
-                    ShutdownReport.Clean
+                    ShutdownReport.Clean.Confirmed
                 }
                 back.incrementAndGet()
             }
@@ -661,7 +666,7 @@ class BoundedRecordingTests {
                     callers.closing { place ->
                         assertTrue(place is CloserPlace.Given)
                         Freed().await(place)
-                        ShutdownReport.Clean
+                        ShutdownReport.Clean.Confirmed
                     }
                 }
             assertSame(CloserPlace.NoneFree, callers.placeOf(EmptyCoroutineContext))

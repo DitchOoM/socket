@@ -41,7 +41,7 @@ class IoUringSocketCountTests {
                             tls = TlsConfig.Default,
                         )
                     }
-                opened.getOrNull()?.close()
+                opened.getOrNull()?.closeInBackground()
                 assertTrue(opened.isFailure, "a TLS handshake with a server that hangs up must fail")
                 assertSocketCountReturnsTo(withServer)
             } finally {
@@ -61,7 +61,7 @@ class IoUringSocketCountTests {
     private fun closesRace(engine: LinuxEngine) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = engine.listener()
-            val acceptedSockets = Channel<TcpConnection>(Channel.UNLIMITED)
+            val acceptedSockets = Channel<TcpEngine>(Channel.UNLIMITED)
             val accepted = server.bindLoopback()
             val acceptJob = launch(Dispatchers.Default) { accepted.collect { acceptedSockets.send(it) } }
             try {

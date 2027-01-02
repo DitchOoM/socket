@@ -60,7 +60,7 @@ class DataIntegrityTests {
 
             val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial(FAKE_SERVER, server.port()))
-            accepts.client(client)
+            accepts.client(client.asTestConnection())
 
             val sendBuffer = BufferFactory.Default.allocate(binaryData.size.bytes)
             sendBuffer.writeBytes(binaryData)
@@ -145,7 +145,7 @@ class DataIntegrityTests {
 
         val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
         client.open(Dial(FAKE_SERVER, server.port()))
-        accepts.client(client)
+        accepts.client(client.asTestConnection())
 
         // Send data in chunks
         var offset = 0
@@ -268,7 +268,7 @@ class DataIntegrityTests {
 
             val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial(FAKE_SERVER, server.port()))
-            accepts.client(client)
+            accepts.client(client.asTestConnection())
 
             // Send many small messages
             repeat(messageCount) { i ->
@@ -337,7 +337,7 @@ class DataIntegrityTests {
         clientConnected.lockWithTimeout()
 
         val expected = PACED_PARTS.joinToString("")
-        val received = client.readUntil(expected.length, readDeadline, budget = 10.seconds.scaled)
+        val received = client.asTestConnection().readUntil(expected.length, readDeadline, budget = 10.seconds.scaled)
         assertEquals(expected, received.text, "All parts should be received; $received")
 
         client.close()
@@ -410,7 +410,7 @@ class DataIntegrityTests {
 
             val client = net.client(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial(FAKE_SERVER, server.port()))
-            accepts.client(client)
+            accepts.client(client.asTestConnection())
 
             val sendBuffer = BufferFactory.Default.allocate(dataWithNulls.size.bytes)
             sendBuffer.writeBytes(dataWithNulls)

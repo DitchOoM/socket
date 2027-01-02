@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
 class LinuxTlsTurnTests {
     private fun turnsBeside(
         handler: suspend TcpConnection.() -> Unit,
-        work: suspend TcpConnection.() -> Unit,
+        work: suspend TcpEngine.() -> Unit,
         atLeast: Int,
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
         withTlsServer(LinuxTlsTurnTests::class, handler = handler) { port ->
@@ -170,7 +170,9 @@ class LinuxTlsTurnTests {
             }
         }
 
-    private suspend fun TcpConnection.writeAll(size: Int) {
+    private suspend fun TcpConnection.writeAll(size: Int) = engine.writeAll(size)
+
+    private suspend fun TcpEngine.writeAll(size: Int) {
         val message = BufferFactory.deterministic().allocate(size.bytes)
         try {
             message.position(size) // what it holds does not matter

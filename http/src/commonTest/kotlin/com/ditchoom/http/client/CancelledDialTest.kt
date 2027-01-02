@@ -6,7 +6,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.SocketNetwork
-import com.ditchoom.tcp.TcpClientConnection
+import com.ditchoom.tcp.TcpClientEngine
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.DialRoute
@@ -32,9 +32,9 @@ class CancelledDialTest {
         override fun allocateClient(
             config: TcpConfig,
             route: DialRoute,
-        ): TcpClientConnection {
+        ): TcpClientEngine {
             val socket = inner.allocateClient(config, route)
-            return object : TcpClientConnection by socket {
+            return object : TcpClientEngine by socket {
                 override suspend fun open(to: Dial) {
                     opened++
                     awaitCancellation()

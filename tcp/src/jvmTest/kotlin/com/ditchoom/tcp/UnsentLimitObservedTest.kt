@@ -29,7 +29,7 @@ class UnsentLimitObservedTest {
         val accepted = CompletableDeferred<TcpConnection>()
         val flow = server.bindLoopback()
         val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default)
-        val serving = scope.launch { flow.collect { accepted.complete(it) } }
+        val serving = scope.launch { flow.collect { accepted.complete(it.asTestConnection()) } }
         val client =
             TcpConnection.connect(Dial("localhost", server.port()), ClientTls.Plaintext, config = config).orReturn {
                 fail("not connected: $it")
@@ -48,9 +48,9 @@ class UnsentLimitObservedTest {
                 }
             }
         delay(1500)
-        client.close()
+        client.abort()
         writing.cancel()
-        peer.close()
+        peer.abort()
         serving.cancel()
         server.close()
     }

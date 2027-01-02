@@ -4,6 +4,7 @@ import com.ditchoom.transport.LocalCloseEndedRead
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import kotlin.jvm.JvmName
 
 /**
  * Runs [block] and closes this socket on every exit, a cancelled one included. A server handler that closes
@@ -12,6 +13,15 @@ import kotlinx.coroutines.withContext
  * write complete — and the socket outlives the test.
  */
 internal suspend inline fun <R> TcpConnection.closeAfter(block: () -> R): R =
+    try {
+        block()
+    } finally {
+        withContext(NonCancellable) { closeInBackground() }
+    }
+
+/** [closeAfter] for an engine that no connection was made over. */
+@JvmName("closeEngineAfter")
+internal suspend inline fun <R> TcpEngine.closeAfter(block: () -> R): R =
     try {
         block()
     } finally {
@@ -24,6 +34,19 @@ internal suspend inline fun <R> TcpConnection.closeAfter(block: () -> R): R =
  * there would leave the job as an uncaught exception, which on Node lands in whichever test runs next (run 49453471848:
  * GatheredWriteTests.aHeaderAndASmallBodyArriveBackToBack, then MockSocketTests.mockReadReturnsEnqueuedData).
  */
+@JvmName("serveEachEngine")
+internal suspend fun Flow<TcpEngine>.serveEach(handle: suspend (TcpEngine) -> Unit) =
+    collect { client ->
+        client.closeAfter {
+            try {
+                handle(client)
+            } catch (_: LocalCloseEndedRead) {
+                // Our own teardown ended the read.
+            }
+        }
+    }
+
+/** [serveEach] for connections an owner's listener hands out. */
 internal suspend fun Flow<TcpConnection>.serveEach(handle: suspend (TcpConnection) -> Unit) =
     collect { client ->
         client.closeAfter {

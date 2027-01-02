@@ -53,9 +53,9 @@ class CloseDrainsOnTheLoopTests {
                             ).fold({ c -> c }, { why -> error("$why") })
                     }
                 val accepted = withContext(Dispatchers.IO) { (0 until CONNECTIONS).map { listener.accept() } }
-                val channels = clients.map { (it as SeatTcpConnection).nioChannel }
+                val channels = clients.map { (it.engine as SeatTcpConnection).nioChannel }
                 val before = liveThreads()
-                clients.forEach { it.close() }
+                clients.forEach { it.closeInBackground() }
                 // Each peer sees the FIN our close sent, and then holds its end open: every connection is draining on its loop.
                 withContext(Dispatchers.IO) {
                     accepted.forEach { peer -> assertEquals(-1, withTimeout(HANG_GUARD) { peer.getInputStream().read() }) }

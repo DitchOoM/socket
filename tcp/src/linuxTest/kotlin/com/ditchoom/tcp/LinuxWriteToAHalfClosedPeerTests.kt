@@ -149,11 +149,11 @@ internal abstract class WriteToAHalfClosedPeerContract(
         }
 
     /** A client whose writes park, and the accepted end, which reads nothing until it is told to. */
-    protected fun withPeer(block: suspend CoroutineScope.(client: TcpConnection, peer: TcpConnection) -> Unit) =
+    protected fun withPeer(block: suspend CoroutineScope.(client: TcpEngine, peer: TcpEngine) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = engine.listener()
             val accepted = server.bindLoopback()
-            val first = CompletableDeferred<TcpConnection>()
+            val first = CompletableDeferred<TcpEngine>()
             val accepting =
                 launch(Dispatchers.Default) {
                     accepted.collect {
@@ -178,9 +178,11 @@ internal abstract class WriteToAHalfClosedPeerContract(
         }
 
     /** Until a write of [client] waits and stays there, which the peer, that reads nothing, does not end. */
-    protected abstract suspend fun awaitParked(client: TcpConnection)
+    protected abstract suspend fun awaitParked(client: TcpEngine)
 
-    protected suspend fun TcpConnection.assertReadsTheWholeMessage() =
+    protected suspend fun TcpConnection.assertReadsTheWholeMessage() = engine.assertReadsTheWholeMessage()
+
+    protected suspend fun TcpEngine.assertReadsTheWholeMessage() =
         withContext(Dispatchers.Default) {
             var at = 0
             while (at < SIZE) {
@@ -212,11 +214,11 @@ internal abstract class WriteToAHalfClosedPeerContract(
 
 internal class EpollWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract(LinuxEngine.Epoll) {
     /** The kernel takes no more of it: the write that has more waits for the loop to say it does, or is about to. */
-    override suspend fun awaitParked(client: TcpConnection) = withTimeout(20.seconds) { while (client.takesMoreNow()) yield() }
+    override suspend fun awaitParked(client: TcpEngine) = withTimeout(20.seconds) { while (client.takesMoreNow()) yield() }
 }
 
 internal class LinuxWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract(LinuxEngine.Ring) {
-    override suspend fun awaitParked(client: TcpConnection) = awaitParkedOnTheRing(client)
+    override suspend fun awaitParked(client: TcpEngine) = awaitParkedOnTheRing(client)
 
     @Test
     fun aWriteThatWaitsForAPeerThatFinishedSubmitsNothingMeanwhile() =
@@ -241,7 +243,7 @@ internal class LinuxWriteToAHalfClosedPeerTests : WriteToAHalfClosedPeerContract
      * count that as parked and the next room as a write that does not wait.
      */
     private suspend fun awaitParkedOnTheRing(
-        client: TcpConnection,
+        client: TcpEngine,
         vararg kinds: String = arrayOf("SENDMSG", "POLL_ADD"),
     ) = withTimeout(20.seconds) {
         var last = ""

@@ -58,7 +58,11 @@ private class AcceptedTransport(
         return onOnePumpThread { drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize, memory) }
     }
 
-    override suspend fun sendProgress(): Long = if (socket is SendProgress) socket.sendProgress() else 0L
+    override suspend fun sendProgress(): Long =
+        when (val progress = socket.engine.given.progress) {
+            EnginePart.No -> 0L
+            is EnginePart.By -> progress.part.sendProgress()
+        }
 
     override fun watch(): Watch = config.watch
 

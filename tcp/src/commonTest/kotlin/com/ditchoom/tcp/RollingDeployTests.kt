@@ -131,8 +131,8 @@ class RollingDeployTests {
                         ClientTls.Plaintext,
                         config = clientConfig,
                     ).orReturn { fail("no backend: $it") }
-            val stuck = TcpOwnerTests.StuckGoodbye(backend as FakeTcpConnection, gate)
-            owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
+            val stuck = TcpOwnerTests.StuckGoodbye(backend.engine as FakeTcpConnection, gate)
+            owner.holding(stuck.asTestConnection(), OnThrow.Cut).orReturn { fail("not held: $it") }
             backgroundScope.launch { stuck.queue(1, TcpOwnerTests.Blob(1_000)) }
             runCurrent()
 
@@ -181,6 +181,6 @@ class RollingDeployTests {
     /** What a client does when its server says "please move": it reads the line and closes its end. */
     private suspend fun leaves(client: TcpConnection) {
         assertEquals("please move", client.readString(deadline = 10.seconds))
-        client.close()
+        client.closeInBackground()
     }
 }

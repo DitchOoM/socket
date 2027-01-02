@@ -118,7 +118,7 @@ internal suspend fun <R> TcpConnection.ran(block: @IoDsl suspend TcpConnection.(
 /** The block returned or was cancelled: a graceful end. */
 private suspend fun TcpConnection.endedByBlock() {
     val owned = (scopedReads as? com.ditchoom.tcp.TcpReads)?.ownership as? OwnedTcp
-    if (owned != null) owned.askClose(CloseAsker.App) else close()
+    if (owned != null) owned.askClose(CloseAsker.App) else closeInBackground()
 }
 
 /** The block threw [t]: the connection ends as its [OnThrow] says. Never suspends: a cut is a reset, a finish is a background close. */

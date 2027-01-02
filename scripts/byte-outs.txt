@@ -30,6 +30,7 @@ tcp/src/appleNativeImpl/kotlin/com/ditchoom/tcp/NWSocketWrapper.kt | tcp/src/com
 tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/SeatTcpConnection.kt | tcp/src/jvmTest/kotlin/com/ditchoom/tcp/TcpTlsBidiStreamContractTests.kt | TcpBidiStreamContract
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt | testkit/src/commonTest/kotlin/com/ditchoom/testkit/FakeTcpConnectionBytesTests.kt | ByteOutContract
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt | tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpBidiStreamContractTests.kt | TcpBidiStreamContract
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpEngine.kt | tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpBidiStreamContractTests.kt | TcpBidiStreamContract
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt | tcp/src/commonTest/kotlin/com/ditchoom/tcp/TcpBidiStreamContractTests.kt | TcpBidiStreamContract
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeSocketClient.kt | tcp/src/jsTest/kotlin/com/ditchoom/tcp/TcpTlsBidiStreamContractTests.kt | TcpBidiStreamContract
 tcp/src/linuxMain/kotlin/com/ditchoom/tcp/EpollTcpConnection.kt | tcp/src/linuxTest/kotlin/com/ditchoom/tcp/TcpTlsBidiStreamContractTests.kt | TcpBidiStreamContract

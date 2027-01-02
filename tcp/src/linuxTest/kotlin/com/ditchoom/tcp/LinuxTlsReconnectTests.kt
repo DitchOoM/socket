@@ -89,7 +89,7 @@ class LinuxTlsReconnectTests {
     fun aConnectCancelledInItsHandshakeLetsGo() =
         trusting(TlsVersion.Tls13) { _, trust ->
             val silent = PlatformTcpListener.allocate()
-            val greeted = CompletableDeferred<TcpConnection>()
+            val greeted = CompletableDeferred<TcpEngine>()
             val clients = silent.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val held = trust.contexts.of(TlsConfig.Default)
             coroutineScope {

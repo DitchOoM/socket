@@ -16,7 +16,7 @@ abstract class TlsServerPlacesContract internal constructor(
 ) {
     private fun aClientIsServed(
         host: String,
-        serve: suspend TcpConnection.() -> Unit = { echoUntilEnd() },
+        serve: suspend TcpEngine.() -> Unit = { echoUntilEnd() },
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
         atDescriptorLimit(DESCRIPTORS_OF_A_FULL_SERVER) {
             aClientIsServedWhileSilentOnesHoldEveryPlace(host, HandshakesSeen.ByTheirLimits, serve) { engine.listener(it) }

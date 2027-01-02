@@ -65,7 +65,7 @@ class LinkLocalListenTests {
                 // Another process may hold 127.0.0.1 at this port and answer: whether the attempt connects says nothing. The listener is
                 // asked: the first connection it gets is the one dialled to its own address afterwards.
                 TcpConnection.connect(Dial("127.0.0.1", port), ClientTls.Plaintext, config = within10s()).fold({
-                    it.close()
+                    it.closeInBackground()
                 }, { println("127.0.0.1: $it") })
                 val reached =
                     TcpConnection
@@ -77,9 +77,9 @@ class LinkLocalListenTests {
                             fail("no connection to $dialled: $it")
                         }
                 try {
-                    assertEquals(reached.localPort().number(), firstAccepted.await(), "127.0.0.1 reached a listener on $asked")
+                    assertEquals(reached.ends.local.number(), firstAccepted.await(), "127.0.0.1 reached a listener on $asked")
                 } finally {
-                    reached.close()
+                    reached.closeInBackground()
                 }
             }
         } finally {

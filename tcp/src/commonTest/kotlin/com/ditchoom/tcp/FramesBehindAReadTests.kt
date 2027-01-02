@@ -76,7 +76,7 @@ class FramesBehindAReadTests {
             val wire = Wire(leakedConfig())
             wire.open()
             try {
-                block(wire.client, wire.served)
+                block(wire.client.asTestConnection(), wire.served)
             } finally {
                 wire.close()
             }

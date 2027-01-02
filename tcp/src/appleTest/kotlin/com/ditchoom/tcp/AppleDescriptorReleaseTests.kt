@@ -69,7 +69,7 @@ class AppleDescriptorReleaseTests {
             try {
                 drain(peer)
             } finally {
-                peer.close()
+                peer.closeInBackground()
             }
         }
 
@@ -79,7 +79,7 @@ class AppleDescriptorReleaseTests {
             try {
                 delay(HOLD)
             } finally {
-                peer.close()
+                peer.closeInBackground()
             }
         }
 
@@ -92,11 +92,11 @@ class AppleDescriptorReleaseTests {
                 } catch (_: TransportException) {
                 }
             } finally {
-                peer.close()
+                peer.closeInBackground()
             }
         }
 
-    private val closeAtOnce = Handler { peer -> peer.close() }
+    private val closeAtOnce = Handler { peer -> peer.closeInBackground() }
 
     /** Reads [socket] to its end; whether it said anything. */
     private suspend fun drain(socket: TcpConnection): Boolean {
@@ -123,7 +123,7 @@ class AppleDescriptorReleaseTests {
                     try {
                         drain(peer)
                     } finally {
-                        peer.close()
+                        peer.closeInBackground()
                     }
                 if (spoke) served.send(Unit)
             }
@@ -150,7 +150,7 @@ class AppleDescriptorReleaseTests {
         coroutineScope {
             val collector =
                 launch(Dispatchers.Default) {
-                    accepted.collect { peer -> launch { handler.handle(peer) } }
+                    accepted.collect { peer -> launch { handler.handle(peer.asTestConnection()) } }
                 }
             try {
                 block(server.port().number)
@@ -235,7 +235,7 @@ class AppleDescriptorReleaseTests {
                 assertReleased("peer closes, client reads end, closes") {
                     val socket = TcpConnection.allocate()
                     socket.open(Dial("127.0.0.1", port))
-                    drain(socket)
+                    drain(socket.asTestConnection())
                     socket.close()
                 }
             }
@@ -251,7 +251,7 @@ class AppleDescriptorReleaseTests {
                 assertReleased("peer closes, client reads end, no close", collectWhileSettling = true) {
                     val socket = TcpConnection.allocate()
                     socket.open(Dial("127.0.0.1", port))
-                    drain(socket)
+                    drain(socket.asTestConnection())
                 }
             }
         }
@@ -274,7 +274,7 @@ class AppleDescriptorReleaseTests {
             val farewell =
                 Handler { peer ->
                     peer.write { writeText("bye") }.orThrow()
-                    peer.close()
+                    peer.closeInBackground()
                 }
             withServer(farewell) { port ->
                 assertReleased("peer sends then closes, client reads data, drops", collectWhileSettling = true) {
@@ -324,7 +324,7 @@ class AppleDescriptorReleaseTests {
                             port,
                             TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                             tls = TlsConfig.Default,
-                        ).close()
+                        ).closeInBackground()
                     } catch (_: TransportException) {
                     }
                 }
@@ -342,7 +342,7 @@ class AppleDescriptorReleaseTests {
                             port,
                             TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                             tls = TlsConfig.Default,
-                        ).close()
+                        ).closeInBackground()
                     } catch (_: TransportException) {
                     }
                 }

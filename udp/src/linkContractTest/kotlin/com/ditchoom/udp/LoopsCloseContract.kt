@@ -123,6 +123,16 @@ internal abstract class LoopsCloseContract {
     private val pool = CallersPool()
     private val engine by lazy { engineOver(pool) }
 
+    /**
+     * A loop that hosted machines cannot see what their links sent arrive: [hosted] machines make the close `HandedOver(hosted)`, never Confirmed.
+     * One that never hosted a machine (`oneThatNeverRanIsClean...`) is Confirmed.
+     */
+    private fun assertHandedOver(
+        hosted: Int,
+        report: ShutdownReport,
+        message: String? = null,
+    ) = assertEquals(hosted, assertIs<ShutdownReport.Clean.HandedOver>(report, message).connections, message)
+
     private fun loops(
         threads: Int = 1,
         clock: Clock = TransportConfig.Default.clocks.monotonic,
@@ -154,7 +164,7 @@ internal abstract class LoopsCloseContract {
                     client.close()
                 }
                 assertTrue(pool.out > 0, "the loops hold nothing of it")
-                assertSame(ShutdownReport.Clean, loops.close(how))
+                assertHandedOver(6, loops.close(how))
                 assertEquals(0, pool.out, "$how")
             }
             pool.close()
@@ -173,7 +183,7 @@ internal abstract class LoopsCloseContract {
             testScheduler.runCurrent()
             assertFalse(closing.isCompleted, "its thread is still at work")
             held.letGo()
-            assertSame(ShutdownReport.Clean, closing.await())
+            assertHandedOver(1, closing.await())
             pool.close()
         }
 
@@ -192,7 +202,7 @@ internal abstract class LoopsCloseContract {
             assertSame(UnfinishedWhy.LimitReached, left.why)
             assertEquals("datagram-loop", left.at.name)
             held.letGo()
-            assertSame(ShutdownReport.Clean, loops.close(Shutdown.Immediate), "asked again when it has ended")
+            assertHandedOver(1, loops.close(Shutdown.Immediate), "asked again when it has ended")
             pool.close()
         }
 
@@ -209,7 +219,7 @@ internal abstract class LoopsCloseContract {
             clock.awaitSleeperUntil(Duration.INFINITE)
             assertFalse(closing.isCompleted, "its thread is still at work")
             held.letGo()
-            assertSame(ShutdownReport.Clean, closing.await())
+            assertHandedOver(1, closing.await())
             pool.close()
         }
 
@@ -280,7 +290,7 @@ internal abstract class LoopsCloseContract {
             assertEquals(0, loops.running)
             assertEquals(0, pool.out)
             loops.echo(2)
-            assertSame(ShutdownReport.Clean, loops.close(Shutdown.Graceful()))
+            assertHandedOver(1, loops.close(Shutdown.Graceful()))
             pool.close()
         }
 
@@ -309,7 +319,8 @@ internal abstract class LoopsCloseContract {
             hosting.await()
             assertIs<ShutdownReport.Incomplete>(said, "a machine was taking memory")
             assertSame(LoopEnd.Closed, told.await())
-            assertSame(ShutdownReport.Clean, loops.close(Shutdown.Immediate))
+            // The machine that came during the close was counted when it was handed to a loop that then refused it: the count is of machines handed over, never fewer.
+            assertHandedOver(2, loops.close(Shutdown.Immediate))
             pool.close()
         }
 
@@ -341,7 +352,7 @@ internal abstract class LoopsCloseContract {
             testScheduler.runCurrent()
             assertFalse(closed.isCompleted, "the one that failed is still at work")
             mayEnd.store(true)
-            assertSame(ShutdownReport.Clean, closed.await())
+            assertHandedOver(2, closed.await())
             pool.close()
         }
 
@@ -349,7 +360,7 @@ internal abstract class LoopsCloseContract {
     fun oneThatNeverRanIsCleanAndAMachineAfterThatIsToldAtOnce(): TestResult =
         runTest {
             val loops = loops()
-            assertSame(ShutdownReport.Clean, loops.close(Shutdown.Graceful()))
+            assertSame(ShutdownReport.Clean.Confirmed, loops.close(Shutdown.Graceful()))
             val told = ArrayList<LoopEnd>()
             loops.host(NumberedEcho(1)) { told += it }.post(
                 object : LoopCommand {

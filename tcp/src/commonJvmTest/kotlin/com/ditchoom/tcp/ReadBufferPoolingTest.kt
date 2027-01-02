@@ -108,7 +108,7 @@ class ReadBufferPoolingTest {
                     }
                 }
             } finally {
-                socket.close()
+                socket.abort()
             }
         }
         server.close()
@@ -205,7 +205,7 @@ class ReadBufferPoolingTest {
                     }
                 }
             } finally {
-                socket.close()
+                socket.abort()
             }
         }
         server.close()

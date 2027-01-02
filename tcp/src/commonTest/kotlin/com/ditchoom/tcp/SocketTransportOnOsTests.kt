@@ -216,7 +216,7 @@ class SocketTransportOnOsTests {
                 }
             ByteStreamLink(client).writeAll(listOf("head ".toReadBuffer(), "body".toReadBuffer()), MustBeWritten)
             val counted = assertIs<LinkStats.Counted>(client.stats())
-            client.close()
+            client.closeInBackground()
             server.close()
             assertEquals(9.bytes, counted.bytesOut)
             assertEquals(1L, counted.writes)
@@ -252,7 +252,7 @@ class SocketTransportOnOsTests {
                 val number = index++
                 launch {
                     try {
-                        handle(client, number)
+                        handle(client.asTestConnection(), number)
                     } catch (_: Throwable) {
                     } finally {
                         client.close()

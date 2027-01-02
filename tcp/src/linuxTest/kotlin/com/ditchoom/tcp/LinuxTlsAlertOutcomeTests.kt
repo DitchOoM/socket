@@ -64,7 +64,7 @@ class LinuxTlsAlertOutcomeTests {
             val config = TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure)
             val refused =
                 TcpConnection.connect(Dial("127.0.0.1", peer.port), config).fold<Failure>({
-                    it.close()
+                    it.closeInBackground()
                     error("connected")
                 }, { it })
             // The dial is of the kind of its fault.

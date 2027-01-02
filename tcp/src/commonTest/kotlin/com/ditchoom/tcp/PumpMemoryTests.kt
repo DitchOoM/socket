@@ -94,7 +94,7 @@ class PumpMemoryTests {
             launch {
                 accepted.collect { connection ->
                     val session = Session(frames, Limits.Default, Reconnect.Never)
-                    session.runOn(connection.transport(TransportConfig.Default.withBufferFactory(factory)))
+                    session.runOn(connection.asTestConnection().transport(TransportConfig.Default.withBufferFactory(factory)))
                     served.complete(Unit)
                 }
             }

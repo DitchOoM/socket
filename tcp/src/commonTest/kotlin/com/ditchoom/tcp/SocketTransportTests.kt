@@ -434,7 +434,7 @@ class SocketTransportTests {
             val server =
                 serve(net) { client ->
                     for (t in listOf("a1", "stop", "a2", "a3")) client.writeOrThrow(frameOf(body(t)))
-                    client.close()
+                    client.closeInBackground()
                 }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
@@ -487,7 +487,7 @@ class SocketTransportTests {
                 val number = index++
                 launch {
                     try {
-                        handle(client, number)
+                        handle(client.asTestConnection(), number)
                     } catch (_: Throwable) {
                     } finally {
                         client.close()
@@ -588,7 +588,7 @@ internal class BoundedTransport(
             socket.close()
             return dialEnd(e)
         }
-        return drive(ByteStreamLink(socket), session, clock, limits, chunkBytes.bytes, memory)
+        return drive(ByteStreamLink(socket.asTestConnection()), session, clock, limits, chunkBytes.bytes, memory)
     }
 }
 

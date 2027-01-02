@@ -309,7 +309,7 @@ class HttpClientPoolTest {
                 rig.http.core.sites
                     .count(),
             )
-            assertEquals(ShutdownReport.Clean, rig.cut())
+            assertEquals(ShutdownReport.Clean.Confirmed, rig.cut())
         }
 
     @Test

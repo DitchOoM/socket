@@ -194,7 +194,7 @@ internal fun hostAsAnApplicationGivesIt(text: String): Host =
     }
 
 /** [handshakeWith] through this unopened socket, whose config is [anyNameIsLoopback]'s. */
-internal suspend fun TcpClientConnection.handshakeAs(
+internal suspend fun TcpClientEngine.handshakeAs(
     host: String,
     port: Int,
 ): HandshakeSeen =

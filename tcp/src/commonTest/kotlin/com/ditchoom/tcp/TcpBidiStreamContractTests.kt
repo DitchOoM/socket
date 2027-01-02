@@ -31,9 +31,9 @@ internal class LoopbackPairs(
     private val memory: TransportConfig = TransportConfig.Default.leaked(),
     /** The two ends' engine: this platform's own, or one of several a platform has. */
     private val listener: (TcpConfig) -> PlatformTcpListener = { PlatformTcpListener.allocate(it) },
-    private val dialler: (TcpConfig) -> TcpClientConnection = { TcpConnection.allocate(it) },
+    private val dialler: (TcpConfig) -> TcpClientEngine = { TcpConnection.allocate(it) },
 ) : ContractFactory<TcpPair> {
-    private val made = ArrayList<TcpConnection>()
+    private val made = ArrayList<TcpEngine>()
     private val servers = ArrayList<PlatformTcpListener>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val serving = ArrayList<Job>()
@@ -57,7 +57,7 @@ internal class LoopbackPairs(
         val accepted = server.bindLoopback()
         // Collected from the start: a TLS server shakes hands inside its accept loop, so the client's open needs it running.
         val arrivals = Channel<TcpConnection>(Channel.UNLIMITED)
-        serving.add(scope.launch { accepted.collect { arrivals.send(it) } })
+        serving.add(scope.launch { accepted.collect { arrivals.send(it.asConnection()) } })
         val client =
             dialler(
                 if (tls) TcpConfig.client(transport, TlsConfig.Insecure) else TcpConfig.client(transport),
@@ -65,9 +65,9 @@ internal class LoopbackPairs(
         made += client
         client.open(Dial(LOOPBACK_V4, server.port()))
         val peer = arrivals.receive()
-        made += peer
+        made += peer.engine
         servers += server
-        return TcpPair(client, peer)
+        return TcpPair(client.asConnection(), peer)
     }
 
     /** Resets every connection this factory made and stops its servers: returns once all of it has CLOSED (the test is over). */

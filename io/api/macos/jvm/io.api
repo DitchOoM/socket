@@ -178,6 +178,7 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	protected fun closed (Lcom/ditchoom/outcome/End;)V
 	public final fun closing ()V
 	public fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun cutAfterClose ()Lcom/ditchoom/io/LinkLoss;
 	public final fun endSeen ()Lcom/ditchoom/io/LinkLoss;
 	public synthetic fun failure (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
 	public final fun failure (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/TransferFailed;
@@ -204,6 +205,7 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	protected final fun linkOwesTurn ()Z
 	public final fun lookForLoss ()Lcom/ditchoom/io/LinkLoss;
 	public final fun lossSeen ()Lcom/ditchoom/io/LinkLoss;
+	public final fun onCutAfterClose (Lkotlin/jvm/functions/Function1;)V
 	protected fun ourEnd ()Lcom/ditchoom/outcome/End;
 	protected final fun passTurn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readDone ()V

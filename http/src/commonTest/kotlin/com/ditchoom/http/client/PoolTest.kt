@@ -123,7 +123,7 @@ class PoolTest {
             link.flush()
             assertTrue(link.writtenHex().endsWith("|Finished|"), "the connection said its goodbye: ${link.writtenHex()}")
             link.finish()
-            assertSame(ShutdownReport.Clean, closing.await())
+            assertSame(ShutdownReport.Clean.Confirmed, closing.await())
         }
 
     @Test

@@ -24,6 +24,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.tcp.Tcp
 import com.ditchoom.tcp.Tick
 import com.ditchoom.tcp.TickCodec
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.tcp.receiveFrames
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,8 +55,8 @@ class TcpLoopStuckTests {
         val beside = observed("tcp#2")
         val left = observed("tcp#3")
         val codec = TickCodec(WireSize.exact(ScriptedLoop.MESSAGE.bytes), DecodeCost.Parse)
-        val _ = holds.receiveFrames(codec) { _: Tick, _ -> looks.pass(A_MINUTE) }
-        val _ = beside.receiveFrames(codec) { _: Tick, _ -> }
+        val _ = holds.asTestConnection().receiveFrames(codec) { _: Tick, _ -> looks.pass(A_MINUTE) }
+        val _ = beside.asTestConnection().receiveFrames(codec) { _: Tick, _ -> }
         rig.system.whenIdle {
             looks.pass(AN_HOUR)
             assertEquals(0, stuck().size, "the loop sleeps and owes nothing")

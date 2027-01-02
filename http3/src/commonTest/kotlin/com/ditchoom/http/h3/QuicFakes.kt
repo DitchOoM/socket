@@ -796,7 +796,7 @@ internal class FakeQuicConnection(
         closeErrorCode.complete(code)
         // A closed connection is an ended one: whoever waits for its end hears it.
         ended.complete(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError))
-        return ShutdownReport.Clean
+        return ShutdownReport.Clean.Confirmed
     }
 
     override suspend fun abort(

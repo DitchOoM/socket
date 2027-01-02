@@ -107,6 +107,22 @@ internal suspend fun TcpConnection.echoUntilEnd() {
     closeWriteIfPossible()
 }
 
+/** [echoUntilEnd] for an engine no connection was made over. */
+@kotlin.jvm.JvmName("echoEngineUntilEnd")
+internal suspend fun TcpEngine.echoUntilEnd() {
+    while (true) {
+        val chunk = readCopyOrNull(Deadline.Within(20.seconds)) ?: break
+        writeAll(chunk)
+        chunk.freeIfNeeded()
+    }
+    closeWriteIfPossible()
+}
+
 internal suspend fun TcpConnection.writeAll(buffer: ReadBuffer) {
+    while (buffer.hasRemaining()) writeOrThrow(buffer, Duration.INFINITE)
+}
+
+@kotlin.jvm.JvmName("writeAllToEngine")
+internal suspend fun TcpEngine.writeAll(buffer: ReadBuffer) {
     while (buffer.hasRemaining()) writeOrThrow(buffer, Duration.INFINITE)
 }

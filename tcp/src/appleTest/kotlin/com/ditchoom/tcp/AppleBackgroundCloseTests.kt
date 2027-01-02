@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
@@ -95,7 +97,7 @@ class AppleBackgroundCloseTests {
     /** The client's own: the count of all holds the peer's connections and those of the tests before too, which go in the background. */
     private fun releaseOf(client: TcpConnection): NwConnectionRelease {
         lateinit var own: NwConnectionRelease
-        (client as NWSocketWrapper).withRelease { own = it }
+        (client.engine as NWSocketWrapper).withRelease { own = it }
         return own
     }
 
@@ -116,7 +118,7 @@ class AppleBackgroundCloseTests {
         val client = TcpConnection.allocate(config(policy, clock))
         client.open(Dial("127.0.0.1", peer.port))
         peer.awaitAccepted()
-        return client
+        return client.asTestConnection()
     }
 
     @Test
@@ -128,7 +130,7 @@ class AppleBackgroundCloseTests {
             fillUntilParked(client)
             val own = releaseOf(client)
             // The peer reads nothing, so a close that waited for the drain would never return: the test's own timeout fails it.
-            client.close()
+            client.closeInBackground()
             assertTrue(!awaitLeft(own, 1.seconds), "the drain cancelled the connection while the peer had read nothing")
             assertFailsWithFailure<TransportFailure.Closed> { client.writeOrThrow(chunk(16), Duration.INFINITE) }
             peer.close()
@@ -143,7 +145,7 @@ class AppleBackgroundCloseTests {
             val client = connect(peer, Deadline.Within(1.seconds), clock)
             val own = releaseOf(client)
             fillUntilParked(client)
-            client.close()
+            client.closeInBackground()
             // The drain's deadline is the policy's one second on the connection's clock: it waits for exactly that instant.
             while (withTimeout(10.seconds) { clock.sleeps.receive() } != Nanos(1_000_000_000L)) Unit
             // The clock has not moved: the drain cannot have ended, whatever the machine's speed.
@@ -161,7 +163,7 @@ class AppleBackgroundCloseTests {
             val client = connect(peer, Deadline.UntilClosed)
             fillUntilParked(client)
             val own = releaseOf(client)
-            client.close()
+            client.closeInBackground()
             assertTrue(!awaitLeft(own, 2.seconds), "an unbounded drain ended with the peer silent")
             peer.close()
             assertTrue(awaitUnreleased(base, 10.seconds), "the connection failing did not end the drain")
@@ -174,7 +176,7 @@ class AppleBackgroundCloseTests {
             val client = connect(peer, Deadline.UntilClosed)
             fillUntilParked(client)
             val own = releaseOf(client)
-            client.close()
+            client.closeInBackground()
             assertTrue(!awaitLeft(own, 1.seconds), "the drain ended with the peer silent")
             client.abort()
             assertTrue(awaitLeft(own, 3.seconds), "the abort did not end the drain")
@@ -204,7 +206,7 @@ class AppleBackgroundCloseTests {
                 client.writeOrThrow(chunk(64 * 1024), Duration.INFINITE)
                 written += 64 * 1024
             }
-            client.close()
+            client.closeInBackground()
             reader.join()
             assertEquals(total.toLong(), got)
             assertTrue(awaitLeft(own, 10.seconds), "the drain did not end once the peer had read everything")
@@ -219,7 +221,7 @@ class AppleBackgroundCloseTests {
             for (peer in peers) {
                 val client = connect(peer, Deadline.UntilClosed)
                 fillUntilParked(client)
-                client.close()
+                client.closeInBackground()
             }
             assertTrue(NwConnectionRelease.unreleased.value > base, "no drain was running")
             for (peer in peers) peer.close()
@@ -238,7 +240,7 @@ class AppleBackgroundCloseTests {
             for (peer in peers) {
                 val client = connect(peer, Deadline.UntilClosed)
                 startUnsendable(client)
-                client.close()
+                client.closeInBackground()
             }
             assertTrue(NwConnectionRelease.unreleased.value > base, "no drain was running")
             for (peer in peers) peer.close()

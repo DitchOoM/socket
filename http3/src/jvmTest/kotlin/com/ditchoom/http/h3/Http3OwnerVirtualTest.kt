@@ -204,7 +204,7 @@ class Http3OwnerVirtualTest {
                 pair.runUntil(within = 30.seconds) { slowStatus != -1 && ending.isCompleted }
                 assertEquals(200, slowStatus)
                 assertEquals("finished", slowBody, "the request in flight finished whole")
-                assertEquals(ShutdownReport.Clean, ending.await(), "nothing was left")
+                assertEquals(ShutdownReport.Clean.Confirmed, ending.await(), "nothing was left")
             }
         }
 
@@ -284,7 +284,7 @@ class Http3OwnerVirtualTest {
                 assertEquals(1, handled, "the refused request never ran")
                 release.complete(Unit)
                 pair.runUntil(within = 30.seconds) { ending.isCompleted }
-                assertEquals(ShutdownReport.Clean, ending.await())
+                assertEquals(ShutdownReport.Clean.Confirmed, ending.await())
             }
         }
 
@@ -336,7 +336,7 @@ class Http3OwnerVirtualTest {
                 pair.runUntil(within = 30.seconds) { slowStatus != -1 }
                 val closing = async { h3.close(Shutdown.Graceful()) }
                 pair.runUntil(within = 30.seconds) { closing.isCompleted }
-                assertEquals(ShutdownReport.Clean, closing.await())
+                assertEquals(ShutdownReport.Clean.Confirmed, closing.await())
             }
         }
 

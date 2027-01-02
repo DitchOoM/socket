@@ -19,6 +19,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -46,7 +47,7 @@ class CodecWriteBurstTest {
             val channel = SocketChannel.open(server.localAddress)
             val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(config))
             try {
-                server.accept().use { peer -> test(link, peer) }
+                server.accept().use { peer -> test(link.asTestConnection(), peer) }
             } finally {
                 link.close()
             }
@@ -122,7 +123,7 @@ class CodecWriteBurstTest {
         withLink { link, peer ->
             val codec = Message(64)
             repeat(1000) { link.queue(it, codec).fold({ }, { error("$it") }) }
-            link.close() // no flush: close returns at once, a background flush finishes what was written
+            link.closeInBackground() // no flush: close returns at once, a background flush finishes what was written
             peer.expect(1000, 64)
             val end = ByteBuffer.allocate(1)
             assertEquals(-1, peer.read(end), "then the peer sees the close")
@@ -135,7 +136,7 @@ class CodecWriteBurstTest {
             link.queue(7, codec).fold({ }, { error("$it") })
             link.flush().fold({ }, { error("$it") })
             peer.expect(0, 64)
-            link.close()
+            link.closeInBackground()
             val seven = ByteBuffer.allocate(64)
             while (seven.hasRemaining()) check(peer.read(seven) >= 0)
             assertEquals(7, seven.getInt(0))

@@ -171,12 +171,12 @@ class ListenAddressContractTests {
                     val connection = own.getOrElse { fail("no connection to 127.0.0.1: $it") }
                     try {
                         assertEquals(
-                            connection.localPort().number(),
+                            connection.ends.local.number(),
                             firstAccepted.await(),
                             "the listener got the attempt on $lan ($notReached)",
                         )
                     } finally {
-                        connection.close()
+                        connection.closeInBackground()
                     }
                 }
             } finally {
@@ -188,7 +188,7 @@ class ListenAddressContractTests {
         address: String,
         connection: TcpConnection,
     ): Nothing {
-        connection.close()
+        connection.closeInBackground()
         fail("connected to $address, where a listener that asked for 127.0.0.1 is not")
     }
 

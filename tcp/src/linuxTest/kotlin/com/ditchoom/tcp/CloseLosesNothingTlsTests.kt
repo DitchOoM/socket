@@ -78,7 +78,7 @@ class CloseLosesNothingTlsTests {
                     write(bytesOf("x".repeat(UNREAD))).fold({ }, { error("not sent: $it") })
                     closed.await()
                     seen.complete(readUntilEnd())
-                    close()
+                    closeInBackground()
                 },
             ) { port ->
                 val client =
@@ -94,7 +94,7 @@ class CloseLosesNothingTlsTests {
                         ).orReturn { error("no connection: $it") }
                 awaitUnread(client, UNREAD)
                 client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                client.close()
+                client.closeInBackground()
                 closed.complete(Unit)
                 assertEquals(Seen(14, End.PeerFinished), withTimeout(HANG_GUARD) { seen.await() })
             }
@@ -112,7 +112,7 @@ class CloseLosesNothingTlsTests {
                     accepted.complete(Unit)
                     awaitUnread(this, UNREAD)
                     write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    close()
+                    closeInBackground()
                     closed.complete(Unit)
                 },
             ) { port ->
@@ -133,7 +133,7 @@ class CloseLosesNothingTlsTests {
                     withTimeout(HANG_GUARD) { closed.await() }
                     assertEquals(Seen(14, End.PeerFinished), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
                 } finally {
-                    peer.close()
+                    peer.closeInBackground()
                 }
             }
         }

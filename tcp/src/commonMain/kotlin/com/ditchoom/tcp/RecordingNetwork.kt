@@ -44,7 +44,7 @@ internal object OsNetwork : SocketNetwork {
     override fun allocateClient(
         config: TcpConfig,
         route: DialRoute,
-    ): TcpClientConnection = TcpConnection.allocate(config, route.binding)
+    ): TcpClientEngine = TcpConnection.allocate(config, route.binding)
 
     override fun allocateServer(config: TcpConfig): PlatformTcpListener = PlatformTcpListener.allocate(config)
 }
@@ -100,7 +100,7 @@ public class RecordingNetwork private constructor(
     override fun allocateClient(
         config: TcpConfig,
         route: DialRoute,
-    ): TcpClientConnection {
+    ): TcpClientEngine {
         val session = Where.Session("tcp-${book.numbers.fetchAndAdd(1)}")
         val recording = ClientRecording(session, on.lane(session, TcpWire.LAYER), book)
         val client = network.allocateClient(config, route)
@@ -174,7 +174,7 @@ public class ClientRecording internal constructor(
 ) {
     /** Runs [dial] (the socket's own open of [to]) and tells how it was answered; once open, taps the reads of [socket]. */
     public suspend fun open(
-        socket: TcpClientConnection,
+        socket: TcpClientEngine,
         to: Dial,
         dial: suspend () -> Unit,
     ) {
@@ -211,9 +211,9 @@ public interface RecordableClient {
 
 /** A client socket of the wrapped network that tells its recording how its dial was answered and when we ended our direction. */
 private class RecordedClient(
-    private val socket: TcpClientConnection,
+    private val socket: TcpClientEngine,
     private val recording: ClientRecording,
-) : TcpClientConnection by socket {
+) : TcpClientEngine by socket {
     override suspend fun open(to: Dial) = recording.open(socket, to) { socket.open(to) }
 
     override suspend fun closeWrite(): Outcome<Unit, CloseWriteFailed> = recording.closeWrite { socket.closeWrite() }
@@ -231,7 +231,7 @@ private class RecordedListener(
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
-    ): Flow<TcpConnection> =
+    ): Flow<TcpEngine> =
         listener.bind(at, backlog).map { accepted ->
             val session = Where.Session("tcp-accepted-${book.accepted.fetchAndAdd(1)}")
             book.add(RecordedConnection(session, TcpWire.ACCEPTED_PROTOCOL, Origin.Unknown))

@@ -65,7 +65,8 @@ public sealed interface BodySent {
  *
  * ```kotlin given="http: HttpClient"
  * when (val report = http.shutdown()) {
- *     ShutdownReport.Clean -> println("every call was answered")
+ *     ShutdownReport.Clean.Confirmed -> println("every call was answered")
+ *     is ShutdownReport.Clean.HandedOver -> println("nothing missing; arrival of ${report.connections} connections not seen")
  *     is ShutdownReport.Incomplete ->
  *         for (left in report.unfinished) {
  *             if (left is HttpUnfinished) println("safe to send again: ${left.requests.filterIsInstance<RequestUnfinished.NotSent>()}")

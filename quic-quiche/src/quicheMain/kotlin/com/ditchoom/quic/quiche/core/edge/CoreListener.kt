@@ -105,7 +105,9 @@ internal class CoreListener<C : QuicConnection>(
         val unsent =
             if (datagrams == 0) emptyList() else listOf(QuicUnfinished(at, UnfinishedWhy.LimitReached, emptyList(), datagrams))
         val unfinished = unsent.plusHeld(letGo) { at }
-        return if (unfinished.isEmpty()) ShutdownReport.Clean else shutdownReportOf(unfinished)
+        // May it say Confirmed? Yes, for its own part: a listener holds no stream data, only the datagrams it could not send (counted above) and a lent
+        // channel. The data of each connection it accepted is that connection's own report, which the owner of the listener collects.
+        return shutdownReportOf(unfinished)
     }
 }
 

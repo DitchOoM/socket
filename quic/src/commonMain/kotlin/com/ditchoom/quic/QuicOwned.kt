@@ -18,7 +18,6 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.ServedOnce
@@ -45,6 +44,9 @@ import kotlin.time.Duration
  * is told as the owner's, and what it left undelivered is the connection's own [QuicUnfinished]. Every end may come twice
  * (the app closes the connection while the owner ends it); the connection's close is one close, and a later call
  * answers the same report.
+ *
+ * May it say Confirmed? Yes, when the engine's close read out its stream accounts and found every written byte acknowledged (QUIC's acks are
+ * the seen arrival); an end it could not read out is HandedOver.
  */
 internal class OwnedQuic(
     private val connection: QuicConnection,
@@ -65,9 +67,9 @@ internal class OwnedQuic(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         if (by.isDrain()) runDrain()
-        return connection.closeAs(Shutdown.Graceful(within), CloseAsker.Owner(by), UnfinishedWhy.LimitReached).ownedEnd()
+        return connection.closeAs(Shutdown.Graceful(within), CloseAsker.Owner(by), UnfinishedWhy.LimitReached)
     }
 
     /**
@@ -87,17 +89,11 @@ internal class OwnedQuic(
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd = connection.closeAs(Shutdown.Immediate, CloseAsker.Owner(by), why).ownedEnd()
+    ): ShutdownReport = connection.closeAs(Shutdown.Immediate, CloseAsker.Owner(by), why)
 }
 
 /** An `onDrain` that says nothing: the connection's goodbye alone. */
 private val NoDrain: suspend QuicConnection.() -> Unit = {}
-
-private fun ShutdownReport.ownedEnd(): OwnedEnd =
-    when (this) {
-        ShutdownReport.Clean -> OwnedEnd.Clean
-        is ShutdownReport.Incomplete -> OwnedEnd.of(unfinished, unseen)
-    }
 
 /** What a connection's facts are named by: the name it was dialled or accepted under, else one made now. */
 private fun QuicConnection.linkName(): Where.Link =
@@ -273,26 +269,27 @@ internal class OwnedQuicListener<out C : QuicConnection>(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         neverServedIfSo()
         inner.stopAccepting()
         closing.store(true)
         if (live.load() == 0) noneLeft.complete(Unit)
         // The owner ends the connections itself, in parallel; the socket closes after the last of them.
+        // May it say Confirmed? Yes: it sends no stream data itself, and every connection it held answered its own report before this close.
         noneLeft.await()
         val left = withContext(NonCancellable) { inner.closeAll() }
         counted.dispose()
-        return left.ownedEnd()
+        return left
     }
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd {
+    ): ShutdownReport {
         neverServedIfSo()
         val left = withContext(NonCancellable) { inner.closeAll() }
         counted.dispose()
-        return left.ownedEnd()
+        return left
     }
 
     override fun toString(): String = "OwnedQuicListener($inner)"

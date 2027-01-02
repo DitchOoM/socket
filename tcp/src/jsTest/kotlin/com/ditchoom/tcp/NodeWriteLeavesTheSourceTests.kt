@@ -67,7 +67,7 @@ class NodeWriteLeavesTheSourceTests {
                 assertEquals(listOf(START + WINDOW), source.positions, "the position is written once, past the bytes sent")
                 assertEquals(0, source.limitWrites, "the limit is never written")
             } finally {
-                client.close()
+                client.abort()
                 server.close {}
             }
         }

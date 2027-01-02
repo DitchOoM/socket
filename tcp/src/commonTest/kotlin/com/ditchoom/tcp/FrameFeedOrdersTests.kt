@@ -139,7 +139,7 @@ class FrameFeedOrdersTests {
     private fun feed(
         memory: BufferFactory = this.memory,
         port: TestFeedPort = port(),
-        link: TcpConnection = this.link,
+        link: TcpConnection = this.link.connection,
         replyCap: Int = 4096,
         onFrame: suspend (Tick, TcpReply) -> Unit,
     ): FrameFeed<Tick> {
@@ -432,7 +432,7 @@ class FrameFeedOrdersTests {
     @Test
     fun aWorkersReplyThatPassesTheWriteBoundIsNotLostInSilence() {
         val bounded = FakeTcpConnection(Deadline.UntilClosed, Deadline.Within(1.seconds), scheduler.virtualClocks())
-        val feed = feed(link = bounded) { t, reply -> reply.send(tick(t.id, SMALL), TickCodec()) }
+        val feed = feed(link = bounded.connection) { t, reply -> reply.send(tick(t.id, SMALL), TickCodec()) }
         bounded.stallSends()
         feed.pass(frames(LARGE))
         scheduler.advanceUntilIdle()

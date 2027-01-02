@@ -15,7 +15,6 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
@@ -34,14 +33,26 @@ class BrowserSessionEndsTests {
     fun aCloseAnswersTheSideThatClosedAndIsTheOtherSidesPeerClose() =
         onEventLoop {
             val pages = PagePair()
-            assertSame(ShutdownReport.Clean, pages.local.close(WebTransportAppErrorCode(7u), "bye"))
+            assertEquals(
+                1,
+                assertIs<ShutdownReport.Clean.HandedOver>(
+                    pages.local.close(WebTransportAppErrorCode(7u), "bye"),
+                    "a browser never sees an acknowledgement",
+                ).connections,
+            )
             val ours = pages.local.awaitEnd()
             assertEquals(WebTransportAppErrorCode(7u).end, assertIs<End.WeClosed>(ours).code)
             val theirs = assertIs<End.PeerClosed>(pages.remote.awaitEnd())
             assertEquals(WebTransportAppErrorCode(7u).end, theirs.code)
             assertEquals(PeerReason.of("bye").toString(), theirs.reason.toString())
             // The first end stays: a later close, or abort, changes nothing.
-            assertSame(ShutdownReport.Clean, pages.remote.close(WebTransportAppErrorCode(9u)))
+            assertEquals(
+                1,
+                assertIs<ShutdownReport.Clean.HandedOver>(
+                    pages.remote.close(WebTransportAppErrorCode(9u)),
+                    "a browser never sees an acknowledgement",
+                ).connections,
+            )
             pages.local.abort(WebTransportAppErrorCode(9u))
             assertSame<End>(theirs, pages.remote.awaitEnd())
             assertSame(ours, pages.local.awaitEnd())
@@ -73,7 +84,10 @@ class BrowserSessionEndsTests {
             val pages = PagePair()
             pages.near.drains.complete(Unit)
             assertEquals(Unit, pages.local.awaitDrain().fold({ it }, { error("ended: $it") }))
-            assertSame(ShutdownReport.Clean, pages.local.close())
+            assertEquals(
+                1,
+                assertIs<ShutdownReport.Clean.HandedOver>(pages.local.close(), "a browser never sees an acknowledgement").connections,
+            )
         }
 
     @Test
@@ -88,8 +102,6 @@ class BrowserSessionEndsTests {
 
     private fun ShutdownReport.cut(): UnfinishedWhy =
         assertIs<WebTransportSessionCut>(assertIs<ShutdownReport.Incomplete>(this).unfinished.single()).why
-
-    private fun OwnedEnd.cut(): UnfinishedWhy = assertIs<WebTransportSessionCut>(unfinished.single()).why
 
     @Test
     fun aSessionThatWasLostIsNamedInItsOwnersReport() =
@@ -107,7 +119,13 @@ class BrowserSessionEndsTests {
         onEventLoop {
             val cut = PagePair().held().endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate)
             assertSame<UnfinishedWhy>(UnfinishedWhy.Immediate, cut.cut())
-            assertSame(OwnedEnd.Clean, PagePair().held().endGracefully(ScopeEnd.ShutdownCalled, 1.seconds))
+            assertEquals(
+                1,
+                assertIs<ShutdownReport.Clean.HandedOver>(
+                    PagePair().held().endGracefully(ScopeEnd.ShutdownCalled, 1.seconds),
+                    "a browser never sees an acknowledgement",
+                ).connections,
+            )
         }
 
     @Test
@@ -117,8 +135,20 @@ class BrowserSessionEndsTests {
                 val pages = PagePair()
                 closes(pages)
                 pages.local.awaitEnd().let { }
-                assertSame(OwnedEnd.Clean, pages.held().endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate))
-                assertSame(OwnedEnd.Clean, pages.held().endGracefully(ScopeEnd.ShutdownCalled, 1.seconds))
+                assertEquals(
+                    1,
+                    assertIs<ShutdownReport.Clean.HandedOver>(
+                        pages.held().endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate),
+                        "a browser never sees an acknowledgement",
+                    ).connections,
+                )
+                assertEquals(
+                    1,
+                    assertIs<ShutdownReport.Clean.HandedOver>(
+                        pages.held().endGracefully(ScopeEnd.ShutdownCalled, 1.seconds),
+                        "a browser never sees an acknowledgement",
+                    ).connections,
+                )
             }
         }
 }

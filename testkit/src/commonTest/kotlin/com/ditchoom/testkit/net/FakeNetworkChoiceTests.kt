@@ -94,8 +94,8 @@ class FakeNetworkChoiceTests {
     fun aDialGoesOutOverTheAllowedNetworkAndNotTheDefaultOne() =
         runTest {
             val net = onBoth()
-            net.connected(AllowedNetworks.only(InterfaceKind.Cellular)).close()
-            net.connected(AllowedNetworks.allBut(InterfaceName("wlan0"))).close()
+            net.connected(AllowedNetworks.only(InterfaceKind.Cellular)).abort()
+            net.connected(AllowedNetworks.allBut(InterfaceName("wlan0"))).abort()
             assertEquals(0, net.dialsOver(wifi))
             assertEquals(2, net.dialsOver(mobile))
         }
@@ -109,7 +109,7 @@ class FakeNetworkChoiceTests {
 
             suspend fun dial(config: TransportConfig) = net.connect(Dial("server", 80), ClientTls.Plaintext, config = config)
 
-            suspend fun reaches(config: TransportConfig) = dial(config).fold({ it.close() }, { error("not connected: $it") })
+            suspend fun reaches(config: TransportConfig) = dial(config).fold({ it.abort() }, { error("not connected: $it") })
 
             suspend fun refused(config: TransportConfig) = whyNot(dial(config).fold({ error("connected") }, { it }))
             reaches(onMobile)
@@ -132,7 +132,7 @@ class FakeNetworkChoiceTests {
         runTest {
             val net = onBoth()
             net.networks(vpn, wifi, mobile)
-            net.connected(AllowedNetworks.All).close()
+            net.connected(AllowedNetworks.All).abort()
             assertEquals(0, net.dialsOver(vpn) + net.dialsOver(wifi) + net.dialsOver(mobile), "put on a network, though the system picks")
         }
 
@@ -163,8 +163,8 @@ class FakeNetworkChoiceTests {
             assertEquals(1, net.liveLinks)
             assertEquals(NetworkRefusal.NoneIsHere, net.whyNot(onWifi))
             assertEquals(1, net.dialsOver(mobile))
-            first.close()
-            second.close()
+            first.abort()
+            second.abort()
         }
 
     private suspend fun TcpConnection.lostTo(): TransportFailure.Closed.NetworkLost {
@@ -208,12 +208,12 @@ class FakeNetworkChoiceTests {
             net.networks(wifi, mobile)
             runCurrent()
             assertTrue(told.isActive, "and the VPN going again changes nothing")
-            net.connected(onMobile).close() // the next dial is on mobile again
+            net.connected(onMobile).abort() // the next dial is on mobile again
             assertEquals(2, net.dialsOver(mobile))
 
             net.leaves(mobile)
             assertEquals(known("rmnet0") to NetworkEnd.Gone, told.await().let { it.network to it.why }, "a network that is gone ends it")
-            download.close()
+            download.abort()
         }
 
     /** Its observer hears of a VPN beside it once, however often that goes and comes, and nothing of one that the app lets it go around. */
@@ -247,7 +247,7 @@ class FakeNetworkChoiceTests {
                 val facts = said.filterIsInstance<RunsBesideVpn>()
                 assertEquals(told, facts.map { it.vpn }, "$around: $said")
                 assertTrue(facts.all { it.network == known("rmnet0") }, "$facts")
-                connection.close()
+                connection.abort()
             }
         }
 
@@ -259,10 +259,10 @@ class FakeNetworkChoiceTests {
             val running = net.connected(AllowedNetworks.only(InterfaceKind.Cellular))
             net.networks(vpn, wifi, mobile)
             runCurrent()
-            net.connected(AllowedNetworks.All).close()
+            net.connected(AllowedNetworks.All).abort()
             assertEquals(1, net.liveLinks, "only the one that was running")
             assertEquals(1, net.dialsOver(mobile), "the new one was the system's, in the VPN")
-            running.close()
+            running.abort()
         }
 
     /** A connection that nobody put on a network is the system's: it ends for none of this. */
@@ -274,7 +274,7 @@ class FakeNetworkChoiceTests {
             net.networks(vpn, wifi, mobile)
             runCurrent()
             assertEquals(1, net.liveLinks)
-            connection.close()
+            connection.abort()
         }
 
     @Test

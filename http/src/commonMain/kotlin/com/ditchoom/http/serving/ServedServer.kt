@@ -37,7 +37,6 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
@@ -184,7 +183,7 @@ private class ServedServer<out E : ServerExchange>(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         // The listener is the owner's own member and stops accepting itself (two concurrent closes of one listener hang on Apple); the
         // owner ends the group of connections beside this, and the sockets close once each connection did.
         members.awaitEnd()
@@ -195,13 +194,14 @@ private class ServedServer<out E : ServerExchange>(
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd {
+    ): ShutdownReport {
         members.shutdown(Shutdown.Immediate)
         sockets.shutdown(Shutdown.Immediate)
         return finished()
     }
 
-    private fun finished(): OwnedEnd = standing.over { OwnedEnd.Clean }
+    /** May it say Confirmed? Yes: the listener holds no request of its own; each connection's unanswered requests are that connection's report. */
+    private fun finished(): ShutdownReport = standing.over { ShutdownReport.Clean.Confirmed }
 
     override fun toString(): String = "HttpListener($at, port=$port)"
 }

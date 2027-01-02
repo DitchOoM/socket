@@ -44,7 +44,6 @@ import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.RandomSource
 import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.UploadSource
-import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TcpReply
@@ -60,10 +59,9 @@ import com.ditchoom.udp.OnePeerDatagramChannel
 
 private fun tcp(
     connection: TcpConnection,
-    client: TcpClientConnection,
     listener: TcpListener,
     reply: TcpReply,
-): Int = listOf<Any>(connection, client, listener, reply).size
+): Int = listOf<Any>(connection, listener, reply).size
 
 private fun udp(
     one: OnePeerDatagramChannel,

@@ -13,23 +13,26 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
+import com.ditchoom.tcp.ArrivalAtClose
 import com.ditchoom.tcp.ClientRecording
 import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.RecordableClient
-import com.ditchoom.tcp.TcpClientConnection
-import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpClientEngine
+import com.ditchoom.tcp.TcpEngine
 import com.ditchoom.tcp.TcpException
 import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.asked
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
+import com.ditchoom.transport.Counted
 import com.ditchoom.transport.DialRoute
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkHere
@@ -46,6 +49,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.fetchAndIncrement
@@ -95,8 +99,18 @@ internal class Leg(
     private val queue = Channel<Crossing>(Channel.UNLIMITED)
     private val job: Job = net.scope.launch(CoroutineName("the bytes on their way")) { run() }
 
+    /** Bytes sent on this leg and not yet taken by the other end. */
+    private val onTheWay = AtomicLong(0L)
+
     fun carry(bytes: ReadBuffer) {
+        onTheWay.addAndFetch(bytes.remaining().toLong())
         queue.trySend(Crossing.Bytes(bytes, net.now()))
+    }
+
+    /** What the other end took of what was sent: all of it, or, once the stream is broken, what never arrived is known missing. */
+    fun arrival(): ArrivalAtClose {
+        val missing = onTheWay.load()
+        return if (missing > 0L && whole.isBroken) ArrivalAtClose.Missing(Counted.Known(missing.bytes)) else ArrivalAtClose.All
     }
 
     fun close() {
@@ -170,7 +184,11 @@ internal class Leg(
             net.awaitConnected()
             arrivedAt = maxOf(due, net.now())
             when (crossing) {
-                is Crossing.Bytes -> to.enqueue(crossing.bytes)
+                is Crossing.Bytes -> {
+                    val size = crossing.bytes.remaining().toLong()
+                    to.enqueue(crossing.bytes)
+                    onTheWay.addAndFetch(-size)
+                }
                 is Crossing.Close -> to.finish()
                 is Crossing.Reset -> {
                     whole.reset()
@@ -209,6 +227,9 @@ internal class Link(
 
     /** Neither the path nor one of its two ends has ended it. */
     val isLive: Boolean get() = live.load() && !closed.load()
+
+    /** The path or an end reset or lost the stream: what was still on its way will not arrive. */
+    val isBroken: Boolean get() = !live.load()
 
     /** Whether the client was put on [network]. */
     fun goesOver(network: NetworkHere): Boolean =
@@ -262,7 +283,7 @@ internal class NetSocket private constructor(
             wire.leg.load()?.closed()
         }),
     ),
-    TcpClientConnection,
+    TcpClientEngine,
     RecordableClient {
     constructor(config: TransportConfig, net: FakeNetwork, route: DialRoute) : this(config, net, route, Wire())
 
@@ -329,6 +350,9 @@ internal class NetSocket private constructor(
 
     internal fun connected() = connected.store(true)
 
+    /** What this end's peer took of what was sent: the stream's own count ([Leg.delivery]); all of it when nothing was on a stream. */
+    override fun arrivalAtClose(): ArrivalAtClose = wire.leg.load()?.arrival() ?: ArrivalAtClose.All
+
     override val isOpen: Boolean get() = connected.load() && super<FakeTcpConnection>.isOpen
 
     override suspend fun open(to: DialTo) {
@@ -365,7 +389,7 @@ internal class NetSocket private constructor(
 }
 
 internal class Listener(
-    val accepted: Channel<TcpConnection>,
+    val accepted: Channel<TcpEngine>,
     /** The places of the connections that wait in [accepted]. */
     val queue: AcceptQueue,
     /** What the server that bound runs with: each connection it accepts is made over it, with a memory seat of its own when its memory is observed. */
@@ -384,7 +408,7 @@ internal class NetServer(
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
-    ): Flow<TcpConnection> {
+    ): Flow<TcpEngine> {
         val here = currentHost()
         val chosen =
             when (val wanted = at.port) {

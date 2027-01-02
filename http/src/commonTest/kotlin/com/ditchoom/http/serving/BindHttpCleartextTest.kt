@@ -182,7 +182,7 @@ class BindHttpCleartextTest {
             val bound = bound()
             repeat(3) { bound.client { end() } }
             val asked = currentTime
-            assertEquals(ShutdownReport.Clean, bound.server.drain(60.seconds, Shutdown.Graceful(7.seconds)))
+            assertEquals(ShutdownReport.Clean.Confirmed, bound.server.drain(60.seconds, Shutdown.Graceful(7.seconds)))
             assertEquals(asked, currentTime)
         }
 
@@ -212,7 +212,7 @@ class BindHttpCleartextTest {
                 listOf<Pair<String, suspend (Bound) -> ShutdownReport>>(
                     "stopAccepting" to {
                         it.server.stopAccepting()
-                        ShutdownReport.Clean
+                        ShutdownReport.Clean.Confirmed
                     },
                     "drain" to { it.server.drain(Duration.ZERO, limit) },
                     "shutdown" to { it.owner.shutdown(limit) },
@@ -232,7 +232,7 @@ class BindHttpCleartextTest {
                         if (said.isNotEmpty()) say(said)
                         arrived.await()
                         testScheduler.runCurrent()
-                        assertEquals(ShutdownReport.Clean, end(bound), name)
+                        assertEquals(ShutdownReport.Clean.Confirmed, end(bound), name)
                         end()
                     }
                     assertEquals(0L, currentTime, "$name after '$said'")

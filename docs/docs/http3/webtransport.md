@@ -36,7 +36,7 @@ connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt
 The end of the block and `close(code, reason)` lose nothing that was finished. The session takes no new stream, what you wrote and ended with
 `closeWrite()` arrives, and only then the peer is told that the session is closed. That takes ten seconds at most (`Shutdown.DEFAULT_WITHIN`):
 what the peer has not acknowledged by then is cut, and the `ShutdownReport` of the connection lists it as a `WebTransportUnfinished`. A stream you
-did not finish ends with the session. `close(code, reason, within)` answers a `ShutdownReport`: `Clean`, or `Incomplete` with a `WebTransportSessionCut`
+did not finish ends with the session. `close(code, reason, within)` answers a `ShutdownReport`: `Clean.HandedOver(1)` when the session ended in order (nothing is missing, and neither a browser nor the session's close sees the acknowledgement of its streams' bytes: the connection's report counts those), or `Incomplete` with a `WebTransportSessionCut`
 when it came to its limit, or when the session had been cut before; `awaitEnd()` says how the session ended. `abort(code, reason)` closes the session at once and
 cuts what is on its way. Datagrams may be lost, as always. A block that throws is cut at once, unless you chose another `OnThrow`.
 In a browser the page tells us when a finished stream has arrived, so the same holds there, but it does not say what was cut at the limit.

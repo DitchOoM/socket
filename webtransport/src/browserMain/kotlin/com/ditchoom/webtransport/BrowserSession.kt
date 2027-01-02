@@ -28,6 +28,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -204,7 +205,8 @@ internal class BrowserWebTransportSession(
         // On the session's own scope: a caller that leaves does not take the close with it.
         making.async(start = CoroutineStart.UNDISPATCHED) { finish(within, code, reason) }.await().let { }
         return when (val left = leftAs()) {
-            LeftAs.InOrder -> ShutdownReport.Clean
+            // May it say Confirmed? Never in a browser: the WebTransport API shows no acknowledgement of what was written, only that `closed` settled.
+            LeftAs.InOrder -> handedOver()
             is LeftAs.CutShort -> shutdownReportOf(listOf(WebTransportSessionCut(at, left.why)))
         }
     }

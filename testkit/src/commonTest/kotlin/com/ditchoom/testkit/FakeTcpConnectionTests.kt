@@ -45,7 +45,7 @@ class FakeTcpConnectionTests {
         runTest {
             val socket = FakeTcpConnection()
             socket.enqueue("hi!")
-            assertEquals("hi!", greet(socket, "ada").value())
+            assertEquals("hi!", greet(socket.connection, "ada").value())
             assertEquals("hello ada\n", socket.sentText())
             assertEquals("hello ada\n", socket.sentText(), "sent reads more than once")
         }
@@ -54,7 +54,7 @@ class FakeTcpConnectionTests {
     fun oneEnqueueIsOneChunkAndTheReaderWaitsForTheRest() =
         runTest {
             val socket = FakeTcpConnection()
-            val answer = async { greet(socket, "ada") }
+            val answer = async { greet(socket.connection, "ada") }
             socket.enqueue("h")
             socket.enqueue("i")
             socket.enqueue("!")

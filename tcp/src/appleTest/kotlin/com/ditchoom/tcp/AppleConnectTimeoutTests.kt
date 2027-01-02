@@ -49,7 +49,7 @@ class AppleConnectTimeoutTests {
                                 TransportConfig.Default.leaked().withConnectTimeout(connectTimeout),
                                 tls = TlsConfig.Default,
                             )
-                        socket.close()
+                        socket.abort()
                         fail("a TLS connect to a server that never answers must not succeed")
                     } catch (e: TransportException) {
                         if (e.failure !is TransportFailure.Timeout) throw e

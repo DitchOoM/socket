@@ -145,7 +145,7 @@ internal class Waited(
         val inner = kind(config, waits, StandardTestDispatcher(test.testScheduler))
         val seen =
             ServerKind(inner.name, inner.protocols) { connection, handler, onThrow, runner ->
-                link.complete(connection as FakeTcpConnection)
+                link.complete(connection.engine as FakeTcpConnection)
                 inner.links.of(connection, handler, onThrow, runner)
             }
         val bound = CompletableDeferred<HttpListener<ServerExchange>>()

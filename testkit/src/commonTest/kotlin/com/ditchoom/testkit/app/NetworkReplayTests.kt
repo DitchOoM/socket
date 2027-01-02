@@ -119,7 +119,7 @@ private class Roamer(
                 done.complete(Unit)
             }
         done.await()
-        socket.close()
+        socket.abort()
         reading.cancel()
         watching.cancel()
     }

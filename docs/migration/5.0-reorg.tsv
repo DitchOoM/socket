@@ -589,7 +589,7 @@ type	com.ditchoom.socket.CertificateHashPinningFailure	com.ditchoom.transport.Ce
 type	com.ditchoom.socket.ChainFault	com.ditchoom.transport.ChainFault
 type	com.ditchoom.socket.ChainVerdict	com.ditchoom.transport.ChainVerdict
 type	com.ditchoom.socket.ClientSocket	com.ditchoom.tcp.TcpConnection
-type	com.ditchoom.socket.ClientToServerSocket	com.ditchoom.tcp.TcpClientConnection
+type	com.ditchoom.socket.ClientToServerSocket	com.ditchoom.tcp.TcpConnection
 type	com.ditchoom.socket.ConnectFailed	com.ditchoom.transport.ConnectFailed
 type	com.ditchoom.socket.ConnectPacing	com.ditchoom.transport.ConnectPacing
 type	com.ditchoom.socket.ConnectPhase	com.ditchoom.transport.ConnectPhase
@@ -1549,7 +1549,8 @@ builder	com.ditchoom.socket.TlsConfig(allowExpiredCertificates = )	certificateCh
 builder	com.ditchoom.socket.TlsConfig(allowSelfSigned = )	certificateCheck: CertificateCheck.Skipped for true (false is the default), through TlsConfig.Default.withCertificateCheck(…)
 type	com.ditchoom.tcp.CertificateCheck	com.ditchoom.transport.tls.CertificateCheck
 type	com.ditchoom.tcp.ClientSocket	com.ditchoom.tcp.TcpConnection
-type	com.ditchoom.tcp.ClientToServerSocket	com.ditchoom.tcp.TcpClientConnection
+type	com.ditchoom.tcp.ClientToServerSocket	com.ditchoom.tcp.TcpConnection
+type	com.ditchoom.tcp.TcpClientConnection	com.ditchoom.tcp.TcpConnection
 type	com.ditchoom.tcp.HostnameCheck	com.ditchoom.transport.tls.HostnameCheck
 type	com.ditchoom.tcp.KernelBuffer	com.ditchoom.tcp.KernelBuffer
 type	com.ditchoom.tcp.ProtocolNegotiation	com.ditchoom.transport.tls.ProtocolNegotiation
@@ -1971,7 +1972,7 @@ type	com.ditchoom.tcp.nio.ByteBufferClientSocket	com.ditchoom.tcp.nio.ByteBuffer
 type	com.ditchoom.tcp.nio.SelectorServerSocket	(deleted: ConnectionScope.bindTcp opens the listener)
 type	com.ditchoom.testkit.FakeClientSocket	com.ditchoom.testkit.FakeTcpConnection
 type	com.ditchoom.transport.ClientSocket	com.ditchoom.tcp.TcpConnection
-type	com.ditchoom.transport.ClientToServerSocket	com.ditchoom.tcp.TcpClientConnection
+type	com.ditchoom.transport.ClientToServerSocket	com.ditchoom.tcp.TcpConnection
 type	com.ditchoom.transport.ServerSocket	com.ditchoom.tcp.TcpListener
 member	com.ditchoom.quic.DatagramSend.Sent	com.ditchoom.quic.DatagramSend.Queued (the value entered our queue)
 member	com.ditchoom.http.h3.webtransport.WebTransportDatagramSend.Sent	com.ditchoom.http.h3.webtransport.WebTransportDatagramSend.Queued

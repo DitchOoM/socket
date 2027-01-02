@@ -20,8 +20,8 @@ import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -78,16 +78,16 @@ private class Held(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         whenEnding()
         if (stays) awaitCancellation()
-        return OwnedEnd.Clean
+        return ShutdownReport.Clean.Confirmed
     }
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd = OwnedEnd.Clean
+    ): ShutdownReport = ShutdownReport.Clean.Confirmed
 }
 
 class DrainTurnPointInTimeTests {

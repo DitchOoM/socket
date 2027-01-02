@@ -118,9 +118,9 @@ internal object TwoCards {
         notServed(dial(may(named("card0"))), "card0 leads there too")
         assertEquals(NetworkRefusal.NoneIsHere, whyNot(dial(may(named("card7")))))
         assertEquals(NetworkRefusal.NoneIsHere, whyNot(dial(may(named("lo")))))
-        connected(may(named("card1"))).close()
+        connected(may(named("card1"))).abort()
         notServed(dial(may(AllowedNetworks.only(InterfaceKind.Wired))), "the first cable is the default one")
-        connected(may(AllowedNetworks.only(InterfaceHolding(IpAddress("10.1.0.1")))).withAroundVpn(AroundVpn.Allowed)).close()
+        connected(may(AllowedNetworks.only(InterfaceHolding(IpAddress("10.1.0.1")))).withAroundVpn(AroundVpn.Allowed)).abort()
 
         datagrams(may(named("card1")).withAroundVpn(AroundVpn.Allowed), echoed = true)
         datagrams(may(named("card0")), echoed = false)

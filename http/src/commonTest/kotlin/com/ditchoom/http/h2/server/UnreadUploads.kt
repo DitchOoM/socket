@@ -141,7 +141,7 @@ internal class UnreadUploads(
         client.sends(PREFACE.encodeToByteArray() + frame(Http2Peer.SETTINGS, 0) + frame(Http2Peer.SETTINGS, Http2Peer.ACK))
         before.complete(memory.heldBytes)
         use(client)
-        client.close()
+        client.abort()
         test.runCurrent()
     }
 

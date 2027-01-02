@@ -40,7 +40,7 @@ class CloseUnderCancellationTests {
                 val returned = CompletableDeferred<Unit>()
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     cancel()
-                    socket.close()
+                    socket.closeInBackground()
                     returned.complete(Unit)
                 }.join()
                 assertTrue(returned.isCompleted, "close() threw for a caller cancelled before it, so a finally's close was cut short")
@@ -55,7 +55,7 @@ class CloseUnderCancellationTests {
             withPeer { port, peerEnd ->
                 val socket = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { fail("no connection: $it") }
                 // Undispatched: the close runs until it first suspends (if it does), and the cancel lands there.
-                val closing = launch(start = CoroutineStart.UNDISPATCHED) { socket.close() }
+                val closing = launch(start = CoroutineStart.UNDISPATCHED) { socket.closeInBackground() }
                 closing.cancelAndJoin()
                 assertReleased(socket, peerEnd)
             }
@@ -102,7 +102,7 @@ class CloseUnderCancellationTests {
         socket: TcpConnection,
         peerEnd: CompletableDeferred<End>,
     ) {
-        assertFalse(socket.isOpen, "the socket is still open after its close")
+        assertFalse(socket.life() == TcpConnectionLife.Open, "the socket is still open after its close")
         val end = withTimeout(WAIT) { peerEnd.await() }
         assertTrue(end is End.PeerFinished || end is End.PeerReset, "the peer did not read our close as its end: $end")
     }

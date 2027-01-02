@@ -66,7 +66,7 @@ class TcpEndsTests {
                 it
             }, { error("not connected: $it") })
         app(net, socket)
-        socket.close()
+        socket.abort()
         val file = recorder.recording().encode(BufferFactory.managed(), recording.connections(), Began.Unknown, RealBytesOnCi.Allow)
         recorder.release()
         return file
@@ -98,7 +98,7 @@ class TcpEndsTests {
                         ).fold({ it }, { error("not connected: $it") })
                 val end = socket.endOfReads()
                 assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(end).why)
-                socket.close()
+                socket.abort()
             }
             file.freeNativeMemory()
         }
@@ -119,7 +119,7 @@ class TcpEndsTests {
                             config = config,
                         ).fold({ it }, { error("not connected: $it") })
                 assertIs<End.PeerReset>(socket.endOfReads())
-                socket.close()
+                socket.abort()
             }
             file.freeNativeMemory()
         }

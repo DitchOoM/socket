@@ -110,7 +110,7 @@ class Ticker(
             check(end === com.ditchoom.outcome.End.PeerFinished) { "the stream ended with $end" }
             return Ticks(frames, times)
         } finally {
-            socket.close()
+            socket.abort()
         }
     }
 }

@@ -107,7 +107,7 @@ class ReadBufferSizeBenchmark {
                         reads++
                     }
                 } finally {
-                    socket.close()
+                    socket.abort()
                 }
                 mark.elapsedNow()
             }

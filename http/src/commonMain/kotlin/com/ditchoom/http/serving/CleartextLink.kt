@@ -30,8 +30,8 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.ScopeEnded
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -200,17 +200,18 @@ internal class CleartextLink(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         ending { return it.endGracefully(by, within) }
-        return OwnedEnd.Clean
+        // May it say Confirmed? Yes: no inner link was left to end, so this holds nothing that could be missing.
+        return ShutdownReport.Clean.Confirmed
     }
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd {
+    ): ShutdownReport {
         ending { return it.endImmediately(by, why) }
-        return OwnedEnd.Clean
+        return ShutdownReport.Clean.Confirmed
     }
 
     /** [decided] ends the connection of its version. One that has none yet owes nobody an answer: its server closes it. */

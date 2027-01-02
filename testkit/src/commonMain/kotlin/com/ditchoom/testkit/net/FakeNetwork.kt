@@ -32,7 +32,7 @@ import com.ditchoom.sansio.testkit.orders.World
 import com.ditchoom.tcp.NetworkTime
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.SocketNetwork
-import com.ditchoom.tcp.TcpClientConnection
+import com.ditchoom.tcp.TcpClientEngine
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.forAccepted
 import com.ditchoom.testkit.NetworkMonitorScript
@@ -375,7 +375,7 @@ class FakeNetwork private constructor(
             override fun allocateClient(
                 config: TcpConfig,
                 route: DialRoute,
-            ): TcpClientConnection = NetSocket(config.transport, this@FakeNetwork, route)
+            ): TcpClientEngine = NetSocket(config.transport, this@FakeNetwork, route)
 
             override fun networksHere(): NetworksHere = this@FakeNetwork.networksHere()
 
@@ -406,7 +406,7 @@ class FakeNetwork private constructor(
     override fun allocateClient(
         config: TcpConfig,
         route: DialRoute,
-    ): TcpClientConnection = sockets.allocateClient(config, route)
+    ): TcpClientEngine = sockets.allocateClient(config, route)
 
     override fun stands(
         route: DialRoute.Over,

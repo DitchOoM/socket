@@ -94,7 +94,7 @@ class OwnedQuicListenerEndTests {
                             finish.await()
                             log += "ended:$name"
                             onEnded?.invoke()
-                            answer.resume(ShutdownReport.Clean)
+                            answer.resume(ShutdownReport.Clean.Confirmed)
                         }
                         COROUTINE_SUSPENDED
                     }
@@ -121,7 +121,7 @@ class OwnedQuicListenerEndTests {
                 "getPort" -> 4433
                 "accept" -> queue.removeFirstOrNull()?.let { QuicAccept.Accepted(it) } ?: QuicAccept.StoppedAccepting
                 "stopAccepting" -> Unit.also { log += "stopAccepting" }
-                "closeAll", "close" -> ShutdownReport.Clean.also { log += "closeAll" }
+                "closeAll", "close" -> ShutdownReport.Clean.Confirmed.also { log += "closeAll" }
                 "toString" -> "a held listener"
                 "hashCode" -> System.identityHashCode(self)
                 "equals" -> self === args[0]
@@ -153,7 +153,7 @@ class OwnedQuicListenerEndTests {
             second.finish.complete(Unit)
             log.await("closeAll")
 
-            assertEquals(ShutdownReport.Clean, report.await())
+            assertEquals(ShutdownReport.Clean.Confirmed, report.await())
             assertTrue(log.indexOf("stopAccepting") < log.indexOf("ended:first"), "$log")
             assertTrue(
                 log.indexOf("ended:first") < log.indexOf("closeAll") && log.indexOf("ended:second") < log.indexOf("closeAll"),

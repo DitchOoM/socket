@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpConnectionLife
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.connectTcp
@@ -187,7 +188,7 @@ abstract class NetworkHarnessTestSuite {
                     // The valid vhost speaks TLS; TlsConfig.Insecure completes the handshake without CA setup.
                     val validEp = tls(TlsScenario.VALID)
                     connectTcp(Dial(validEp.host, validEp.port), TlsConfig.Insecure, config = config.transport) {
-                        assertTrue(isOpen, "tls(VALID) + TlsConfig.Insecure should complete the handshake")
+                        assertIs<TcpConnectionLife.Open>(life(), "tls(VALID) + TlsConfig.Insecure should complete the handshake")
                         assertIs<Tls.Negotiated>(tls)
                     }.orReturn { error("no connection: $it") }
                 }

@@ -16,6 +16,7 @@ import com.ditchoom.io.flush
 import com.ditchoom.io.queue
 import com.ditchoom.io.write
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
@@ -103,11 +104,11 @@ class CodecWriteAbMeasurement {
                     }
                 try {
                     val cells = listOf(64 to 1, 64 to 100, 64 to 1000, 512 to 1, 512 to 100, 512 to 1000)
-                    repeat(WARM_ROUNDS) { cells.forEach { (size, burst) -> cell(link, "new", size, burst, 0.2) } }
+                    repeat(WARM_ROUNDS) { cells.forEach { (size, burst) -> cell(link.asTestConnection(), "new", size, burst, 0.2) } }
                     repeat(ROUNDS) { round ->
                         for ((size, burst) in cells) {
                             val order = if (round % 2 == 0) listOf("old", "new") else listOf("new", "old")
-                            for (mode in order) rows.add(cell(link, mode, size, burst, 1.0))
+                            for (mode in order) rows.add(cell(link.asTestConnection(), mode, size, burst, 1.0))
                         }
                     }
                 } finally {

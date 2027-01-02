@@ -95,7 +95,7 @@ class ConnectShapeTests {
                         readString(deadline = 5.seconds)
                     }.orReturn { fail("no connection: $it") }
                 assertEquals("ping", answer)
-                assertFalse(inside!!.isOpen, "closed when the block returned")
+                assertFalse(inside!!.life() == TcpConnectionLife.Open, "closed when the block returned")
             }
         }
 
@@ -113,7 +113,7 @@ class ConnectShapeTests {
                         }.orReturn { fail("no connection: $it") }
                     }
                 assertEquals("the block's own", thrown.message)
-                assertFalse(inside!!.isOpen, "closed when the block threw")
+                assertFalse(inside!!.life() == TcpConnectionLife.Open, "closed when the block threw")
             }
         }
 
@@ -132,7 +132,7 @@ class ConnectShapeTests {
                     }
                 val socket = entered.await()
                 job.cancelAndJoin()
-                assertFalse(socket.isOpen, "closed when the block was cancelled")
+                assertFalse(socket.life() == TcpConnectionLife.Open, "closed when the block was cancelled")
             }
         }
 
@@ -153,14 +153,14 @@ class ConnectShapeTests {
             withEcho { port ->
                 val socket = TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { fail("no connection: $it") }
                 try {
-                    assertTrue(socket.isOpen)
+                    assertTrue(socket.life() == TcpConnectionLife.Open)
                     assertSame(Tls.None, socket.tls, "plaintext")
                     socket.write { writeText("long") }.orThrow()
                     assertEquals("long", socket.readString(deadline = 5.seconds))
                 } finally {
-                    socket.close()
+                    socket.closeInBackground()
                 }
-                assertFalse(socket.isOpen)
+                assertFalse(socket.life() == TcpConnectionLife.Open)
             }
         }
 
@@ -200,7 +200,7 @@ class ConnectShapeTests {
             val why =
                 TcpConnection
                     .connect(Dial(SILENT_HOST, 9), ClientTls.Plaintext, TcpOptions.Default, config, Reach.Through(net))
-                    .fold({ it.close().let { fail("connected") } }, { it })
+                    .fold({ it.closeInBackground().let { fail("connected") } }, { it })
             val timeout = assertIs<NotOpened.NoAnswer.Silent>(why, "was $why")
             assertEquals(SilentPhase.Connect, timeout.phase)
             assertEquals(Waited.Of(1.seconds), timeout.waited)
@@ -214,9 +214,9 @@ class ConnectShapeTests {
         override fun allocateClient(
             config: TcpConfig,
             route: DialRoute,
-        ): TcpClientConnection {
+        ): TcpClientEngine {
             val socket = FakeTcpConnection()
-            return object : TcpClientConnection, TcpConnection by socket {
+            return object : TcpClientEngine, TcpEngine by socket {
                 override suspend fun open(to: Dial) = throw thrown()
             }
         }
@@ -314,7 +314,7 @@ class ConnectShapeTests {
             val port = TcpListener.bindLoopback(0) { port }.orReturn { fail("not bound: $it") }
             val why =
                 TcpConnection.connect(Dial(LOOPBACK, port), ClientTls.Plaintext).fold({
-                    it.close()
+                    it.closeInBackground()
                     fail("still bound")
                 }, { it })
             assertIs<NotOpened.TurnedAway.PortClosed>(why)

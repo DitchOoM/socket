@@ -170,7 +170,7 @@ private suspend fun dialThrough(
         object : DialOpen<TcpConnection>(config.transport.releases) {
             override suspend fun open() = dialSocket(to, config, reach)
 
-            override suspend fun release(value: TcpConnection) = value.close()
+            override suspend fun release(value: TcpConnection) = value.abort()
         }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
     }
 }
@@ -205,7 +205,7 @@ class DialledAhead internal constructor(
      * Closes the connection unless a run took it: when no session is to run on it, and after the session that was to (it may have
      * ended before its first run). Does nothing for a connection a run took, which that run closes. A cancelled caller closes it too.
      */
-    override suspend fun onAbandoned(value: TcpConnection) = value.close()
+    override suspend fun onAbandoned(value: TcpConnection) = value.abort()
 
     override fun toString(): String = "DialledAhead($tls)"
 }
@@ -365,5 +365,5 @@ internal class ByteStreamLink(
     override suspend fun abort(code: EndCode) = stream.abort()
 
     /** Ends a read in flight. */
-    override suspend fun close() = stream.close()
+    override suspend fun close() = stream.closeInBackground()
 }

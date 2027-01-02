@@ -96,7 +96,7 @@ internal suspend fun dialToAPlainServer(
                 }
             val refused =
                 TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).fold<Failure>({
-                    it.close()
+                    it.closeInBackground()
                     error("connected to a server that speaks no TLS")
                 }, { it })
             peer.await()

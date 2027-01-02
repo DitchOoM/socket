@@ -26,7 +26,7 @@ import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.MAX_PENDING_HANDSHAKES
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpEngine
 import com.ditchoom.tcp.TcpException
 import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.TlsServerContexts
@@ -123,7 +123,7 @@ internal class SelectorTcpListener(
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
-    ): Flow<TcpConnection> {
+    ): Flow<TcpEngine> {
         val queued = backlog.asked()
         preparedToOpen(WhileDialing.Binding(at.port))
         val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
@@ -171,7 +171,7 @@ internal class SelectorTcpListener(
     private fun handshaken(
         bound: Listener.Bound,
         tls: JvmServerTls,
-    ): Flow<TcpConnection> {
+    ): Flow<TcpEngine> {
         // Read while it is open: what was turned away is told also as it ends.
         val at = Where.Server(port().number)
         return handshakenFlow<AcceptedChannel>(
@@ -263,13 +263,13 @@ internal class SelectorTcpListener(
     }
 
     /** [handOver], except that a failure of this one connection ends it alone (see [preparingAccepted]): null, the channel closed. */
-    private suspend fun handOverOrRefuse(channel: SocketChannel): TcpConnection? =
+    private suspend fun handOverOrRefuse(channel: SocketChannel): TcpEngine? =
         config.preparingAccepted(remotePortOf(channel), {
             port().number
         }, typed = { wrapJvmException(it, WhileDialing.Not(SocketOperation.Accept)) }) { handOver(channel) }
 
     /** Seats the accepted channel on a shared loop; a connection that cannot reach the collector is closed. */
-    private suspend fun handOver(channel: SocketChannel): TcpConnection =
+    private suspend fun handOver(channel: SocketChannel): TcpEngine =
         try {
             currentCoroutineContext().ensureActive()
             offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) { SeatAcceptedTcpConnection(channel, config.forAccepted()) }

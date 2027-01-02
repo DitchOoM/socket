@@ -14,7 +14,6 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.shutdownReportOf
@@ -34,7 +33,10 @@ import kotlin.time.Duration
 /**
  * A client as its owner holds it: one place in the owner's table, however many origins and connections it has (it is a group of its
  * owner). Every end may come twice or at once (the owner's, then [HttpClient.shutdown]): the first to finish reports, a later one answers
- * [OwnedEnd.Clean].
+ * [ShutdownReport.Clean.Confirmed].
+ *
+ * May it say Confirmed? Yes, when no request is owing at the end: every request got its response, and a response is the peer's proof that the
+ * request arrived. A request without its answer is an `Incomplete` entry.
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal class OwnedHttp(
@@ -61,12 +63,12 @@ internal class OwnedHttp(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd = graceful(CloseAsker.Owner(by), within)
+    ): ShutdownReport = graceful(CloseAsker.Owner(by), within)
 
     private suspend fun graceful(
         asker: CloseAsker,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         core.stopLending(within, asker)
         core.awaitPumps()
         return finish { UnfinishedWhy.PeerGone(it.end) }
@@ -75,24 +77,24 @@ internal class OwnedHttp(
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd {
+    ): ShutdownReport {
         core.cutAll()
         core.awaitPumps()
         return finish { why }
     }
 
     /** Over: the pool leaves its owner, its coroutines end, its error bodies are released. [why] says what cut what the pool still owed. */
-    private fun finish(why: (Owing) -> UnfinishedWhy): OwnedEnd = placed.over { endOf(why) }
+    private fun finish(why: (Owing) -> UnfinishedWhy): ShutdownReport = placed.over { endOf(why) }
 
-    private fun endOf(why: (Owing) -> UnfinishedWhy): OwnedEnd {
+    private fun endOf(why: (Owing) -> UnfinishedWhy): ShutdownReport {
         val owing = core.owing()
         core.scope.cancel()
         core.evidence.close()
         core.exchanges.release()
         core.inflaters.close()
         core.pipes.ended()
-        if (owing.requests.isEmpty()) return OwnedEnd.Clean
-        return OwnedEnd.of(HttpUnfinished(at, why(owing), owing.requests))
+        if (owing.requests.isEmpty()) return ShutdownReport.Clean.Confirmed
+        return shutdownReportOf(HttpUnfinished(at, why(owing), owing.requests))
     }
 
     /** A graceful end of this origin alone, as it runs: what cuts it ([cutoff]) and the one report every caller of the end gets. */
@@ -125,7 +127,7 @@ internal class OwnedHttp(
                     ending.cutoff.complete(UnfinishedWhy.Overtaken)
                     ending.report.await()
                 } else {
-                    shutdownReportOf(endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate))
+                    endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate)
                 }
             is Shutdown.Graceful ->
                 if (!gracefulStarted.compareAndSet(expectedValue = false, newValue = true)) {
@@ -139,8 +141,6 @@ internal class OwnedHttp(
                     }
                 }
         }
-
-    private fun shutdownReportOf(end: OwnedEnd): ShutdownReport = shutdownReportOf(end.unfinished, end.unseen)
 
     /** The graceful end, until its limit passes or the [Ending.cutoff] says an immediate one overtook it; then what is left is cut. */
     private suspend fun gracefulOrCut(how: Shutdown.Graceful): ShutdownReport =
@@ -156,10 +156,10 @@ internal class OwnedHttp(
                 }
             limit.cancel()
             when (waited) {
-                Waited.Finished -> shutdownReportOf(attempt.await())
+                Waited.Finished -> attempt.await()
                 is Waited.Cut -> {
                     attempt.cancelAndJoin()
-                    withContext(NonCancellable) { shutdownReportOf(endImmediately(ScopeEnd.ShutdownCalled, waited.why)) }
+                    withContext(NonCancellable) { endImmediately(ScopeEnd.ShutdownCalled, waited.why) }
                 }
             }
         }

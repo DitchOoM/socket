@@ -57,7 +57,7 @@ class PeerAbortReportVirtualTests {
     @Test
     fun anAbortAfterTheServersAcksReachedTheClientLeavesNothingUnacknowledged() =
         VirtualPair.with(options) { pair ->
-            assertEquals(ShutdownReport.Clean, serverAbortsAfterTheWholePayload(pair, acksReachTheClientFirst = true))
+            assertEquals(ShutdownReport.Clean.Confirmed, serverAbortsAfterTheWholePayload(pair, acksReachTheClientFirst = true))
         }
 
     /**

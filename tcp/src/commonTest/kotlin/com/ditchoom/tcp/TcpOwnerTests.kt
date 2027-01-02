@@ -143,10 +143,13 @@ class TcpOwnerTests {
             val pair = pairOn(owner)
             val report = owner.shutdown(Shutdown.Graceful(10.seconds))
             assertEquals(End.PeerFinished, endOf(pair.peer), "a graceful end is a FIN, not a reset")
-            val noneLeft = report is ShutdownReport.Clean || (report as ShutdownReport.Incomplete).unfinished.isEmpty()
+            // Clean (the leaf is the engine's sight: the close contract pins it per engine), or, where the kernel's queue still held the last bytes, entries that owe nothing.
+            val noneLeft =
+                report is ShutdownReport.Clean ||
+                    (report as ShutdownReport.Incomplete).unfinished.all { (it as TcpUnfinished).notSent.inWholeBytes == 0L }
             assertTrue(noneLeft, "nothing was left undelivered: $report")
             pair.serving.cancelAndJoin()
-            pair.peer.close()
+            pair.peer.closeInBackground()
         }
 
     @Test
@@ -161,7 +164,7 @@ class TcpOwnerTests {
             // Where the system shows no ack counter (JVM, Android, Node) the connection is counted as unseen; never a guess.
             if (report is ShutdownReport.Incomplete) assertEquals(0, report.unfinished.size, "nothing was owed: $report")
             pair.serving.cancelAndJoin()
-            pair.peer.close()
+            pair.peer.closeInBackground()
         }
 
     // ---- a throw ---------------------------------------------------------------------------------------------------
@@ -198,7 +201,7 @@ class TcpOwnerTests {
             clients.holds()
             val end = endOf(peer)
             assertTrue(end is End.PeerReset, "a throw is a reset, the peer saw $end")
-            peer.close()
+            peer.closeInBackground()
             serving.cancelAndJoin()
             owner.shutdown(Shutdown.Immediate)
         }
@@ -237,7 +240,7 @@ class TcpOwnerTests {
             assertEquals("the drain's own", fact.cause.message, "the throw is told with its cause")
             assertEquals(connection.linkName(), fact.item, "and names the connection it ran on")
             assertEquals(End.PeerFinished, endOf(peer), "the goodbye is a FIN, not the reset a throw under Cut would be")
-            peer.close()
+            peer.closeInBackground()
             serving.cancelAndJoin()
             owner.shutdown(Shutdown.Immediate)
         }
@@ -268,7 +271,7 @@ class TcpOwnerTests {
                         config = TransportConfig.Default.leaked(),
                     ).orReturn { fail("not connected: $it") }
             assertEquals(End.PeerFinished, endOf(peer), "Finish closes gracefully")
-            peer.close()
+            peer.closeInBackground()
             serving.cancelAndJoin()
             owner.shutdown(Shutdown.Immediate)
         }
@@ -298,7 +301,7 @@ class TcpOwnerTests {
                     config = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                 ).fold({ it.abort().let { fail("connected to a server that stopped accepting") } }, { Unit })
             pair.serving.cancelAndJoin()
-            pair.peer.close()
+            pair.peer.closeInBackground()
             owner.shutdown(Shutdown.Immediate)
         }
 
@@ -354,14 +357,14 @@ class TcpOwnerTests {
             // close_notify, then the FIN: the peer's read ends in order, as a finished stream and not as a cut one.
             assertEquals(End.PeerFinished, endOf(first.peer), "a graceful end says close_notify first")
             first.serving.cancelAndJoin()
-            first.peer.close()
+            first.peer.closeInBackground()
 
             val cut = owner()
             val second = tlsPairOn(cut) ?: return@runTestNoTimeSkipping
             val cutReport = cut.shutdown(Shutdown.Immediate)
             val end = endOf(second.peer)
             second.serving.cancelAndJoin()
-            second.peer.close()
+            second.peer.closeInBackground()
             val line = "the peer saw $end, the report was $cutReport"
             assertNotEquals(End.PeerFinished, end, "an immediate end is a cut: no close_notify, $line")
         }
@@ -392,7 +395,7 @@ class TcpOwnerTests {
     internal class StuckGoodbye(
         val inner: FakeTcpConnection,
         private val gate: CompletableDeferred<Unit>,
-    ) : TcpConnection by inner {
+    ) : TcpEngine by inner {
         /** Sends that never complete: what is written to this connection stays owed, as on a peer that stopped reading. */
         override val scopedSends: ChunkedSends = ScopedSends { _, _ -> awaitCancellation() }
 
@@ -436,8 +439,8 @@ class TcpOwnerTests {
                             ClientTls.Plaintext,
                             config = config,
                         ).orReturn { fail("no connection: $it") }
-                val stuck = StuckGoodbye(dialed as FakeTcpConnection, gate)
-                owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
+                val stuck = StuckGoodbye(dialed.engine as FakeTcpConnection, gate)
+                owner.holding(stuck.asTestConnection(), OnThrow.Cut).orReturn { fail("not held: $it") }
                 return stuck
             }
             val small = open()
@@ -462,7 +465,7 @@ class TcpOwnerTests {
             assertEquals(setOf(1_000L, 8_000L), counts.map { it.notSent.inWholeBytes }.toSet(), "each connection's own count")
             for (one in counts) {
                 assertSame(UnfinishedWhy.LimitReached, one.why)
-                assertSame(Counted.NotVisible, one.sentNoAck, "the fake shows no ack counter: never a guess")
+                assertEquals(0L, assertIs<Counted.Known>(one.sentNoAck, "the fake knows what its peer took").bytes.inWholeBytes)
             }
         }
 }

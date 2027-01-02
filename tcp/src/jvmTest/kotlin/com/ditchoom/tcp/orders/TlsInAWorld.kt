@@ -32,7 +32,7 @@ import com.ditchoom.tcp.ConnectionPort
 import com.ditchoom.tcp.NetworkTime
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.SocketNetwork
-import com.ditchoom.tcp.TcpClientConnection
+import com.ditchoom.tcp.TcpClientEngine
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TlsRecords
@@ -98,13 +98,13 @@ internal class TlsInAWorld(
     override fun allocateClient(
         config: TcpConfig,
         route: DialRoute,
-    ): TcpClientConnection = Connection(config)
+    ): TcpClientEngine = Connection(config)
 
     private inner class Connection(
         private val config: TcpConfig,
         private val raw: FakeTcpConnection = FakeTcpConnection(),
     ) : FakeTcpConnection(config.readPolicy, config.writePolicy, clocks),
-        TcpClientConnection {
+        TcpClientEngine {
         private lateinit var records: TlsRecords
         private lateinit var peer: TlsPeer
         private var closed = false

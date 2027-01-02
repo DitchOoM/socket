@@ -58,6 +58,7 @@ import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
@@ -253,7 +254,7 @@ internal class HttpWorkload(
                 }
             }
         } finally {
-            peer.close()
+            peer.close(Shutdown.DEFAULT_WITHIN)
         }
     }
 

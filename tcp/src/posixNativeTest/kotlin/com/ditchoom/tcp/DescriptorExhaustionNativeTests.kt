@@ -48,7 +48,7 @@ class DescriptorExhaustionNativeTests {
                         repeat(MAX_LATE_HOLES) {
                             fillFreeDescriptors(fillers)
                             try {
-                                openOrThrow("127.0.0.1", port).close()
+                                openOrThrow("127.0.0.1", port).closeInBackground()
                                 fail("a connect to the closed port $port was accepted")
                             } catch (thrown: TransportException) {
                                 if (thrown.failure is TransportFailure.Connect.Refused) {

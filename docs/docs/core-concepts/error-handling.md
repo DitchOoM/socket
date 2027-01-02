@@ -441,7 +441,41 @@ Android (after everything written, within the close's bound, on every OS) and on
 an aborted or failed connection sends none, so the peer sees a cut, not a finished stream.
 
 Once this side has asked to close, the end is ours: a read that was waiting, or one that comes after, answers `End.WeClosed` even when the peer's cut
-arrives while the close_notify is still being said. An end the reads had already seen stays what it was.
+arrives while the close_notify is still being said. An end the reads had already seen stays what it was. The `ShutdownReport` of the `close(within)` that waits says it all the same: a peer that reset, or a connection that broke, while the close waited is `UnfinishedWhy.PeerGone(end)` with the typed end.
+
+### What a close reports
+
+Every close answers one `ShutdownReport`, a sealed tree with three leaves:
+
+```text
+sealed interface ShutdownReport {
+    sealed interface Clean : ShutdownReport {     // nothing is known to be missing
+        data object Confirmed : Clean             // everything arrived, seen; over HTTP: every request got its answer
+        class HandedOver(val connections: Int) : Clean // all sent; for that many connections arrival cannot be seen here
+    }
+    class Incomplete(val unfinished: List<Unfinished>, val unseen: Int) : ShutdownReport // something IS missing; unfinished is never empty
+}
+```
+
+Match `is ShutdownReport.Clean` for "nothing missing". `unseen` of an `Incomplete` counts, beside the entries, the connections whose last bytes could not be seen. A producer says
+`Confirmed` only when it saw the arrival; when in doubt it says `HandedOver`. What a normal close says:
+
+| What ends | Platform | A normal close says | The fact it rests on |
+|---|---|---|---|
+| TCP connection (and TLS over it) | JVM, Android, Node.js | `Clean.HandedOver(1)` | the system gives no acknowledgement counter, so nobody sees the last bytes arrive |
+| TCP connection (and TLS over it) | Linux native, Apple | `Clean.Confirmed` while the counter reads, else `Clean.HandedOver(1)` | the kernel's (Linux) or Network.framework's (Apple) acknowledgement counter, read after the goodbye; it can differ per close |
+| TCP listener | every platform | `Clean.Confirmed` | it sends no byte of its own |
+| UDP link or channel | every platform | `Clean.Confirmed` if it sent nothing, else `Clean.HandedOver(1)` | UDP has no acknowledgement: a datagram handed to the system is never seen arriving |
+| UDP loops (`DatagramLoops.close`) | every platform | `Clean.HandedOver(n)` once `n` machines were hosted, else `Clean.Confirmed` | what the machines' links sent is not seen from the loops |
+| QUIC connection | every platform | `Clean.Confirmed` | every stream byte is acknowledged (`written - acked` is nothing); an end whose stream accounts could not be read out says `Clean.HandedOver(1)` |
+| QUIC listener | every platform | `Clean.Confirmed` | it holds no stream data; each connection it accepted has its own report |
+| HTTP/1.1, HTTP/2, HTTP/3 client, connection and server | every platform | `Clean.Confirmed` | every request got its answer, which is the peer's proof that it arrived; a request without one is an `Incomplete` entry |
+| WebTransport session | native (HTTP/3) | `Clean.HandedOver(1)` | the bytes of its streams are counted by its connection's report, not by the session's close |
+| WebTransport session | browser | `Clean.HandedOver(1)` | the browser's API shows no acknowledgement, only that `closed` settled |
+| An owner of many (`ConnectionScope`) | every platform | `Clean.Confirmed` if every connection said so, else `Clean.HandedOver(n)` for the `n` that could not say | it adds what its connections answered; one `Incomplete` makes it `Incomplete` |
+
+`Clean` means nothing is known to be missing; `Confirmed` says the end saw it arrive, `HandedOver` says it was sent and arrival cannot be seen here. `Incomplete` says something is missing, and lists it. There is no way to ask beforehand which one an engine will answer: on Apple and Linux it can differ per close. Match `is ShutdownReport.Clean` for "nothing missing" and the leaf only where how sure matters.
+
 
 ## Platform Mapping
 

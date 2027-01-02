@@ -428,7 +428,7 @@ class HttpClientCallTest {
                 if (readsAll) link.finish()
                 runCurrent()
                 assertTrue(ending.isCompleted, "and nothing holds the client open")
-                assertEquals(ShutdownReport.Clean, ending.await())
+                assertEquals(ShutdownReport.Clean.Confirmed, ending.await())
             }
         }
 
@@ -701,7 +701,7 @@ class HttpClientCallTest {
                     runCurrent()
                 }
                 assertTrue(ending.isCompleted, "$how")
-                assertEquals(ShutdownReport.Clean, ending.await(), "the call had its answer")
+                assertEquals(ShutdownReport.Clean.Confirmed, ending.await(), "the call had its answer")
                 assertTrue(link.isEnded)
                 assertEquals(0, link.keptOutstanding)
             }

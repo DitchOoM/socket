@@ -153,7 +153,7 @@ class HostnameCheckTests {
 
 /** Makes a client socket with a config; what it trusts is its maker's. */
 internal fun interface TestClients {
-    fun client(config: TcpConfig): TcpClientConnection
+    fun client(config: TcpConfig): TcpClientEngine
 }
 
 /**

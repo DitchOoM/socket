@@ -53,7 +53,7 @@ private class TlsEchoRigs : ContractFactory<TlsHalfCloseRig> {
     override suspend fun dispose() {
         withContext(Dispatchers.Default) {
             for (c in clients) c.abort()
-            for (c in clients) c.close()
+            for (c in clients) c.closeInBackground()
             clients.clear()
             for (s in servers) s.close()
             servers.clear()

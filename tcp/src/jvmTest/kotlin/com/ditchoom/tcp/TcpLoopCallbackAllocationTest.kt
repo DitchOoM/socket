@@ -41,7 +41,7 @@ class TcpLoopCallbackAllocationTest {
                 // test's one worker also flushes the client's write.
                 val echoed = AtomicLong(0L)
                 val clientCodec = TickCodec(WireSize.exact(32.bytes), DecodeCost.Parse)
-                val receiving = wire.client.receiveFrames(clientCodec) { _: Tick, _ -> echoed.incrementAndGet() }
+                val receiving = wire.client.asTestConnection().receiveFrames(clientCodec) { _: Tick, _ -> echoed.incrementAndGet() }
                 check(receiving == TcpReceiving.Receiving) { "client receive: $receiving" }
                 val out =
                     Tick().also {

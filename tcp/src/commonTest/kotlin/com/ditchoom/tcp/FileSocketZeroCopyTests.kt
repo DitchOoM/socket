@@ -48,7 +48,7 @@ class FileSocketZeroCopyTests {
         val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withBufferFactory(peer))
         val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val accepted = CompletableDeferred<TcpConnection>()
-        val job = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.complete(it) } }
+        val job = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.complete(it.asTestConnection()) } }
         val socket =
             TcpConnection.allocate(
                 TransportConfig.Default
@@ -59,10 +59,10 @@ class FileSocketZeroCopyTests {
         socket.open(Dial("127.0.0.1", server.port()))
         val remote = accepted.await()
         try {
-            block(socket, remote)
+            block(socket.asTestConnection(), remote)
         } finally {
             socket.close()
-            remote.close()
+            remote.closeInBackground()
             server.close()
             job.cancel()
         }
@@ -88,7 +88,7 @@ class FileSocketZeroCopyTests {
                     while (file.forwardTo(socket).fold({ true }, { false })) continue
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
-            socket.close()
+            socket.closeInBackground()
             assertEquals(text, done.await())
             reading.cancel()
         }
@@ -108,7 +108,7 @@ class FileSocketZeroCopyTests {
                     socket
                         .write { for (c in text) writeByte(c.code.toByte()) }
                         .fold({ }, { error("$it") })
-                    socket.close()
+                    socket.closeInBackground()
                 }
             fake.system
                 .write(path("/in/upload.bin"), Create.New) {

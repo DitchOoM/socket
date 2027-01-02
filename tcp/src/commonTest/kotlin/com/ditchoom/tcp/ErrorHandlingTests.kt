@@ -180,7 +180,7 @@ class ErrorHandlingTests {
             val server = net.server()
             val serverFlow = net.bindLoopback(server)
             val clientConnected = Mutex(locked = true)
-            var serverTcpConnection: TcpConnection? = null
+            var serverTcpConnection: TcpEngine? = null
 
             val serverJob =
                 launch {

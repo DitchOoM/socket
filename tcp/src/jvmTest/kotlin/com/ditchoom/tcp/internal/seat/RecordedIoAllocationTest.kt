@@ -21,6 +21,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReads
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
@@ -67,7 +68,7 @@ class RecordedIoAllocationTest {
                 (link.scopedReads as TcpReads).recordTo(on.lane(Where.Session("tcp-1"), "tcp"))
             }
             try {
-                server.accept().use { peer -> test(link, peer) }
+                server.accept().use { peer -> test(link.asTestConnection(), peer) }
             } finally {
                 link.close()
             }

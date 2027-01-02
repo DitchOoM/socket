@@ -6,5 +6,5 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Node reports the reset as the socket's `error` and `close` events, after which the connection is no longer open. */
 internal actual suspend fun awaitResetLanded(client: TcpConnection) {
-    withTimeout(30.seconds) { while (client.isOpen) delay(1) }
+    withTimeout(30.seconds) { while (client.life() == TcpConnectionLife.Open) delay(1) }
 }

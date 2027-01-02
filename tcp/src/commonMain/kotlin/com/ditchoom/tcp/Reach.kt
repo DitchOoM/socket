@@ -77,7 +77,7 @@ internal suspend fun TcpConfig.dialed(
 private fun TcpConfig.allocated(
     reach: Reach,
     route: DialRoute,
-): TcpClientConnection =
+): TcpClientEngine =
     when (reach) {
         Reach.Os -> TcpConnection.allocate(this, route.binding)
         is Reach.Through -> reach.network.allocateClient(this, route)

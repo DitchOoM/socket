@@ -12,8 +12,8 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
+import com.ditchoom.transport.ShutdownReport
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -27,12 +27,12 @@ internal class OwnerPlace {
         object Unplaced : Standing
 
         class Held(
-            val leave: (OwnedEnd) -> Boolean,
+            val leave: (ShutdownReport) -> Boolean,
         ) : Standing
 
         /** Over: an end was the first. [unheard] is what it left and nobody was told, for the one who asks next. */
         class Over(
-            val unheard: OwnedEnd,
+            val unheard: ShutdownReport,
         ) : Standing
     }
 
@@ -51,7 +51,7 @@ internal class OwnerPlace {
      * It has a place, which [leave] gives back with what it left; one that is over already leaves at once. [leave] answers whether the owner heard:
      * one whose own end runs does not, because it asks.
      */
-    fun held(leave: (OwnedEnd) -> Boolean) {
+    fun held(leave: (ShutdownReport) -> Boolean) {
         while (true) {
             val now = standing.load()
             if (now is Standing.Over) return leaveWith(leave, now)
@@ -60,7 +60,7 @@ internal class OwnerPlace {
     }
 
     /** The first end somebody asked for: [report] says what it left, to who asked and to the owner. A later one answers what nobody heard yet, once. */
-    fun over(report: () -> OwnedEnd): OwnedEnd =
+    fun over(report: () -> ShutdownReport): ShutdownReport =
         when (val was = standing.exchange(told)) {
             is Standing.Over -> was.unheard
             Standing.Unplaced -> report()
@@ -72,7 +72,7 @@ internal class OwnerPlace {
      * it is kept until then. [report] runs before this end is the first one, so that nobody who asks finds it over and its report still missing; it
      * may run beside the one of an end that is asked for, and then counts for nothing.
      */
-    fun overAlone(report: () -> OwnedEnd) {
+    fun overAlone(report: () -> ShutdownReport) {
         val over = Standing.Over(report())
         while (true) {
             val now = standing.load()
@@ -84,14 +84,14 @@ internal class OwnerPlace {
     }
 
     private fun leaveWith(
-        leave: (OwnedEnd) -> Boolean,
+        leave: (ShutdownReport) -> Boolean,
         over: Standing.Over,
     ) {
         if (leave(over.unheard)) standing.compareAndSet(over, told).let { }
     }
 
     private companion object {
-        val told = Standing.Over(OwnedEnd.Clean)
+        val told = Standing.Over(ShutdownReport.Clean.Confirmed)
     }
 }
 

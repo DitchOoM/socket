@@ -62,7 +62,7 @@ internal suspend fun openOrThrow(
         socket.close()
         throw e
     }
-    return socket
+    return socket.asConnection()
 }
 
 /** The TLS fault an open ended with, whichever case holds it: the handshake, a peer's alert, our own certificate, an identity that cannot be used. */

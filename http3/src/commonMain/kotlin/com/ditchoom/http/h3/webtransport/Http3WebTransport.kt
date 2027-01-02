@@ -32,9 +32,11 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.handedOver
+import com.ditchoom.transport.shutdownReportOf
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.InsecureTlsApi
 import com.ditchoom.webtransport.DialedWebTransport
@@ -212,7 +214,7 @@ private class OwnedHttp3Session(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         session.core.askDrain().let { }
         return leftBy(session.core.awaitOver())
     }
@@ -221,20 +223,22 @@ private class OwnedHttp3Session(
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd =
+    ): ShutdownReport =
         when (val settled = session.core.closeNow()) {
             Settled.Won -> unfinished(why)
             is Settled.Lost -> leftBy(settled.over)
         }
 
-    private fun leftBy(over: SessionOver): OwnedEnd =
+    private fun leftBy(over: SessionOver): ShutdownReport =
         when (val left = over.leftAs) {
-            SessionLeftAs.InOrder -> OwnedEnd.Clean
+            // May it say Confirmed? No: "in order" also covers a session a side closed earlier or whose connection this side closed, and the bytes of
+            // its streams are the connection's to count. Nothing is known to be missing, and nothing here saw an acknowledgement: HandedOver.
+            SessionLeftAs.InOrder -> handedOver()
             is SessionLeftAs.CutShort -> unfinished(left.why)
         }
 
     // The bytes of its streams are the connection's to count: it goes on, and lists at its own end what was cut and never acknowledged.
-    private fun unfinished(why: UnfinishedWhy): OwnedEnd = OwnedEnd.of(WebTransportSessionCut(at, why))
+    private fun unfinished(why: UnfinishedWhy): ShutdownReport = shutdownReportOf(WebTransportSessionCut(at, why))
 }
 
 /** One session on [this] connection to [url], or why there is none. */

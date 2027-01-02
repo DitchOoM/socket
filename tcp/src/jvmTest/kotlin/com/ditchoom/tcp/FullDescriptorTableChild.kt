@@ -117,7 +117,7 @@ object FullDescriptorTableChild {
     }
 
     private fun CoroutineScope.serve(
-        flow: Flow<TcpConnection>,
+        flow: Flow<TcpEngine>,
         afterEach: suspend () -> Unit = {},
     ) = launch(Dispatchers.Default) {
         try {

@@ -11,6 +11,7 @@ import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.writeOrThrow
 import com.ditchoom.transport.IoTuning
@@ -68,7 +69,7 @@ class NonDrainingPeer private constructor(
     suspend fun close() {
         if (accepted.isCompleted) {
             // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
-            runCatching { accepted.getCompleted().close() }
+            runCatching { accepted.getCompleted().abort() }
         }
         // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { server.close() }
@@ -93,7 +94,7 @@ class NonDrainingPeer private constructor(
                     // Capture the first accepted socket and hold it: no read, ever. That silence on
                     // the read side is the whole fixture — it is what makes the client's writes stall.
                     if (!accepted.isCompleted) {
-                        accepted.complete(serverToClient)
+                        accepted.complete(serverToClient.asTestConnection())
                     }
                 }
             }

@@ -56,7 +56,7 @@ class GracefulCloseDeliversTheQueueVirtualTests {
             rig.pair.runUntil { rig.serverSide.end() is EdgeEnd.Ended }
 
             assertEquals(WRITTEN.toLong(), rig.got, "every byte the write took, and none of the one after the close")
-            assertIs<ShutdownReport.Clean>(report)
+            assertIs<ShutdownReport.Clean.Confirmed>(report)
         }
 
     @Test
@@ -75,7 +75,7 @@ class GracefulCloseDeliversTheQueueVirtualTests {
             assertEquals("finished", answer)
             assertEquals(WRITTEN.toLong(), rig.got)
             assertTrue(rig.finished, "the peer read our FIN")
-            assertIs<ShutdownReport.Clean>(report)
+            assertIs<ShutdownReport.Clean.Confirmed>(report)
         }
 
     @Test

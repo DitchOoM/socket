@@ -65,7 +65,6 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.shutdownReportOf
@@ -199,14 +198,14 @@ internal class Http2Core(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd = graceful(within)
+    ): ShutdownReport = graceful(within)
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd = immediate(why)
+    ): ShutdownReport = immediate(why)
 
-    private suspend fun graceful(within: Duration): OwnedEnd {
+    private suspend fun graceful(within: Duration): ShutdownReport {
         askers.addAndFetch(1).let { }
         if (asks.trySend(Ask.Shutdown).isSuccess) session.laneWake.wake()
         // GOAWAY says no new streams and the link ends when the last one does; what is still running at the limit is cut.
@@ -214,14 +213,14 @@ internal class Http2Core(
         return askedEnd(::whyCutNow)
     }
 
-    private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
+    private suspend fun immediate(why: UnfinishedWhy): ShutdownReport {
         askers.addAndFetch(1).let { }
         session.close(Duration.ZERO, EndCode.None)
         return askedEnd { why }
     }
 
     /** Waits for the link's end, which was asked for, and answers what it left, cut by [why]. */
-    private suspend fun askedEnd(why: () -> UnfinishedWhy): OwnedEnd {
+    private suspend fun askedEnd(why: () -> UnfinishedWhy): ShutdownReport {
         try {
             pump.join()
         } catch (cancelled: CancellationException) {
@@ -241,19 +240,20 @@ internal class Http2Core(
     /** [Http2Connection.close]: this connection ending alone, [how]. */
     suspend fun closeAlone(how: Shutdown): ShutdownReport =
         when (how) {
-            Shutdown.Immediate -> report(immediate(UnfinishedWhy.Immediate))
-            is Shutdown.Graceful -> report(graceful(how.within))
+            Shutdown.Immediate -> immediate(UnfinishedWhy.Immediate)
+            is Shutdown.Graceful -> graceful(how.within)
         }
 
-    private fun report(end: OwnedEnd): ShutdownReport = shutdownReportOf(end.unfinished, end.unseen)
-
-    /** Over: the connection's coroutines end, and this is what it still owed, cut by [why]. Safe to call again. */
-    private fun endReport(why: UnfinishedWhy): OwnedEnd {
+    /**
+     * Over: the connection's coroutines end, and this is what it still owed, cut by [why]. Safe to call again. May it say Confirmed? Yes, when
+     * no request is owing: each got its response, which is the peer's proof that it arrived.
+     */
+    private fun endReport(why: UnfinishedWhy): ShutdownReport {
         val owing = unfinished.load()
         scope.cancel()
         pipes.ended()
-        if (owing.isEmpty()) return OwnedEnd.Clean
-        return OwnedEnd.of(HttpUnfinished(at, why, owing))
+        if (owing.isEmpty()) return ShutdownReport.Clean.Confirmed
+        return shutdownReportOf(HttpUnfinished(at, why, owing))
     }
 
     // A pump that never began leaves no end of a link, and no request either.

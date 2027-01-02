@@ -105,10 +105,10 @@ sans-io InternalOutcomeApi 5
 sans-io InternalSansIoApi 31
 sans-io-testkit InternalSansIoApi 8
 sans-io[build] InternalSansIoApi 1
-tcp InternalIoApi 9
+tcp InternalIoApi 11
 tcp InternalOutcomeApi 1
 tcp InternalSansIoApi 2
-tcp InternalSocketApi 57
+tcp InternalSocketApi 62
 tcp InternalTcpNatApi 3
 tcp-natives InternalIoApi 4
 tcp-natives InternalTcpNatApi 6
@@ -120,7 +120,7 @@ tcp[build] InternalSocketApi 1
 testkit InternalDatagramLoopApi 1
 testkit InternalIoApi 18
 testkit InternalNetworkApi 3
-testkit InternalSocketApi 18
+testkit InternalSocketApi 20
 testkit[build] InternalTraceApi 1
 testsuite[build] InternalIoApi 1
 testsuite[build] InternalQuicApi 1

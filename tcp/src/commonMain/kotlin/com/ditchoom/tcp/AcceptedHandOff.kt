@@ -37,7 +37,7 @@ import kotlin.time.Duration
  * coroutine is cancelled, before any collector holds it, and nobody else ever will. A collection cancelled after the
  * collector received it ends that socket's handling too, so it is closed the same way.
  */
-internal suspend fun FlowCollector<TcpConnection>.handOff(accepted: TcpConnection) {
+internal suspend fun FlowCollector<TcpEngine>.handOff(accepted: TcpEngine) {
     try {
         emit(accepted)
     } catch (e: CancellationException) {
@@ -116,15 +116,15 @@ internal fun <Raw : AcceptedClient> handshakenFlow(
     clock: Clock,
     acceptEach: suspend (deliver: (Raw) -> Unit) -> Unit,
     closeRaw: (Raw) -> Unit,
-    handshake: suspend (Raw) -> TcpConnection,
+    handshake: suspend (Raw) -> TcpEngine,
     refused: (Raw, TransportException) -> Unit,
     turnedAway: (count: Int) -> Unit,
-): Flow<TcpConnection> =
+): Flow<TcpEngine> =
     flow {
         coroutineScope {
             val owner = this
             val ready =
-                Channel<TcpConnection>(Channel.BUFFERED) { undelivered ->
+                Channel<TcpEngine>(Channel.BUFFERED) { undelivered ->
                     owner.startOwed(takeOnce(undelivered) { it.close() }, begins = Begins.WhileActive, work = { }) { }
                 }
             val places = HandshakePlaces<Raw>(maxPending, turnedAway)
@@ -137,7 +137,7 @@ internal fun <Raw : AcceptedClient> handshakenFlow(
                                 val socket =
                                     try {
                                         // A cancel or the timeout as the handshake returns drops its socket: it is closed here.
-                                        heldUntilReturned<TcpConnection, TcpConnection>({ it.close() }) { hold ->
+                                        heldUntilReturned<TcpEngine, TcpEngine>({ it.close() }) { hold ->
                                             clock.within(timeout, { throw HandshakeTimedOut }) { handshake(raw).also { hold(it) } }
                                         }
                                     } catch (e: HandshakeTimedOut) {

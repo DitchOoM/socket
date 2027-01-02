@@ -32,7 +32,7 @@ abstract class LinuxSendProgressContract internal constructor(
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 val listener = engine.listener()
-                val accepted = CompletableDeferred<TcpConnection>()
+                val accepted = CompletableDeferred<TcpEngine>()
                 val clients = listener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 val accepting = launch { clients.collect { accepted.complete(it) } }
                 val client = engine.connected(Dial("127.0.0.1", listener.port().number))

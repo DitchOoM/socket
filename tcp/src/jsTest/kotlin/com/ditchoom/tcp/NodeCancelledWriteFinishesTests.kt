@@ -109,7 +109,7 @@ class NodeCancelledWriteFinishesTests {
                 assertEquals(size + 1, received, "the message did not finish whole, or the link did not stay up for the next write")
                 assertEquals(1, tailMarkers, "the next message did not follow the whole one")
             } finally {
-                client.close()
+                client.abort()
                 server.close {}
             }
         }

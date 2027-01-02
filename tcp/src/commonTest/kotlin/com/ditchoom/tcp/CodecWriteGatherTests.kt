@@ -107,7 +107,7 @@ class CodecWriteGatherTests {
         val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val accepted = CompletableDeferred<TcpConnection>()
         val scope = CoroutineScope(Dispatchers.Default)
-        val job = scope.launch { flow.collect { accepted.complete(it) } }
+        val job = scope.launch { flow.collect { accepted.complete(it.asTestConnection()) } }
         val config =
             TcpConfig.client(
                 TransportConfig.Default
@@ -135,7 +135,7 @@ class CodecWriteGatherTests {
             }
         } finally {
             client.close()
-            peer.close()
+            peer.closeInBackground()
             server.close()
             job.cancel()
             WriteCounting.disable()
@@ -171,7 +171,7 @@ class CodecWriteGatherTests {
             val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
-            val job = scope.launch { flow.collect { accepted.complete(it) } }
+            val job = scope.launch { flow.collect { accepted.complete(it.asTestConnection()) } }
             val client =
                 TcpConnection.allocate(
                     TcpConfig.client(
@@ -191,7 +191,7 @@ class CodecWriteGatherTests {
                 peer.expect(1000, 64)
             } finally {
                 client.close()
-                peer.close()
+                peer.closeInBackground()
                 server.close()
                 job.cancel()
             }

@@ -51,7 +51,7 @@ class FrameFeedLastAnswersTests {
                             ends += end
                         }
                     },
-                link = FakeTcpConnection(),
+                link = FakeTcpConnection().connection,
                 memory = BufferFactory.managed(),
                 clock = Still,
                 replyCap = 1024.bytes,

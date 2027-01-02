@@ -23,10 +23,12 @@ import com.ditchoom.transport.NetworksHere
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.RouteAnswer
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.routeAmong
+import com.ditchoom.transport.shutdownReportOf
 import kotlin.time.Duration
 
 /** Whether a browser may put a session on an HTTP/3 connection it has already (the constructor's `allowPooling`). */
@@ -95,13 +97,15 @@ internal class OwnedBrowserSession(
     override val at: Where.Link,
     override val onThrow: OnThrow,
 ) : Owned {
+    // May it say Confirmed? Never: the browser's API shows no acknowledgement of what was written, so an end in order is HandedOver.
+
     /** Closes the session once the finishes under way are answered. One that the peer reset, or that the browser lost, before that is told ([WebTransportSessionCut]). */
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd =
+    ): ShutdownReport =
         when (val closing = session.finish(within)) {
-            BrowserWebTransportSession.Closing.Begun -> OwnedEnd.Clean
+            BrowserWebTransportSession.Closing.Begun -> handedOver()
             is BrowserWebTransportSession.Closing.OverBefore -> leftBy(closing.end)
         }
 
@@ -109,18 +113,18 @@ internal class OwnedBrowserSession(
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd =
+    ): ShutdownReport =
         when (val closing = session.closeNow()) {
-            BrowserWebTransportSession.Closing.Begun -> OwnedEnd.of(WebTransportSessionCut(at, why))
+            BrowserWebTransportSession.Closing.Begun -> shutdownReportOf(WebTransportSessionCut(at, why))
             is BrowserWebTransportSession.Closing.OverBefore -> leftBy(closing.end)
         }
 
-    private fun leftBy(end: End): OwnedEnd =
+    private fun leftBy(end: End): ShutdownReport =
         if (end is End.Lost ||
             end is End.PeerReset
         ) {
-            OwnedEnd.of(WebTransportSessionCut(at, UnfinishedWhy.PeerGone(end)))
+            shutdownReportOf(WebTransportSessionCut(at, UnfinishedWhy.PeerGone(end)))
         } else {
-            OwnedEnd.Clean
+            handedOver()
         }
 }

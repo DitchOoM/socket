@@ -76,7 +76,7 @@ class NodeWriteBackpressureTests {
                         "Outcome: $outcome",
                 )
             } finally {
-                client.close()
+                client.abort()
                 server.close {}
             }
         }
@@ -103,11 +103,11 @@ class NodeWriteBackpressureTests {
                         "(RFC write §3). Error: ${outcome.error}",
                 )
                 assertFalse(
-                    client.isOpen,
+                    client.life() == TcpConnectionLife.Open,
                     "connection stayed open after a bounded write-timeout — it must be destructive (RFC write §4)",
                 )
             } finally {
-                client.close()
+                client.abort()
                 server.close {}
             }
         }

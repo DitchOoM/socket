@@ -60,7 +60,7 @@ internal class NWTcpConnection internal constructor(
     private val systemRoots: TrustAnchors,
     private val security: AsksSecurity = AsksSecurity.Itself,
 ) : NWSocketWrapper(config),
-    TcpClientConnection {
+    TcpClientEngine {
     constructor(config: TcpConfig, binding: NetworkBinding) : this(config, binding, TrustAnchors.System)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */

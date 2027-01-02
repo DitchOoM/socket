@@ -141,7 +141,7 @@ class BuilderWriteZeroCopyTests {
         val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val accepted = CompletableDeferred<TcpConnection>()
         val scope = CoroutineScope(Dispatchers.Default)
-        val job = scope.launch { flow.collect { accepted.complete(it) } }
+        val job = scope.launch { flow.collect { accepted.complete(it.asTestConnection()) } }
         val patterns = mutableListOf<Pattern>()
 
         fun toFree(pattern: Pattern) = pattern.also { patterns += it }
@@ -179,7 +179,7 @@ class BuilderWriteZeroCopyTests {
             assertTrue(memory.allocations > 0, "the write was built from the link's own memory")
         } finally {
             client.close()
-            peer.close()
+            peer.closeInBackground()
             server.close()
             job.cancel()
             // Not while a write that failed or was cut off still fills from it: the scope's own work has ended by then.

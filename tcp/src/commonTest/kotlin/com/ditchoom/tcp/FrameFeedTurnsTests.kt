@@ -64,7 +64,7 @@ class FrameFeedTurnsTests {
                         ends += end
                     }
                 },
-            link = FakeTcpConnection(),
+            link = FakeTcpConnection().connection,
             memory = BufferFactory.managed(),
             clock = Hand(),
             replyCap = 4096.bytes,

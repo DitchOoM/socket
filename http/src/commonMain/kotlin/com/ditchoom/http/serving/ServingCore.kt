@@ -48,10 +48,11 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.HandlerRunner
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.handled
+import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -261,12 +262,12 @@ internal abstract class ServingCore<S>(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd = graceful(within)
+    ): ShutdownReport = graceful(within)
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd = immediate(why)
+    ): ShutdownReport = immediate(why)
 
     final override fun sayGoodbye() {
         closing.store(true)
@@ -274,21 +275,21 @@ internal abstract class ServingCore<S>(
     }
 
     /** The connection says goodbye and the requests in flight finish; what is still running at [within] is cut. */
-    suspend fun graceful(within: Duration): OwnedEnd {
+    suspend fun graceful(within: Duration): ShutdownReport {
         askers.addAndFetch(1).let { }
         sayGoodbye()
         session.close(within, EndCode.None)
         return askedEnd { whyCut(it) }
     }
 
-    private suspend fun immediate(why: UnfinishedWhy): OwnedEnd {
+    private suspend fun immediate(why: UnfinishedWhy): ShutdownReport {
         askers.addAndFetch(1).let { }
         session.close(Duration.ZERO, EndCode.None)
         return askedEnd { why }
     }
 
     /** Waits for the link's end, which was asked for, and answers what it left, cut by [why]. */
-    private suspend fun askedEnd(why: (Failure) -> UnfinishedWhy): OwnedEnd {
+    private suspend fun askedEnd(why: (Failure) -> UnfinishedWhy): ShutdownReport {
         val end =
             try {
                 ended.await()
@@ -307,13 +308,16 @@ internal abstract class ServingCore<S>(
         if (now is Over.Yes) placed.overAlone { endReport(why(now.failure)) }
     }
 
-    /** Over: the connection's coroutines end, and this is what it still owed, cut by [why]. Safe to call again. */
-    private fun endReport(why: UnfinishedWhy): OwnedEnd {
+    /**
+     * Over: the connection's coroutines end, and this is what it still owed, cut by [why]. Safe to call again. May it say Confirmed? Yes, when
+     * every request it read got its answer written and the peer is not known to have lost one: an answer owed is an `Incomplete` entry.
+     */
+    private fun endReport(why: UnfinishedWhy): ShutdownReport {
         val owing = unfinished.load()
         work.cancel()
         pipes.ended()
-        if (owing.isEmpty()) return OwnedEnd.Clean
-        return OwnedEnd.of(HttpUnfinished(at, why, owing))
+        if (owing.isEmpty()) return ShutdownReport.Clean.Confirmed
+        return shutdownReportOf(HttpUnfinished(at, why, owing))
     }
 
     override fun toString(): String = "ServingCore($at)"

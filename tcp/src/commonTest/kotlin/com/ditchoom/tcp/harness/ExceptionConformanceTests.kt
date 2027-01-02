@@ -118,7 +118,7 @@ class ExceptionConformanceTests {
                         }
                     }
                 } finally {
-                    socket.close()
+                    socket.abort()
                 }
             } finally {
                 // ensureDefaultProxies() re-enables and clears in upsertProxy; calling
@@ -182,7 +182,7 @@ class ExceptionConformanceTests {
                         }
                     }
                 } finally {
-                    socket.close()
+                    socket.abort()
                 }
             } finally {
                 // upsertProxy() wipes toxics + re-enables on the next ensureDefaultProxies.
@@ -295,7 +295,7 @@ class ExceptionConformanceTests {
                     )
                 }
             } finally {
-                socket.close()
+                socket.abort()
             }
         }
 }

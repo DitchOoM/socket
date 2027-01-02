@@ -15,7 +15,7 @@ import com.ditchoom.testkit.testConfig
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
-import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
@@ -36,12 +36,12 @@ private class NeverCloses : Owned {
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd = awaitCancellation()
+    ): ShutdownReport = awaitCancellation()
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd = awaitCancellation()
+    ): ShutdownReport = awaitCancellation()
 }
 
 class AppDrainTests {

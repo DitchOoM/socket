@@ -330,7 +330,36 @@ open class ChunkedReads(
     }
 
     /** [end] as the link's end: ours once our side asked to close, the peer's or the link's before. */
-    private fun asEnd(end: End): End = if (end !is End.ByUs && turn.ourSide == OurSide.Closed) ourEnd() else end
+    private fun asEnd(end: End): End =
+        if (end !is End.ByUs && turn.ourSide == OurSide.Closed) {
+            // The link's end is ours from our ask, and a peer's cut after it is told nowhere else: kept, so a close that waits can say the peer was gone.
+            if (end !== End.PeerFinished) peerCutAfterOurAsk(end)
+            ourEnd()
+        } else {
+            end
+        }
+
+    @Volatile
+    private var cutAfterAsk: LinkLoss = LinkLoss.NotSeen
+
+    /** The first [end] of the peer's, or of the network, found after our side asked to close (a reset, a loss), which the link's own end does not say: it is ours. Two finds at once keep one of them. */
+    private fun peerCutAfterOurAsk(end: End) {
+        if (cutAfterAsk === LinkLoss.NotSeen) {
+            cutAfterAsk = LinkLoss.Seen(end)
+            cutWatch(end)
+        }
+    }
+
+    @Volatile
+    private var cutWatch: (End) -> Unit = {}
+
+    /** From now [watch] is told, once, at the moment a read or a send finds the peer's or the network's cut after our side asked to close: what the link still owes is then counted. Set before the link is handed out. */
+    fun onCutAfterClose(watch: (End) -> Unit) {
+        cutWatch = watch
+    }
+
+    /** What the peer or the network did to the link after our side asked to close it, as far as a read or a send found it: [LinkLoss.NotSeen] when neither did. Any thread. */
+    fun cutAfterClose(): LinkLoss = cutAfterAsk
 
     /** What a link that our side closed answers: that we closed it, or why a transport had to. */
     protected open fun ourEnd(): End = LinkFailures.weClosed

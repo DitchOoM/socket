@@ -115,7 +115,7 @@ class AppleCloseDrainTests {
                     peer.send(UNREAD)
                     peer.awaitArrived()
                     client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    client.close()
+                    client.closeInBackground()
                     assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
                     // The peer holds its end open: the drain is running, the connection still ours and not reset.
                     assertEquals(before + 1, NwConnectionRelease.unreleased.value, "the connection was cancelled before the peer's end")
@@ -142,7 +142,7 @@ class AppleCloseDrainTests {
                     peer.send(UNREAD)
                     peer.awaitArrived()
                     client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    client.close()
+                    client.closeInBackground()
                     assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
                     assertEquals(before + 1, NwConnectionRelease.unreleased.value, "the connection was cancelled before the peer's end")
                     assertFalse(peer.resetSeen(), "the connection was reset before any abort")
@@ -168,7 +168,7 @@ class AppleCloseDrainTests {
             try {
                 val (client, peer) = connected(listener)
                 try {
-                    client.close()
+                    client.closeInBackground()
                     peer.close()
                     awaitHeld(before)
                     // The drain ended on the peer's end: nothing is left to reset, and the second abort is nothing too.
@@ -192,7 +192,7 @@ class AppleCloseDrainTests {
             try {
                 val (client, peer) = connected(listener, steppedConfig(clock))
                 try {
-                    client.close()
+                    client.closeInBackground()
                     assertEquals(RawSeen(0, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
                     // A second later by the wall is nothing: the limit is on the config's clock, which has not moved.
                     delay(1.seconds)
@@ -229,7 +229,7 @@ class AppleCloseDrainTests {
                     }
                 val peers = List(CONNECTIONS) { listener.accept() }
                 try {
-                    clients.forEach { it.close() }
+                    clients.forEach { it.closeInBackground() }
                     // Each peer sees the FIN and then holds its end open: every connection is draining.
                     peers.map { async { it.readUntilEnd() } }.awaitAll().forEach { assertEquals(RawSeen(0, RawEnd.Fin), it) }
                     assertEquals(before + CONNECTIONS, NwConnectionRelease.unreleased.value, "a connection was cancelled before the limit")
@@ -264,7 +264,7 @@ class AppleCloseDrainTests {
                 // The connect's own budget is read on the clock too: only what the closes read counts.
                 val readBeforeClose = clock.readings()
                 try {
-                    clients.forEach { it.close() }
+                    clients.forEach { it.closeInBackground() }
                     peers.map { async { it.readUntilEnd() } }.awaitAll().forEach { assertEquals(RawSeen(0, RawEnd.Fin), it) }
                     // Every FIN is here, so every limit is fixed: the clock a limit is counted on may move from now on without moving it.
                     assertEquals(
@@ -294,7 +294,7 @@ class AppleCloseDrainTests {
                     peer.awaitArrived()
                     // Four writes within the early bound: each returns once Network.framework has taken its bytes, which may still be in flight.
                     repeat(4) { client.write(bytesOf("x".repeat(60 * 1024))).fold({ }, { error("not sent: $it") }) }
-                    client.close()
+                    client.closeInBackground()
                     assertEquals(RawSeen(4 * 60 * 1024, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
                     peer.close()
                     awaitHeld(before)
@@ -313,7 +313,7 @@ class AppleCloseDrainTests {
             val server = PlatformTcpListener.allocate()
             val accepted = CompletableDeferred<TcpConnection>()
             val connections = server.bindLoopback()
-            val accepting = launch { connections.collect { accepted.complete(it) } }
+            val accepting = launch { connections.collect { accepted.complete(it.asTestConnection()) } }
             try {
                 val peer = connectRawPeer(server.port().number)
                 try {
@@ -321,7 +321,7 @@ class AppleCloseDrainTests {
                     peer.send(UNREAD)
                     peer.awaitArrived()
                     serverSide.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    serverSide.close()
+                    serverSide.closeInBackground()
                     assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
                     assertEquals(before + 1, NwConnectionRelease.unreleased.value, "the connection was cancelled before the peer's end")
                     assertFalse(peer.resetSeen(), "the connection was reset before any abort")
@@ -343,12 +343,12 @@ class AppleCloseDrainTests {
             val server = PlatformTcpListener.allocate()
             val accepted = CompletableDeferred<TcpConnection>()
             val connections = server.bindLoopback()
-            val accepting = launch { connections.collect { accepted.complete(it) } }
+            val accepting = launch { connections.collect { accepted.complete(it.asTestConnection()) } }
             try {
                 val peer = connectRawPeer(server.port().number)
                 try {
                     val serverSide = withTimeout(HANG_GUARD) { accepted.await() }
-                    serverSide.close()
+                    serverSide.closeInBackground()
                     assertEquals(RawSeen(0, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
                     assertFalse(peer.resetSeen(), "the connection was reset before any abort")
                     serverSide.abort()
@@ -468,7 +468,7 @@ class AppleCloseDrainTests {
                 // Part of the record reached the app and the rest is held unread: the case this test is about.
                 assertTrue(got in 1 until RECORD, "the read took $got of $RECORD bytes")
                 client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                client.close()
+                client.closeInBackground()
                 assertEquals(End.PeerFinished, withTimeout(HANG_GUARD) { ended.await() }, "the TLS close did not end as the peer finishing")
             }
         }

@@ -28,12 +28,12 @@ private class Stub(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd = OwnedEnd.Clean
+    ): ShutdownReport = ShutdownReport.Clean.Confirmed
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd = OwnedEnd.Clean
+    ): ShutdownReport = ShutdownReport.Clean.Confirmed
 }
 
 /**

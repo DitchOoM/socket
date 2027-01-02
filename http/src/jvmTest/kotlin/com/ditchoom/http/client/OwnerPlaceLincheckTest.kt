@@ -9,7 +9,8 @@ package com.ditchoom.http.client
 import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.shutdownReportOf
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -28,11 +29,11 @@ import kotlin.test.assertFailsWith
  * [PlaceBesideTheEndModel] is the control: the place in one word and the end in another. It must fail.
  */
 abstract class OwnerPlaceModel {
-    private val told = ConcurrentLinkedQueue<OwnedEnd>()
+    private val told = ConcurrentLinkedQueue<ShutdownReport>()
 
-    protected abstract fun held(leave: (OwnedEnd) -> Unit)
+    protected abstract fun held(leave: (ShutdownReport) -> Unit)
 
-    protected abstract fun over(report: () -> OwnedEnd): OwnedEnd
+    protected abstract fun over(report: () -> ShutdownReport): ShutdownReport
 
     protected fun place() = held { told.add(it) }
 
@@ -48,7 +49,7 @@ abstract class OwnerPlaceModel {
     }
 
     private companion object {
-        val LEFT = OwnedEnd.of(HttpUnfinished(LinkNames.next("model"), UnfinishedWhy.Immediate, emptyList()))
+        val LEFT = shutdownReportOf(HttpUnfinished(LinkNames.next("model"), UnfinishedWhy.Immediate, emptyList()))
     }
 }
 
@@ -59,19 +60,19 @@ class RealOwnerPlaceModel : OwnerPlaceModel() {
         place()
     }
 
-    override fun held(leave: (OwnedEnd) -> Unit) =
+    override fun held(leave: (ShutdownReport) -> Unit) =
         real.held {
             leave(it)
             true
         }
 
-    override fun over(report: () -> OwnedEnd): OwnedEnd = real.over(report)
+    override fun over(report: () -> ShutdownReport): ShutdownReport = real.over(report)
 }
 
 /** The owner is ending, so it took the place and asks; the link's own end comes beside that, with nobody waiting for it. */
 class LinkEndsAsItsOwnerAsksModel {
-    private val left = OwnedEnd.of(HttpUnfinished(LinkNames.next("model"), UnfinishedWhy.LimitReached, emptyList()))
-    private val answered = AtomicReference<OwnedEnd>()
+    private val left = shutdownReportOf(HttpUnfinished(LinkNames.next("model"), UnfinishedWhy.LimitReached, emptyList()))
+    private val answered = AtomicReference<ShutdownReport>()
     private val real = OwnerPlace().apply { held { false } }
 
     @Operation(runOnce = true)
@@ -82,13 +83,13 @@ class LinkEndsAsItsOwnerAsksModel {
 
     @Validate
     fun theOwnerWasAnswered() {
-        check(answered.get() === left) { "the owner was answered ${answered.get()?.unfinished}" }
-        check(real.over { left } === OwnedEnd.Clean) { "told a second time" }
+        check(answered.get() === left) { "the owner was answered ${answered.get()}" }
+        check(real.over { left } === ShutdownReport.Clean.Confirmed) { "told a second time" }
     }
 }
 
 class PlaceBesideTheEndModel : OwnerPlaceModel() {
-    private val nobody: (OwnedEnd) -> Unit = {}
+    private val nobody: (ShutdownReport) -> Unit = {}
     private val leaves = AtomicReference(nobody)
     private val finished = AtomicBoolean()
 
@@ -96,11 +97,11 @@ class PlaceBesideTheEndModel : OwnerPlaceModel() {
         place()
     }
 
-    override fun held(leave: (OwnedEnd) -> Unit) = leaves.set(leave)
+    override fun held(leave: (ShutdownReport) -> Unit) = leaves.set(leave)
 
-    override fun over(report: () -> OwnedEnd): OwnedEnd {
+    override fun over(report: () -> ShutdownReport): ShutdownReport {
         val leave = leaves.getAndSet(nobody)
-        val end = if (finished.compareAndSet(false, true)) report() else OwnedEnd.Clean
+        val end = if (finished.compareAndSet(false, true)) report() else ShutdownReport.Clean.Confirmed
         leave(end)
         return end
     }
@@ -109,13 +110,13 @@ class PlaceBesideTheEndModel : OwnerPlaceModel() {
 /** The place comes as the connection ends. */
 class LatePlaceModel {
     private val real = OwnerPlace()
-    private val told = ConcurrentLinkedQueue<OwnedEnd>()
+    private val told = ConcurrentLinkedQueue<ShutdownReport>()
 
     @Operation(runOnce = true)
     fun itHasItsPlace() = real.held { told.add(it) }
 
     @Operation(runOnce = true)
-    fun itsLinkEnds() = real.over { OwnedEnd.Clean }.let { }
+    fun itsLinkEnds() = real.over { ShutdownReport.Clean.Confirmed }.let { }
 
     @Validate
     fun itLeftItsPlaceOnce() {

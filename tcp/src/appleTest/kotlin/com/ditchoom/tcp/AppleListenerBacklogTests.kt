@@ -32,12 +32,12 @@ class AppleListenerBacklogTests {
     @Test
     fun aListenerWithABacklogServesMoreClientsThanItsBacklogOneAfterTheOther() =
         listening { server, accepted ->
-            val taken = Channel<TcpConnection>(Channel.UNLIMITED)
+            val taken = Channel<TcpEngine>(Channel.UNLIMITED)
             launch { accepted.collect { taken.send(it) } }
             repeat(3 * 3) {
                 val client = dial(server)
                 taken.receive().close()
-                client.close()
+                client.abort()
             }
         }
 
@@ -56,14 +56,14 @@ class AppleListenerBacklogTests {
                     }
                 }
             repeat(2) { ended.receive() }
-            val taken = Channel<TcpConnection>(Channel.UNLIMITED)
+            val taken = Channel<TcpEngine>(Channel.UNLIMITED)
             launch { accepted.collect { taken.send(it) } }
             repeat(3) { taken.receive().close() }
             reads.forEach { it.join() }
-            clients.forEach { it.close() }
+            clients.forEach { it.abort() }
         }
 
-    private fun listening(block: suspend CoroutineScope.(PlatformTcpListener, Flow<TcpConnection>) -> Unit) =
+    private fun listening(block: suspend CoroutineScope.(PlatformTcpListener, Flow<TcpEngine>) -> Unit) =
         runTestNoTimeSkipping(timeout = 90.seconds) {
             val server = PlatformTcpListener.allocate()
             val accepted = server.bind(BindTo.loopback(LocalPort.Ephemeral), three)
@@ -75,7 +75,8 @@ class AppleListenerBacklogTests {
         }
 
     private suspend fun dial(server: PlatformTcpListener): TcpConnection =
-        TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds)).also {
-            it.open(Dial("127.0.0.1", server.port()))
-        }
+        TcpConnection
+            .allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            .also { it.open(Dial("127.0.0.1", server.port())) }
+            .asTestConnection()
 }

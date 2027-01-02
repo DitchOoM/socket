@@ -182,7 +182,7 @@ class CodecWriteAb {
                 )
             val flow = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
             dialPort = server.port().number
-            scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, localAcks) } } }
+            scope.launch { flow.collect { peer -> scope.launch { servePeer(peer.asTestConnection(), localAcks) } } }
             closeServer = { server.close() }
         }
         WriteCounting.enable()
@@ -191,7 +191,7 @@ class CodecWriteAb {
         try {
             val acks = HashMap<Variant, Channel<TimeSource.Monotonic.ValueTimeMark>>()
             for (v in variants) {
-                v.link = TcpConnection.allocate(v.config()).also { it.open(Dial(host, dialPort)) }
+                v.link = TcpConnection.allocate(v.config()).also { it.open(Dial(host, dialPort)) }.asTestConnection()
                 val channel = Channel<TimeSource.Monotonic.ValueTimeMark>(Channel.UNLIMITED)
                 acks[v] = channel
                 scope.launch {
@@ -216,7 +216,7 @@ class CodecWriteAb {
                 }
             }
         } finally {
-            for (v in variants) runCatching { v.link.close() }
+            for (v in variants) runCatching { v.link.closeInBackground() }
             closeServer?.invoke()
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         }
@@ -327,7 +327,7 @@ class CodecWriteAb {
         try {
             runCatching { sink(peer, acksSent) }
         } finally {
-            withContext(NonCancellable) { runCatching { peer.close() } }
+            withContext(NonCancellable) { runCatching { peer.closeInBackground() } }
         }
     }
 
@@ -399,7 +399,7 @@ class CodecWriteAb {
             )
         val flow = server.bind(BindTo.at(IpAddress(bind), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port))))
         println("AB\tserving ${server.port()}")
-        scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, null) } } }
+        scope.launch { flow.collect { peer -> scope.launch { servePeer(peer.asTestConnection(), null) } } }
         delay(seconds.seconds)
         server.close()
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()

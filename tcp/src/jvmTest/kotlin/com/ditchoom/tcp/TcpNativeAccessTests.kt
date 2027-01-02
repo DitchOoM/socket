@@ -44,7 +44,7 @@ internal object TcpNativeAccessChild {
                     .connect(Dial("127.0.0.1", listener.port().number), TcpConfig.client(TransportConfig.Default.leaked()))
                     .orReturn { error("no connection: $it") }
             accepted.first().close()
-            client.close()
+            client.abort()
         } finally {
             listener.close()
         }

@@ -56,7 +56,7 @@ class LinuxTlsCloseWhileWritingTests {
 
     private fun aWaitingWriteIsEndedBy(
         engine: LinuxEngine,
-        end: suspend TcpConnection.() -> Unit,
+        end: suspend TcpEngine.() -> Unit,
     ) = runTestNoTimeSkipping(timeout = 120.seconds) {
         val written = CompletableDeferred<Unit>()
         withTlsServer(

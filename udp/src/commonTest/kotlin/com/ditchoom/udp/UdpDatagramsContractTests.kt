@@ -65,7 +65,7 @@ private class BoundReceiver(
 
     override suspend fun endReceiver(within: Duration): ReceiverPort.Ended =
         when (receiver.close(Shutdown.Graceful(within))) {
-            ShutdownReport.Clean -> ReceiverPort.Ended.Clean
+            is ShutdownReport.Clean -> ReceiverPort.Ended.Clean
             is ShutdownReport.Incomplete -> ReceiverPort.Ended.StillHeld
         }
 

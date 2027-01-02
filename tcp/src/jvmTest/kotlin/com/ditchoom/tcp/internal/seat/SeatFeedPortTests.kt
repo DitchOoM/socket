@@ -29,7 +29,7 @@ import com.ditchoom.tcp.FeedPort
 import com.ditchoom.tcp.FrameFeed
 import com.ditchoom.tcp.HandClock
 import com.ditchoom.tcp.RepliesOut
-import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpEngine
 import com.ditchoom.tcp.TcpFrameHandler
 import com.ditchoom.tcp.TcpReply
 import com.ditchoom.tcp.Tick
@@ -91,7 +91,7 @@ class SeatFeedPortTests {
         override val linkSeat: TcpSeat,
         override val linkClock: Clock,
         policy: Deadline,
-    ) : TcpConnection by FakeTcpConnection(Deadline.UntilClosed, policy),
+    ) : TcpEngine by FakeTcpConnection(Deadline.UntilClosed, policy),
         SeatedLink {
         override fun takesInPlace(buffer: ReadBuffer): Boolean = true
     }
@@ -222,7 +222,7 @@ class SeatFeedPortTests {
                             handlerOver.complete(Unit).let { }
                         }
                     },
-                link = FakeTcpConnection(),
+                link = FakeTcpConnection().connection,
                 memory = BufferFactory.managed(),
                 clock = clock,
                 replyCap = 1024.bytes,

@@ -21,6 +21,7 @@ import com.ditchoom.sansio.FieldName
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -193,7 +194,7 @@ fun FakeNetwork.serveHttp(
     val server = CannedServer()
     val answers = CannedAnswers(origin.authority.text, server, answer)
     host(origin.host.certificateHost) {
-        val on = ServingOn(config(), this) { connection, _ -> launch { connection.close() } }
+        val on = ServingOn(config(), this) { connection, _ -> launch { connection.close(Shutdown.DEFAULT_WITHIN) } }
         launch {
             val _ =
                 bindTcp(BindTo.anyAddress(Port(origin.port.number)), ServerTls.Plaintext, config = config()) {

@@ -67,7 +67,7 @@ class ReplyLimitTests {
                     assertEquals(false, told.isCompleted, "told before the limit")
                     clock.advance(LIMIT)
                     assertIs<DeadlinePassed>(((told.await() as End.Lost).cause as LossCause.Failed).failure)
-                    assertEquals(false, wire.served.isOpen, "whether the connection goes on without its reply")
+                    assertEquals(false, wire.served.life() == TcpConnectionLife.Open, "whether the connection goes on without its reply")
                 }
             } finally {
                 wire.close()

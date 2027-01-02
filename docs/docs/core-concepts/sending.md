@@ -33,7 +33,7 @@ You do not have to call `flush()` for the bytes to leave. A queued message never
 - when your coroutine's dispatcher has run what it had to do, all that was queued since leaves in one call to the system;
 - when the first 16 KiB of such a turn are full, they leave at once;
 - a caller without a later turn (`Dispatchers.Unconfined`) sends at once;
-- a `write`, a `flush()`, a `closeWrite()` and a `close()` send it before they do their own work.
+- a `write`, a `flush()`, a `closeWrite()` and a `close(within)` send it before they do their own work.
 
 There is no timer. `flush()` is there to know that it left, and to have it leave now.
 
@@ -51,7 +51,7 @@ stays whole. Whose comes first is only fixed when one call returned before the o
 
 | What you do, or what happens | The queued message |
 |---|---|
-| `closeWrite()`, or `close()` | leaves first, then our end follows. `closeWrite()` answers a `CloseWriteFailed` if it could not. `close()` returns at once and sends in the background. |
+| `closeWrite()`, or `close(within)` | leaves first, then our end follows. `closeWrite()` answers a `CloseWriteFailed` if it could not. `close(within)` waits, up to `within`, until it is delivered, and reports what was not; `abort()` drops what is unsent. |
 | `abort()`, or a reset of the stream | is dropped |
 | the connection dies | is dropped, and your next `queue`, `write` or `flush()` answers why |
 | the coroutine that queued it is cancelled | leaves all the same. Only a `queue` that was still waiting for room has queued nothing. |

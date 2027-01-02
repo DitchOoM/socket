@@ -42,7 +42,7 @@ internal fun FakeNetwork.server(config: TransportConfig = TransportConfig.Defaul
     allocateServer(TcpConfig.server(disclosedThrough(Reach.Through(this), config)))
 
 /** [TcpConnection.Companion.allocate] on this network, over [config] as a connect through it would run it (its clocks, its facts). */
-internal fun FakeNetwork.client(config: TransportConfig = TransportConfig.Default): TcpClientConnection =
+internal fun FakeNetwork.client(config: TransportConfig = TransportConfig.Default): TcpClientEngine =
     allocateClient(TcpConfig.client(disclosedThrough(Reach.Through(this), config)), DialRoute.OfTheSystem)
 
 /**
@@ -53,8 +53,8 @@ internal fun FakeNetwork.bindLoopback(
     listener: PlatformTcpListener,
     port: Int = 0,
     backlog: Int = 0,
-): Flow<TcpConnection> {
-    var bound: Flow<TcpConnection>? = null
+): Flow<TcpEngine> {
+    var bound: Flow<TcpEngine>? = null
     var failed: Throwable? = null
     host(FAKE_SERVER) {
         launch {

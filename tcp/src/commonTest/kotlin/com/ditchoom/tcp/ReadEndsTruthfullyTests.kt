@@ -106,7 +106,7 @@ class ReadEndsTruthfullyTests {
                     accepted.read(Deadline.Within(5.seconds)) { }
                 }
             delay(100.milliseconds) // the read is outstanding in the platform
-            accepted.close()
+            accepted.closeInBackground()
             val outcome = withTimeout(5.seconds) { parked.await() }
             val why = outcome.fold({ fail("a read cut short by this side's close returned $it") }, { it })
             assertTrue(why !== End.PeerFinished, "this side's close is not the peer's EOF: $why")
@@ -117,7 +117,7 @@ class ReadEndsTruthfullyTests {
     @Test
     fun aReadAfterThisSidesCloseEndsWithThisSidesCloseNotTheEnd() =
         withAcceptedRawPeer { accepted, _ ->
-            accepted.close()
+            accepted.closeInBackground()
             val why = accepted.read(Deadline.Within(1.seconds)) { }.fold({ fail("a read after this side's close returned $it") }, { it })
             assertTrue(why !== End.PeerFinished, "$why")
             assertEquals(LinkFailures.weClosed, why)
@@ -198,7 +198,7 @@ class ReadEndsTruthfullyTests {
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             val first = CompletableDeferred<TcpConnection>()
-            val accepting = launch { connections.collect { first.complete(it) } }
+            val accepting = launch { connections.collect { first.complete(it.asTestConnection()) } }
             val client =
                 TcpConnection
                     .connect(
@@ -215,8 +215,8 @@ class ReadEndsTruthfullyTests {
                 inTime("the write after the peer's abort") { writing.await() }
                 assertEquals<Any>(End.PeerFinished, readUntilEnd(accepted).second, "the end is told once and stays")
             } finally {
-                client.close()
-                accepted.close()
+                client.closeInBackground()
+                accepted.closeInBackground()
                 server.close()
                 accepting.cancel()
             }
@@ -229,7 +229,7 @@ class ReadEndsTruthfullyTests {
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             val first = CompletableDeferred<TcpConnection>()
-            val accepting = launch { connections.collect { first.complete(it) } }
+            val accepting = launch { connections.collect { first.complete(it.asTestConnection()) } }
             val client =
                 TcpConnection
                     .connect(
@@ -247,8 +247,8 @@ class ReadEndsTruthfullyTests {
                 inTime("the write after the peer's abort") { writing.await() }
                 inTime("the half-close after the peer's abort") { halfClosing.await() }
             } finally {
-                client.close()
-                accepted.close()
+                client.closeInBackground()
+                accepted.closeInBackground()
                 server.close()
                 accepting.cancel()
             }
@@ -260,9 +260,9 @@ class ReadEndsTruthfullyTests {
             val link = FakeTcpConnection()
             link.enqueue("part")
             link.reset()
-            writeUntilItFails(link)
+            writeUntilItFails(link.connection)
             assertEquals("part", link.read(Deadline.UntilClosed) { readString() }.fold({ it }, { "$it" }))
-            repeat(2) { assertEquals<Any>(LinkFailures.peerReset, readUntilEnd(link).second) }
+            repeat(2) { assertEquals<Any>(LinkFailures.peerReset, readUntilEnd(link.connection).second) }
         }
 
     /** The same order with TLS on top, on the server's side: no close_notify came, so no read says the peer finished. */
@@ -306,14 +306,14 @@ class ReadEndsTruthfullyTests {
             // Keep collecting: on some backends (Node) ending the accept flow's collection closes the
             // connections it accepted.
             val first = CompletableDeferred<TcpConnection>()
-            val accepting = launch { connections.collect { first.complete(it) } }
+            val accepting = launch { connections.collect { first.complete(it.asTestConnection()) } }
             try {
                 val peer = connectRawTcpPeer(server.port().number)
                 val accepted = withTimeout(5.seconds) { first.await() }
                 try {
                     block(accepted, peer)
                 } finally {
-                    accepted.close()
+                    accepted.closeInBackground()
                     // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
                     runCatching { peer.close() }
                 }

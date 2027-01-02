@@ -296,7 +296,7 @@ class NodeServerTlsTests {
             val accepted = CompletableDeferred<NodeSocket>()
             val release = CompletableDeferred<Unit>()
             withTlsServer(me, handler = {
-                accepted.complete(this as NodeSocket)
+                accepted.complete(this.engine as NodeSocket)
                 release.await()
             }) { port ->
                 val connecting = launch { connectTcp(Dial("127.0.0.1", port), client(null)) { release.await() } }

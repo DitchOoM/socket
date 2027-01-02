@@ -199,7 +199,7 @@ class ConnectionScope private constructor(
     @InternalSocketApi
     fun leave(
         held: Placed,
-        end: OwnedEnd,
+        end: ShutdownReport,
     ): Boolean {
         val left = table.leave(held)
         if (left) tellUnfinished(end)
@@ -220,7 +220,13 @@ class ConnectionScope private constructor(
         }
         // Opening on an owner that is ending: the child exists, already ended, and every open on it answers ScopeEnded.
         val by = refusal()?.by ?: ScopeEnd.ShutdownCalled
-        return ConnectionScope(config, onThrow, Shutdown.Graceful(), ScopeState.Ended(ShutdownReport.Clean, ScopeEnd.ParentEnded(by)), this)
+        return ConnectionScope(
+            config,
+            onThrow,
+            Shutdown.Graceful(),
+            ScopeState.Ended(ShutdownReport.Clean.Confirmed, ScopeEnd.ParentEnded(by)),
+            this,
+        )
     }
 
     /**
@@ -301,10 +307,10 @@ class ConnectionScope private constructor(
         val unfinished = ArrayList<Unfinished>()
         var unseen = 0
         for (end in ends) {
-            unfinished.addAll(end.unfinished)
-            unseen += end.unseen
+            unfinished.addAll(end.unfinishedList)
+            unseen += end.unseenCount
         }
-        val report = if (unfinished.isEmpty() && unseen == 0) ShutdownReport.Clean else ShutdownReport.Incomplete(unfinished, unseen)
+        val report = shutdownReportOf(unfinished, unseen)
         current.store(ScopeState.Ended(report, ending.by))
         val took = (clock.now().raw - began.raw).nanoseconds
         config.watch.tell(Scopes, Level.Warning) { ScopeShutdownEnded(at, unfinished.size, unseen, took) }
@@ -319,14 +325,14 @@ class ConnectionScope private constructor(
         run: Run,
         by: ScopeEnd,
         taken: List<Placed>,
-    ): List<OwnedEnd> {
+    ): List<ShutdownReport> {
         val mode = run.mode
         val spread = run.spread
         // A shutdown starts the newest first and the nested scopes before the connections; a drain goes oldest first.
         val order =
             if (spread != null) taken else taken.sortedWith(compareBy<Placed> { it.owned !is ChildOwned }.thenByDescending { it.sequence })
         return coroutineScope {
-            val pending = ArrayList<Deferred<OwnedEnd>>(order.size)
+            val pending = ArrayList<Deferred<ShutdownReport>>(order.size)
             val clock = config.clocks.monotonic
             val first = run.began
             for ((i, held) in order.withIndex()) {
@@ -353,7 +359,7 @@ class ConnectionScope private constructor(
         run: Run,
         by: ScopeEnd,
         mode: EndMode,
-    ): OwnedEnd {
+    ): ShutdownReport {
         val owned = held.owned
         val end =
             try {
@@ -374,16 +380,16 @@ class ConnectionScope private constructor(
                 CloseFailedUnfinished.end(owned.at, t)
             }
         table.finish(held)
-        config.watch.tell(Scopes, if (end.unfinished.isEmpty() && end.unseen == 0) Level.Info else Level.Warning) {
-            ScopeItemEnded(at, owned.at, end.unfinished.size, end.unseen, end.unfinished.firstOrNull()?.why)
+        config.watch.tell(Scopes, if (end is ShutdownReport.Clean.Confirmed) Level.Info else Level.Warning) {
+            ScopeItemEnded(at, owned.at, end.unfinishedList.size, end.unseenCount, end.unfinishedList.firstOrNull()?.why)
         }
         tellUnfinished(end)
         return end
     }
 
     /** Each thing [end] left, in its own typed account: one fact per thing, built only when somebody watches. */
-    private fun tellUnfinished(end: OwnedEnd) {
-        for (one in end.unfinished) config.watch.tell(Scopes, Level.Warning) { ScopeUnfinishedTold(at, one) }
+    private fun tellUnfinished(end: ShutdownReport) {
+        for (one in end.unfinishedList) config.watch.tell(Scopes, Level.Warning) { ScopeUnfinishedTold(at, one) }
     }
 
     /**
@@ -395,8 +401,8 @@ class ConnectionScope private constructor(
         run: Run,
         by: ScopeEnd,
         itemLimit: Duration?,
-        graceful: suspend (Owned) -> OwnedEnd,
-    ): OwnedEnd =
+        graceful: suspend (Owned) -> ShutdownReport,
+    ): ShutdownReport =
         supervisorScope {
             val own = CompletableDeferred<UnfinishedWhy>()
             if (itemLimit != null && itemLimit.isFinite()) {
@@ -407,7 +413,7 @@ class ConnectionScope private constructor(
                     own.complete(UnfinishedWhy.LimitReached)
                 }
             }
-            val answered = CompletableDeferred<OwnedEnd>()
+            val answered = CompletableDeferred<ShutdownReport>()
             val attempt = async(start = CoroutineStart.UNDISPATCHED) { graceful(owned).also { answered.complete(it) } }
             val cut: UnfinishedWhy? =
                 select {
@@ -458,14 +464,14 @@ class ConnectionScope private constructor(
         override suspend fun endGracefully(
             by: ScopeEnd,
             within: Duration,
-        ): OwnedEnd = child.endFor(EndMode.Asked(Shutdown.Graceful(within)), Shutdown.Graceful(within), ScopeEnd.ParentEnded(by))
+        ): ShutdownReport = child.endFor(EndMode.Asked(Shutdown.Graceful(within)), Shutdown.Graceful(within), ScopeEnd.ParentEnded(by))
 
         override suspend fun endImmediately(
             by: ScopeEnd,
             why: UnfinishedWhy,
-        ): OwnedEnd = child.endFor(EndMode.Asked(Shutdown.Immediate), Shutdown.Immediate, ScopeEnd.ParentEnded(by), why)
+        ): ShutdownReport = child.endFor(EndMode.Asked(Shutdown.Immediate), Shutdown.Immediate, ScopeEnd.ParentEnded(by), why)
 
-        override suspend fun endAfterThrow(by: ScopeEnd): OwnedEnd =
+        override suspend fun endAfterThrow(by: ScopeEnd): ShutdownReport =
             child.endFor(EndMode.AfterThrow, Shutdown.Graceful(), ScopeEnd.ParentEnded(by))
     }
 
@@ -474,12 +480,9 @@ class ConnectionScope private constructor(
         how: Shutdown,
         by: ScopeEnd,
         overtaken: UnfinishedWhy = UnfinishedWhy.Overtaken,
-    ): OwnedEnd {
+    ): ShutdownReport {
         begin(how, mode, by, null, overtaken)
-        return when (val report = done.await()) {
-            ShutdownReport.Clean -> OwnedEnd.Clean
-            is ShutdownReport.Incomplete -> OwnedEnd.of(report.unfinished, report.unseen)
-        }
+        return done.await()
     }
 
     // ---- the block forms --------------------------------------------------------------------------------------------
@@ -534,7 +537,7 @@ private class CloseFailedUnfinished(
         fun end(
             at: Where.Link,
             cause: Throwable,
-        ): OwnedEnd = OwnedEnd.of(CloseFailedUnfinished(at, UnfinishedWhy.CloseFailed(End.Threw(cause))))
+        ): ShutdownReport = shutdownReportOf(CloseFailedUnfinished(at, UnfinishedWhy.CloseFailed(End.Threw(cause))))
     }
 }
 

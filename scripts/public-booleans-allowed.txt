@@ -8,5 +8,4 @@ io-testkit com.ditchoom.io.testkit.datagram/VirtualDatagramLink.isClosed a test 
 io-testkit com.ditchoom.io.testkit/MemoryByteLink.closed a test kit's record of what the code under test did
 io-testkit com.ditchoom.io.testkit/MemoryByteLink.finished a test kit's record of what the code under test did
 sans-io com.ditchoom.sansio/Session.recordsUploads whether a recording has the uploads' bytes, set once
-tcp com.ditchoom.tcp/TcpConnection.isOpen for engines (InternalSocketApi): what life() is made of
 testkit com.ditchoom.testkit/FakeTcpConnection.isOpen for engines (InternalSocketApi): what life() is made of

@@ -466,7 +466,7 @@ class WebTransportFinishVirtualTest {
     fun theAppsOwnCloseDeliversWhatWasFinishedAndThenSaysItsCode() =
         afterReady(served = { hear(it) }, then = { pair.lose(PairEnd.Client, 5) }, block = {
             sendWhole(8_000)
-            assertEquals(ShutdownReport.Clean, close(WebTransportAppErrorCode(42u), "done"))
+            assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(close(WebTransportAppErrorCode(42u), "done")).connections)
         }) { ended ->
             pair.runUntil(within = 30.seconds) { ended.isCompleted && heard.sessionEnd.isCompleted }
             assertEquals(8_000L, heard.bytes)

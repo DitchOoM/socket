@@ -96,7 +96,7 @@ internal val askOverHttp1: Asks = { net, owner, _ ->
             while (ends.isEmpty() && !text.endsWith("\r\n\r\ndone")) read { text.append(readString()) }.fold({ }, { ends += it })
             // As every HTTP/1.1 client does: the server waits for the client's end once it said that it closes (RFC 9112 section 9.6).
             val said = text.contains("connection: close", ignoreCase = true)
-            if (said) close()
+            if (said) abort()
             Asked(if (ends.isEmpty()) Outcome.ok("done") else Outcome.failed(ends.single())) { said || ends.isNotEmpty() }
         }
 }
@@ -227,7 +227,7 @@ abstract class ServerEndRows internal constructor(
             own.cut("its request was cut at the limit")
             assertEquals(7_000L, currentTime)
             val other = begun(takes = 1.minutes, group = { others })
-            assertEquals(ShutdownReport.Clean, other.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
+            assertEquals(ShutdownReport.Clean.Confirmed, other.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
             other.answered()
         }
 
@@ -261,7 +261,7 @@ abstract class ServerEndRows internal constructor(
     fun aDrainWhoseRequestsEndInTimeIsClean() =
         runTest {
             val run = begun(takes = 5.seconds)
-            assertEquals(ShutdownReport.Clean, run.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
+            assertEquals(ShutdownReport.Clean.Confirmed, run.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
             assertEquals(5_000L, currentTime, "it ends with the last answer")
             run.answered()
         }
@@ -272,7 +272,7 @@ abstract class ServerEndRows internal constructor(
         runTest {
             val run = begun(takes = 1.seconds, goesOn = 1.minutes)
             run.answered()
-            assertEquals(ShutdownReport.Clean, run.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
+            assertEquals(ShutdownReport.Clean.Confirmed, run.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
         }
 
     /** The limit of the owner's end is the connection's own limit too, and both pass in the same step: what was cut there is in the report. */

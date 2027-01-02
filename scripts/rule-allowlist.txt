@@ -591,7 +591,7 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/MemoryLink.kt|DC|1|burn-down: a defau
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/OrderedWrites.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/ReachOpen.kt|N|1|(b) stopAccepting only closes the listening socket
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConfig.kt|Z:nullable|2|burn-down: moved from TransportConfig (the tls / serverTls views), predates the rule, not a measured performance exception
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpFrameHandler.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpFrameHandler.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpFrameReceive.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
@@ -599,7 +599,7 @@ tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpListener.kt|N|1|(b) closing a refu
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpListener.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOpen.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|N|1|(b) a finishing throw closes in the background (nobody awaits it): over completes when the link final close runs (ended), which the connection write policy bounds and the owner immediate end forces with abort()
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpOwned.kt|Z:nullable|9|burn-down: predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|Z:nullable|3|burn-down: moved from SocketReads (the unavailable-limit and owner slots), predates the rule, not a measured performance exception
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReads.kt|DC|1|burn-down: a default that hides the system's clock; the parent or the configuration passes it
 tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpReplyQueue.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
@@ -1543,7 +1543,7 @@ quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreServerIde
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/WhichNetworkMonitorTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/Pkcs12IdentityTests.kt|TC|1|real integration: two ends of ours over the kernel's loopback, on loops with threads of their own
 testkit/src/blockingMain/kotlin/com/ditchoom/testkit/fixtures/PemIdentity.kt|BW|1|a test's field cannot suspend: it reads two small local files once, on the test's own thread
-tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpConnection.kt|Z:boolean-property|1|burn-down: isOpen moved here from ByteSink, where it predates the rule; not a measured performance exception
+tcp/src/commonMain/kotlin/com/ditchoom/tcp/TcpEngine.kt|Z:boolean-property|1|burn-down: isOpen moved here from ByteSink, where it predates the rule; not a measured performance exception
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/WriteSettledBeforeItsCallerGoesOnTests.kt|TC|3|the bounds given are zero or below: the timer of the process clock is what the case is about, and it never runs
 io-testkit/src/commonTest/kotlin/com/ditchoom/io/testkit/OrderedTurnsTests.kt|RT|1|a delay on the dispatcher of a world (World.turns()): it waits for an event of that world, never in real time
 tcp/src/appleTest/kotlin/com/ditchoom/tcp/TlsServerPlacesAppleTests.kt|RT|1|real integration or CPU proof: real loopback sockets on a held clock fill every handshake place of a real listener; no time is measured
@@ -1591,3 +1591,6 @@ tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeCertificates.kt|Z:boolean-property|1|
 tcp/src/jsNodeOnlyTest/kotlin/com/ditchoom/tcp/NodeCertificateTableTests.kt|RT|1|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked
 tcp/src/jsNodeOnlyTest/kotlin/com/ditchoom/tcp/NodeClientCheckTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked
 tcp/src/jsNodeOnlyTest/kotlin/com/ditchoom/tcp/NodeServerCheckTests.kt|RT|2|real integration or CPU proof: real sockets / OS / foreign peer: the platform's TLS library is what is asked
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/app/AppEnds.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
+testkit/src/commonMain/kotlin/com/ditchoom/testkit/app/TcpPeer.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/ArrivalSeen.kt|S|1|whether an engine can ever see a close arrive is a fact of the platform (JVM, Android and Node have no acknowledgement counter; Linux and Apple do): the close contract asserts the exact leaf per engine

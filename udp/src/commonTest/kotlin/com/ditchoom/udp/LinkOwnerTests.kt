@@ -82,6 +82,13 @@ class LinkOwnerTests {
 
     private fun failureOf(outcome: Outcome<*, *>): Failure = outcome.fold({ error("expected a failure, got $it") }, { it })
 
+    /** A datagram that went to the system is never seen arriving: the end of its link is `HandedOver`, counted per link that sent, never Confirmed. */
+    private fun assertHandedOverOf(
+        links: Int,
+        report: ShutdownReport,
+        why: String,
+    ) = assertEquals(links, assertIs<ShutdownReport.Clean.HandedOver>(report, why).connections, why)
+
     @Test
     fun anOwnerThatEndsSeveralLinksEndsEachAndSaysWhatEachLeftQueuedPerPeer() =
         runTest {
@@ -117,7 +124,7 @@ class LinkOwnerTests {
             val b = owner.open(engine, 2)
             assertEquals(Queued.Taken, a.queue(end(2), payload("hello")))
             assertEquals(Queued.Taken, a.queue(end(2), payload("world")))
-            assertSame(ShutdownReport.Clean, owner.shutdown(Shutdown.Graceful(5.seconds)))
+            assertHandedOverOf(1, owner.shutdown(Shutdown.Graceful(5.seconds)), "a sent two datagrams, b sent none")
             assertEquals(2, engine.links[0].sendsTaken.load(), "both left before the socket closed")
             assertEquals(2, net.takenCount)
             assertTrue(b.owned.isEnded && a.owned.isEnded)
@@ -138,7 +145,7 @@ class LinkOwnerTests {
             clock.awaitSleeperUntil(1.milliseconds)
             engine.links[0].blocked = false
             clock.advance(1.milliseconds)
-            assertSame(ShutdownReport.Clean, report.await())
+            assertHandedOverOf(1, report.await(), "a sent one datagram, b none")
             assertEquals(1, engine.links[0].sendsTaken.load())
             assertTrue(b.owned.isEnded)
         }
@@ -169,9 +176,13 @@ class LinkOwnerTests {
             assertEquals(Queued.Taken, a.queue(end(2), payload("x")))
             val first = assertIs<ShutdownReport.Incomplete>(a.close(Shutdown.Immediate))
             assertEquals(1, assertIs<LinkUnfinished>(first.unfinished.single()).notSent)
-            assertSame(ShutdownReport.Clean, a.close(Shutdown.Immediate), "a second end: nothing more to say")
-            assertSame(ShutdownReport.Clean, a.close(Shutdown.Graceful()))
-            assertSame(ShutdownReport.Clean, owner.shutdown(), "it left the owner when it ended: the owner has nothing left to end")
+            assertSame(ShutdownReport.Clean.Confirmed, a.close(Shutdown.Immediate), "a second end: nothing more to say")
+            assertSame(ShutdownReport.Clean.Confirmed, a.close(Shutdown.Graceful()))
+            assertSame(
+                ShutdownReport.Clean.Confirmed,
+                owner.shutdown(),
+                "it left the owner when it ended: the owner has nothing left to end",
+            )
             assertEquals(1, engine.links[0].closes, "the socket was closed once")
         }
 
@@ -182,7 +193,7 @@ class LinkOwnerTests {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             val a = owner.open(engine, 1)
             val b = owner.open(engine, 2)
-            assertSame(ShutdownReport.Clean, a.close())
+            assertSame(ShutdownReport.Clean.Confirmed, a.close())
             engine.links[1].blocked = true
             assertEquals(Queued.Taken, b.queue(end(1), payload("x")))
             val report = assertIs<ShutdownReport.Incomplete>(owner.shutdown(Shutdown.Immediate))
@@ -210,7 +221,7 @@ class LinkOwnerTests {
             assertFalse(engine.links[0].inner.isClosed, "the other link goes on")
             assertEquals(Queued.Taken, survivor.queue(end(2), payload("still")))
             assertTrue(owner.state is ScopeState.Open)
-            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertHandedOverOf(1, owner.shutdown(), "the survivor sent its queued datagram at the end")
         }
 
     @Test
@@ -259,7 +270,7 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertSame(ShutdownReport.Clean.Confirmed, owner.shutdown())
             val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut)))
             assertEquals(ScopeEnd.ShutdownCalled, refused.by)
             assertEquals(0, engine.opens, "nothing was opened")
@@ -306,7 +317,7 @@ class LinkOwnerTests {
             val got = assertIs<ReceiveResult.Got>(b.receive())
             assertEquals(1, got.count)
             assertEquals(end(1), b.inbox.peer(0))
-            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertHandedOverOf(1, owner.shutdown(), "a sent a datagram")
         }
 
     @Test
@@ -333,7 +344,7 @@ class LinkOwnerTests {
             val outer = owner.open(engine, 2)
             engine.links.forEach { it.blocked = true }
             assertEquals(Queued.Taken, outer.queue(end(1), payload("o")))
-            assertSame(ShutdownReport.Clean, group.shutdown(Shutdown.Immediate), "the group's link had nothing queued")
+            assertSame(ShutdownReport.Clean.Confirmed, group.shutdown(Shutdown.Immediate), "the group's link had nothing queued")
             assertTrue(engine.links[0].inner.isClosed)
             assertFalse(engine.links[1].inner.isClosed, "ending a group leaves the parent's own links")
             assertEquals(1, assertIs<ShutdownReport.Incomplete>(owner.shutdown(Shutdown.Immediate)).unfinished.size)

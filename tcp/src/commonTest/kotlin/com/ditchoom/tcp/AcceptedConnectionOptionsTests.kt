@@ -61,7 +61,7 @@ class AcceptedConnectionOptionsTests {
             CoroutineScope(Dispatchers.Default).launch {
                 accepted.collect { connection ->
                     try {
-                        held.complete(heldTcpOptions(connection))
+                        held.complete(heldTcpOptions(connection.asConnection()))
                     } catch (e: Throwable) {
                         held.completeExceptionally(e)
                     }

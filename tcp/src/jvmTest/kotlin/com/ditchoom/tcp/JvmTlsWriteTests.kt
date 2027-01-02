@@ -129,7 +129,7 @@ open class JvmTlsWriteTests {
                         launch { writer.cancel() }
                     }.join()
                     assertTrue(whole in 1 until messages, "the writer kept its thread for all of its $whole messages")
-                    assertTrue(socket.isOpen, "cut after $whole whole messages")
+                    assertTrue(socket.life() == TcpConnectionLife.Open, "cut after $whole whole messages")
                     while (whole < messages) writeOne()
                 }
                 val expected = List(messages) { pattern(SMALL_WRITE) }.reduce(ByteArray::plus)

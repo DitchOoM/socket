@@ -4,7 +4,7 @@ title: Testing code that reads and sends on a socket
 sidebar_label: Testing with a fake socket
 ---
 
-`FakeTcpConnection` (in `com.ditchoom:testkit`) is a `TcpConnection` whose peer is your test. Queue the bytes the
+`FakeTcpConnection` (in `com.ditchoom:testkit`) is a TCP engine whose peer is your test; its `connection` property is the `TcpConnection` your code takes. Queue the bytes the
 code under test should receive, then check what it sent. Add `testkit` to your test source set:
 
 ```kotlin skip="Gradle build script"
@@ -33,7 +33,7 @@ fun greetsAndReadsTheAnswer() = runTest {
     socket.enqueue("hi!")          // one enqueue = one chunk the code reads
     socket.finish()                // after it, the peer finishes (or reset(), or lose(LossKind.NetworkGone))
 
-    val answer = greet(socket, "ada")
+    val answer = greet(socket.connection, "ada")
 
     assertEquals("hi!", answer.fold({ it }, { error(it) }))
     assertEquals("hello ada\n", socket.sentText())   // socket.sent is a new buffer each time: read it again if you like
@@ -48,7 +48,7 @@ import com.ditchoom.testkit.FakeTcpConnection
 socket.enqueue("par"); socket.lose(LossKind.NetworkGone)   // the network drops mid-message (any LossKind)
 socket.enqueue("a"); socket.stallReads(); socket.enqueue("b")  // nothing arrives until resumeReads(); "b" still comes
 socket.stallSends(afterBytes = 2.bytes)   // a slow peer: sends wait for resumeSends() or their deadline, 2 bytes having gone
-// socket.finish() and socket.reset(): the peer finishes or resets; our close() ends a pending read or send
+// socket.finish() and socket.reset(): the peer finishes or resets; our close(within) or abort() ends a pending read or send
 ```
 
 It is the real read and send code over bytes held in memory, so guards, unread bytes, closing and deadlines behave as on a
@@ -305,7 +305,7 @@ suspend fun subscribe(connect: suspend (Dial) -> Outcome<TcpConnection, Failure>
     socket.write { writeText("SUB\n") }.fold({ }, { error("not sent: $it") })
     var heard = ""
     socket.readEach { heard += readString() }
-    socket.close()
+    socket.close(5.seconds)
     return heard
 }
 

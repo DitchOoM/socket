@@ -194,8 +194,13 @@ internal val closeTimers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 internal open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TcpConfig = TcpConfig.Default,
-) : TcpConnection {
+) : TcpEngine {
     override val tls: Tls get() = acceptedTls
+
+    override val given: EngineGiven get() = EngineGiven.of(EnginePart.No, EnginePart.No, EnginePart.No)
+
+    /** Node shows no acknowledgement counter: what arrived at the peer is not known. */
+    override fun arrivalAtClose(): ArrivalAtClose = ArrivalAtClose.Unseen
 
     /** What the handshake of a connection a server accepted settled; set once, before the connection is handed over. */
     internal var acceptedTls: Tls = Tls.None
@@ -614,7 +619,7 @@ internal class NodeTcpConnection internal constructor(
     private val binding: NetworkBinding,
     private val trust: NodeTrust,
 ) : NodeSocket(config),
-    TcpClientConnection {
+    TcpClientEngine {
     constructor(config: TcpConfig, binding: NetworkBinding) : this(config, binding, NodeTrust.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */

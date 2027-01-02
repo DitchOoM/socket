@@ -112,7 +112,7 @@ class FakeOwned(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd {
+    ): ShutdownReport {
         log.add("graceful:${at.name}")
         gracefulStarted.complete(by)
         try {
@@ -122,19 +122,19 @@ class FakeOwned(
             gracefulCancelled.complete(Unit)
             throw e
         }
-        return OwnedEnd.Clean
+        return ShutdownReport.Clean.Confirmed
     }
 
     override suspend fun endImmediately(
         by: ScopeEnd,
         why: UnfinishedWhy,
-    ): OwnedEnd {
+    ): ShutdownReport {
         log.add("immediate:${at.name}:${why::class.simpleName}")
         immediateStarted.complete(by to why)
         return when {
-            leaves.isNotEmpty() -> OwnedEnd.of(FakeUnfinished(at, why, leaves), if (unseen) 1 else 0)
-            unseen -> OwnedEnd.unseen()
-            else -> OwnedEnd.Clean
+            leaves.isNotEmpty() -> shutdownReportOf(FakeUnfinished(at, why, leaves), if (unseen) 1 else 0)
+            unseen -> handedOver()
+            else -> ShutdownReport.Clean.Confirmed
         }
     }
 }

@@ -54,11 +54,11 @@ import kotlin.time.Duration.Companion.seconds
  * specification it is Closed.
  */
 abstract class ReadVsCloseModel(
-    newClient: () -> TcpClientConnection,
+    newClient: () -> TcpClientEngine,
     peerSends: String?,
     peerFin: Boolean,
 ) {
-    private val client: TcpClientConnection = newClient()
+    private val client: TcpClientEngine = newClient()
     private val peer: Socket
 
     init {
@@ -66,7 +66,7 @@ abstract class ReadVsCloseModel(
         ReadVsCloseRig.closePrevious()
         runBlocking { client.open(Dial(LOOPBACK, ReadVsCloseRig.server.localPort)) }
         peer = ReadVsCloseRig.server.accept()
-        ReadVsCloseRig.track(client, peer)
+        ReadVsCloseRig.track(client.asTestConnection(), peer)
         if (peerSends != null) {
             peer.getOutputStream().apply {
                 write(peerSends.encodeToByteArray())
@@ -130,7 +130,8 @@ internal object ReadVsCloseRig {
     fun closePrevious() {
         val (client, peer) = open ?: return
         open = null
-        runCatching { runBlocking { client.close() } }
+        // swallowed-cause-ok: best-effort abort in cleanup; the test's own assertions have already been read
+        runCatching { runBlocking { client.abort() } }
         // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { peer.close() }
     }

@@ -22,8 +22,8 @@ class CancelledAsTheDialReturnsTests {
     private class OpensThenCancels(
         val socket: FakeTcpConnection,
         private val caller: () -> Job,
-    ) : TcpClientConnection,
-        TcpConnection by socket {
+    ) : TcpClientEngine,
+        TcpEngine by socket {
         override suspend fun open(to: Dial) {
             caller().cancel()
         }
@@ -38,7 +38,7 @@ class CancelledAsTheDialReturnsTests {
                     override fun allocateClient(
                         config: TcpConfig,
                         route: DialRoute,
-                    ): TcpClientConnection = OpensThenCancels(socket) { caller }
+                    ): TcpClientEngine = OpensThenCancels(socket) { caller }
 
                     override fun allocateServer(config: TcpConfig): PlatformTcpListener = error("no server here")
                 }
@@ -54,7 +54,7 @@ class CancelledAsTheDialReturnsTests {
                         config,
                         Reach.Through(network),
                     ).fold({
-                        it.close()
+                        it.abort()
                     }) { }
             }.join()
             assertTrue(!socket.isOpen, "the connected socket was dropped open")

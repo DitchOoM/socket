@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.shutdownReportOf
 import com.ditchoom.webtransport.WebTransportAppErrorCode
 import com.ditchoom.webtransport.WebTransportProtocol
@@ -54,7 +55,9 @@ internal open class Http3WebTransportSession(
         within: Duration,
     ): ShutdownReport =
         when (val left = core.close(code.value, closeReasonOf(reason), within).leftAs) {
-            SessionLeftAs.InOrder -> ShutdownReport.Clean
+            // May it say Confirmed? No: the session's close is the CLOSE_WEBTRANSPORT_SESSION capsule, and nothing here sees the acknowledgement of the bytes
+            // of its streams (the connection counts those): HandedOver.
+            SessionLeftAs.InOrder -> handedOver()
             is SessionLeftAs.CutShort -> shutdownReportOf(listOf(WebTransportSessionCut(core.name(), left.why)))
         }
 

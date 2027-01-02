@@ -19,6 +19,7 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.ScopeEnded
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -136,7 +137,7 @@ class Connection internal constructor(
 
     fun close(): Promise<Unit> =
         cancellable(null) {
-            tcp.close()
+            tcp.close(Shutdown.DEFAULT_WITHIN)
             Unit
         }
 }

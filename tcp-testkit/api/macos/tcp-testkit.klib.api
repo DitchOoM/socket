@@ -27,6 +27,75 @@ abstract fun interface com.ditchoom.tcp.testkit.contract/TcpLinks { // com.ditch
     abstract fun linkOf(com.ditchoom.tcp/TcpConnection): com.ditchoom.io/ByteLink // com.ditchoom.tcp.testkit.contract/TcpLinks.linkOf|linkOf(com.ditchoom.tcp.TcpConnection){}[0]
 }
 
+abstract interface com.ditchoom.tcp.testkit.contract/TcpCloseRig { // com.ditchoom.tcp.testkit.contract/TcpCloseRig|null[0]
+    abstract val brokenEnds // com.ditchoom.tcp.testkit.contract/TcpCloseRig.brokenEnds|{}brokenEnds[0]
+        abstract fun <get-brokenEnds>(): com.ditchoom.tcp.testkit.contract/BrokenEnds // com.ditchoom.tcp.testkit.contract/TcpCloseRig.brokenEnds.<get-brokenEnds>|<get-brokenEnds>(){}[0]
+    abstract val drains // com.ditchoom.tcp.testkit.contract/TcpCloseRig.drains|{}drains[0]
+        abstract fun <get-drains>(): com.ditchoom.tcp.testkit.contract/CloseDrains // com.ditchoom.tcp.testkit.contract/TcpCloseRig.drains.<get-drains>|<get-drains>(){}[0]
+    abstract val sees // com.ditchoom.tcp.testkit.contract/TcpCloseRig.sees|{}sees[0]
+        abstract fun <get-sees>(): com.ditchoom.tcp.testkit.contract/CloseSees // com.ditchoom.tcp.testkit.contract/TcpCloseRig.sees.<get-sees>|<get-sees>(){}[0]
+    open val unreadBytes // com.ditchoom.tcp.testkit.contract/TcpCloseRig.unreadBytes|{}unreadBytes[0]
+        open fun <get-unreadBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp.testkit.contract/TcpCloseRig.unreadBytes.<get-unreadBytes>|<get-unreadBytes>(){}[0]
+
+    abstract suspend fun breakTheConnection(com.ditchoom.tcp.testkit.contract/TcpPair) // com.ditchoom.tcp.testkit.contract/TcpCloseRig.breakTheConnection|breakTheConnection(com.ditchoom.tcp.testkit.contract.TcpPair){}[0]
+    abstract suspend fun peerStopsTaking(com.ditchoom.tcp.testkit.contract/TcpPair) // com.ditchoom.tcp.testkit.contract/TcpCloseRig.peerStopsTaking|peerStopsTaking(com.ditchoom.tcp.testkit.contract.TcpPair){}[0]
+    abstract suspend fun untilWritesAreStuck() // com.ditchoom.tcp.testkit.contract/TcpCloseRig.untilWritesAreStuck|untilWritesAreStuck(){}[0]
+
+    // Targets: [apple]
+    abstract fun run(kotlin.coroutines/SuspendFunction2<kotlinx.coroutines/CoroutineScope, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>, kotlin/Unit>) // com.ditchoom.tcp.testkit.contract/TcpCloseRig.run|run(kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.CoroutineScope,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>,kotlin.Unit>){}[0]
+
+    // Targets: [js, wasmJs]
+    abstract fun run(kotlin.coroutines/SuspendFunction2<kotlinx.coroutines/CoroutineScope, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpCloseRig.run|run(kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.CoroutineScope,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>,kotlin.Unit>){}[0]
+}
+
+sealed interface com.ditchoom.tcp.testkit.contract/BrokenEnds { // com.ditchoom.tcp.testkit.contract/BrokenEnds|null[0]
+    final object Lost : com.ditchoom.tcp.testkit.contract/BrokenEnds { // com.ditchoom.tcp.testkit.contract/BrokenEnds.Lost|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/BrokenEnds.Lost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp.testkit.contract/BrokenEnds.Lost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp.testkit.contract/BrokenEnds.Lost.toString|toString(){}[0]
+    }
+
+    final object Reset : com.ditchoom.tcp.testkit.contract/BrokenEnds { // com.ditchoom.tcp.testkit.contract/BrokenEnds.Reset|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/BrokenEnds.Reset.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp.testkit.contract/BrokenEnds.Reset.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp.testkit.contract/BrokenEnds.Reset.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.tcp.testkit.contract/CloseDrains { // com.ditchoom.tcp.testkit.contract/CloseDrains|null[0]
+    final object NotAtAll : com.ditchoom.tcp.testkit.contract/CloseDrains { // com.ditchoom.tcp.testkit.contract/CloseDrains.NotAtAll|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/CloseDrains.NotAtAll.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp.testkit.contract/CloseDrains.NotAtAll.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp.testkit.contract/CloseDrains.NotAtAll.toString|toString(){}[0]
+    }
+
+    final object UntilThePeersEnd : com.ditchoom.tcp.testkit.contract/CloseDrains { // com.ditchoom.tcp.testkit.contract/CloseDrains.UntilThePeersEnd|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/CloseDrains.UntilThePeersEnd.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp.testkit.contract/CloseDrains.UntilThePeersEnd.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp.testkit.contract/CloseDrains.UntilThePeersEnd.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.tcp.testkit.contract/CloseSees { // com.ditchoom.tcp.testkit.contract/CloseSees|null[0]
+    final object Arrivals : com.ditchoom.tcp.testkit.contract/CloseSees { // com.ditchoom.tcp.testkit.contract/CloseSees.Arrivals|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/CloseSees.Arrivals.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp.testkit.contract/CloseSees.Arrivals.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp.testkit.contract/CloseSees.Arrivals.toString|toString(){}[0]
+    }
+
+    final object MayNot : com.ditchoom.tcp.testkit.contract/CloseSees { // com.ditchoom.tcp.testkit.contract/CloseSees.MayNot|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/CloseSees.MayNot.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp.testkit.contract/CloseSees.MayNot.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp.testkit.contract/CloseSees.MayNot.toString|toString(){}[0]
+    }
+
+    final object Never : com.ditchoom.tcp.testkit.contract/CloseSees { // com.ditchoom.tcp.testkit.contract/CloseSees.Never|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/CloseSees.Never.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.tcp.testkit.contract/CloseSees.Never.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.tcp.testkit.contract/CloseSees.Never.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig { // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig|null[0]
     final class Ready : com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig { // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready|null[0]
         constructor <init>(com.ditchoom.tcp/TcpConnection, kotlin/String, com.ditchoom.tcp.testkit.contract/TlsHalfClose) // com.ditchoom.tcp.testkit.contract/TlsHalfCloseRig.Ready.<init>|<init>(com.ditchoom.tcp.TcpConnection;kotlin.String;com.ditchoom.tcp.testkit.contract.TlsHalfClose){}[0]
@@ -124,6 +193,46 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpByteLinkContract : com.ditch
     final fun aWriteThatNobodyWantsBackIsNotCopied(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.aWriteThatNobodyWantsBackIsNotCopied|aWriteThatNobodyWantsBackIsNotCopied(){}[0]
 }
 
+abstract class com.ditchoom.tcp.testkit.contract/TcpCloseContract { // com.ditchoom.tcp.testkit.contract/TcpCloseContract|null[0]
+    constructor <init>(com.ditchoom.tcp.testkit.contract/TcpCloseRig) // com.ditchoom.tcp.testkit.contract/TcpCloseContract.<init>|<init>(com.ditchoom.tcp.testkit.contract.TcpCloseRig){}[0]
+
+    // Targets: [apple]
+    final fun aConnectionThatBreaksWhileTheCloseWaitsIsPeerGoneWithTheEndTheBreakGave() // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aConnectionThatBreaksWhileTheCloseWaitsIsPeerGoneWithTheEndTheBreakGave|aConnectionThatBreaksWhileTheCloseWaitsIsPeerGoneWithTheEndTheBreakGave(){}[0]
+
+    // Targets: [apple]
+    final fun aPeerThatNeverReadsHoldsTheCloseUntilItsLimitAndTheReportSaysWhatWasCut() // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aPeerThatNeverReadsHoldsTheCloseUntilItsLimitAndTheReportSaysWhatWasCut|aPeerThatNeverReadsHoldsTheCloseUntilItsLimitAndTheReportSaysWhatWasCut(){}[0]
+
+    // Targets: [apple]
+    final fun aPeerThatReadEverythingLeavesNothingMissingAndNeverAnEntry() // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aPeerThatReadEverythingLeavesNothingMissingAndNeverAnEntry|aPeerThatReadEverythingLeavesNothingMissingAndNeverAnEntry(){}[0]
+
+    // Targets: [apple]
+    final fun aPeerThatResetsWhileTheCloseWaitsWithBytesOwedIsPeerGoneWithTheEnd() // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aPeerThatResetsWhileTheCloseWaitsWithBytesOwedIsPeerGoneWithTheEnd|aPeerThatResetsWhileTheCloseWaitsWithBytesOwedIsPeerGoneWithTheEnd(){}[0]
+
+    // Targets: [apple]
+    final fun aPeerThatResetsWhileTheCloseWaitsWithNothingOwedIsStillPeerGoneAndSaysNothingWasUnsent() // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aPeerThatResetsWhileTheCloseWaitsWithNothingOwedIsStillPeerGoneAndSaysNothingWasUnsent|aPeerThatResetsWhileTheCloseWaitsWithNothingOwedIsStillPeerGoneAndSaysNothingWasUnsent(){}[0]
+
+    // Targets: [apple]
+    final fun anAbortWhileTheCloseWaitsEndsItAndItSaysItWasCut() // com.ditchoom.tcp.testkit.contract/TcpCloseContract.anAbortWhileTheCloseWaitsEndsItAndItSaysItWasCut|anAbortWhileTheCloseWaitsEndsItAndItSaysItWasCut(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aConnectionThatBreaksWhileTheCloseWaitsIsPeerGoneWithTheEndTheBreakGave(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aConnectionThatBreaksWhileTheCloseWaitsIsPeerGoneWithTheEndTheBreakGave|aConnectionThatBreaksWhileTheCloseWaitsIsPeerGoneWithTheEndTheBreakGave(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatNeverReadsHoldsTheCloseUntilItsLimitAndTheReportSaysWhatWasCut(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aPeerThatNeverReadsHoldsTheCloseUntilItsLimitAndTheReportSaysWhatWasCut|aPeerThatNeverReadsHoldsTheCloseUntilItsLimitAndTheReportSaysWhatWasCut(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatReadEverythingLeavesNothingMissingAndNeverAnEntry(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aPeerThatReadEverythingLeavesNothingMissingAndNeverAnEntry|aPeerThatReadEverythingLeavesNothingMissingAndNeverAnEntry(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatResetsWhileTheCloseWaitsWithBytesOwedIsPeerGoneWithTheEnd(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aPeerThatResetsWhileTheCloseWaitsWithBytesOwedIsPeerGoneWithTheEnd|aPeerThatResetsWhileTheCloseWaitsWithBytesOwedIsPeerGoneWithTheEnd(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aPeerThatResetsWhileTheCloseWaitsWithNothingOwedIsStillPeerGoneAndSaysNothingWasUnsent(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpCloseContract.aPeerThatResetsWhileTheCloseWaitsWithNothingOwedIsStillPeerGoneAndSaysNothingWasUnsent|aPeerThatResetsWhileTheCloseWaitsWithNothingOwedIsStillPeerGoneAndSaysNothingWasUnsent(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anAbortWhileTheCloseWaitsEndsItAndItSaysItWasCut(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpCloseContract.anAbortWhileTheCloseWaitsEndsItAndItSaysItWasCut|anAbortWhileTheCloseWaitsEndsItAndItSaysItWasCut(){}[0]
+}
+
 abstract class com.ditchoom.tcp.testkit.contract/TcpRecordingContract { // com.ditchoom.tcp.testkit.contract/TcpRecordingContract|null[0]
     constructor <init>(com.ditchoom.tcp.testkit.contract/RecordedTcpPairs) // com.ditchoom.tcp.testkit.contract/TcpRecordingContract.<init>|<init>(com.ditchoom.tcp.testkit.contract.RecordedTcpPairs){}[0]
 
@@ -162,6 +271,27 @@ final class com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs : com.ditchoom.io
     final suspend fun create(): com.ditchoom.tcp.testkit.contract/TcpPair // com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs.create|create(){}[0]
     final suspend fun create(com.ditchoom.tcp/RecordingNetwork): com.ditchoom.tcp.testkit.contract/TcpPair // com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs.create|create(com.ditchoom.tcp.RecordingNetwork){}[0]
     final suspend fun dispose() // com.ditchoom.tcp.testkit.contract/LoopbackTcpPairs.dispose|dispose(){}[0]
+}
+
+final class com.ditchoom.tcp.testkit.contract/RealEngineRig : com.ditchoom.tcp.testkit.contract/TcpCloseRig { // com.ditchoom.tcp.testkit.contract/RealEngineRig|null[0]
+    constructor <init>(com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>, com.ditchoom.tcp.testkit.contract/CloseSees = ..., com.ditchoom.tcp.testkit.contract/CloseDrains = ...) // com.ditchoom.tcp.testkit.contract/RealEngineRig.<init>|<init>(com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>;com.ditchoom.tcp.testkit.contract.CloseSees;com.ditchoom.tcp.testkit.contract.CloseDrains){}[0]
+
+    final val brokenEnds // com.ditchoom.tcp.testkit.contract/RealEngineRig.brokenEnds|{}brokenEnds[0]
+        final fun <get-brokenEnds>(): com.ditchoom.tcp.testkit.contract/BrokenEnds // com.ditchoom.tcp.testkit.contract/RealEngineRig.brokenEnds.<get-brokenEnds>|<get-brokenEnds>(){}[0]
+    final val drains // com.ditchoom.tcp.testkit.contract/RealEngineRig.drains|{}drains[0]
+        final fun <get-drains>(): com.ditchoom.tcp.testkit.contract/CloseDrains // com.ditchoom.tcp.testkit.contract/RealEngineRig.drains.<get-drains>|<get-drains>(){}[0]
+    final val sees // com.ditchoom.tcp.testkit.contract/RealEngineRig.sees|{}sees[0]
+        final fun <get-sees>(): com.ditchoom.tcp.testkit.contract/CloseSees // com.ditchoom.tcp.testkit.contract/RealEngineRig.sees.<get-sees>|<get-sees>(){}[0]
+
+    final suspend fun breakTheConnection(com.ditchoom.tcp.testkit.contract/TcpPair) // com.ditchoom.tcp.testkit.contract/RealEngineRig.breakTheConnection|breakTheConnection(com.ditchoom.tcp.testkit.contract.TcpPair){}[0]
+    final suspend fun peerStopsTaking(com.ditchoom.tcp.testkit.contract/TcpPair) // com.ditchoom.tcp.testkit.contract/RealEngineRig.peerStopsTaking|peerStopsTaking(com.ditchoom.tcp.testkit.contract.TcpPair){}[0]
+    final suspend fun untilWritesAreStuck() // com.ditchoom.tcp.testkit.contract/RealEngineRig.untilWritesAreStuck|untilWritesAreStuck(){}[0]
+
+    // Targets: [apple]
+    final fun run(kotlin.coroutines/SuspendFunction2<kotlinx.coroutines/CoroutineScope, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>, kotlin/Unit>) // com.ditchoom.tcp.testkit.contract/RealEngineRig.run|run(kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.CoroutineScope,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>,kotlin.Unit>){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun run(kotlin.coroutines/SuspendFunction2<kotlinx.coroutines/CoroutineScope, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/RealEngineRig.run|run(kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.CoroutineScope,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>,kotlin.Unit>){}[0]
 }
 
 final class com.ditchoom.tcp.testkit.contract/TcpPair { // com.ditchoom.tcp.testkit.contract/TcpPair|null[0]

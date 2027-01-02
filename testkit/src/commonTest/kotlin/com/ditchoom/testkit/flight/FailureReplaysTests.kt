@@ -14,7 +14,6 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.ServerTls
-import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.connectTcp
@@ -125,7 +124,7 @@ class FailureReplaysTests {
                 bound.await()
                 net.connectTcp(Dial("types.test", 9101), ClientTls.Plaintext, config = config) {
                     seen += this::class.simpleName
-                    assertTrue(this is FakeTcpConnection, "the dialled connection is the testkit's own")
+                    assertTrue(engine is com.ditchoom.testkit.net.NetSocket, "the dialled connection is the testkit's own")
                     val one = BufferFactory.Default.allocate(1.bytes)
                     one.writeByte(1)
                     one.resetForRead()

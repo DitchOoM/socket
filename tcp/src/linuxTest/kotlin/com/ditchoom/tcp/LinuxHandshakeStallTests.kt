@@ -137,7 +137,7 @@ class LinuxHandshakeStallTests {
                 val refusal = withTimeout(10.seconds) { events.next<HandshakeRefused>() }.failure
                 val text = refusal.message.orEmpty()
                 assertTrue("server side" in text && "the peer went quiet" in text, text)
-                silent.close()
+                silent.closeInBackground()
                 serving.cancelAndJoin()
                 server.close()
             } finally {

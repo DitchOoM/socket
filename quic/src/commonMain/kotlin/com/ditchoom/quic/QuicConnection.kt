@@ -25,6 +25,7 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.StreamOnThrow
+import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateHash
 import kotlinx.coroutines.CoroutineDispatcher
@@ -167,7 +168,8 @@ interface QuicConnection :
      * write, an open or a datagram that comes after this call is refused at once, and the connection leaves its owner.
      *
      * Delivered means acknowledged by the peer. The close waits for that [within] at most; what is left then is cut and is in the report:
-     * [ShutdownReport.Clean] when nothing was left, else [ShutdownReport.Incomplete] with one [QuicUnfinished]. A close of a connection that
+     * [ShutdownReport.Clean.Confirmed] when nothing was left (every stream byte was seen acknowledged; an end whose accounts could not be read
+     * out says [ShutdownReport.Clean.HandedOver]), else [ShutdownReport.Incomplete] with one [QuicUnfinished]. A close of a connection that
      * already ended, or is ending, is one close: the first one's code goes to the peer, and the later call answers the same report. An [abort]
      * during it cuts the wait short with its own code. To end at once from the start, [abort].
      *
@@ -206,7 +208,8 @@ interface QuicConnection :
             is Shutdown.Graceful -> close(within = how.within)
             is Shutdown.Immediate -> {
                 abort(QuicAppErrorCode(0))
-                ShutdownReport.Clean
+                // An abort drops what was not delivered and counts none of it: nothing is known to be missing, and nothing was seen arriving.
+                handedOver()
             }
         }
 

@@ -137,7 +137,7 @@ class IoUringManagerTests {
     fun concurrentOperationsDispatchCorrectly() =
         runTestNoTimeSkipping {
             val server = LinuxEngine.Ring.listener()
-            val connections = mutableListOf<TcpConnection>()
+            val connections = mutableListOf<TcpEngine>()
 
             val serverJob =
                 launch {

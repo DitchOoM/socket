@@ -39,6 +39,9 @@ internal class SharedLinkLoops(
     /** Parent of what each loop completes when it has stopped, so of loops that failed as well. Over when these are closed and all have. */
     private val stopped = Job()
 
+    /** How many machines were ever hosted here: what their links sent is not seen by these loops, so a close after one says HandedOver. */
+    private val hosted = AtomicInt(0)
+
     /** What a loop could not give back, for whoever asks what a close left. */
     private val kept = AtomicReference<List<End.Threw>>(emptyList())
 
@@ -82,6 +85,7 @@ internal class SharedLinkLoops(
     ): DatagramLoop {
         if (place !is Place.Running) return neverHosted(ended)
         place.machines.incrementAndFetch().let { }
+        hosted.incrementAndFetch().let { }
         return place.loop.host(machine, factory, options) { how ->
             place.machines.decrementAndFetch().let { }
             ended.ended(how)
@@ -105,7 +109,8 @@ internal class SharedLinkLoops(
         val left = ArrayList<UnfinishedWhy>()
         if (!stopped.isCompleted) left.add(UnfinishedWhy.LimitReached)
         kept.load().mapTo(left) { UnfinishedWhy.CloseFailed(it) }
-        return shutdownReportOf(left.map { LinkUnfinished(Where.Link(options.name), it, 0, emptyList()) })
+        // May it say Confirmed? Only when no machine was ever hosted: what a machine's link sent is not seen from here (HandedOver).
+        return shutdownReportOf(left.map { LinkUnfinished(Where.Link(options.name), it, 0, emptyList()) }, hosted.load())
     }
 
     private fun keep(thrown: Throwable) {

@@ -372,7 +372,7 @@ internal class WireTcpBulk : WireBench("wireTcpBulk", Kind.Throughput, unitsPerO
     }
 
     override suspend fun tearDown() {
-        client.close()
+        client.abort()
         chunk.freeIfNeeded()
     }
 
@@ -436,7 +436,7 @@ internal suspend fun serveWire(
                         }
                     }
                 } finally {
-                    peer.close()
+                    peer.abort()
                 }
             }
         }

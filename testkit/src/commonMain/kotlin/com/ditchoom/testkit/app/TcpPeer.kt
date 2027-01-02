@@ -1,5 +1,9 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+@file:OptIn(
+    ExperimentalSansIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+)
 
 package com.ditchoom.testkit.app
 
@@ -227,17 +231,17 @@ class TcpPeer private constructor(
                         ConnectionEnd.PeerReset -> {
                             if (!appSent(received, expected, run, address, number, "a reset")) return
                             wait(step.at, since)
-                            if (connection is NetSocket) connection.resetWhole()
+                            (connection.engine as? NetSocket)?.resetWhole()
                         }
                         is ConnectionEnd.Lost -> {
                             if (!appSent(received, expected, run, address, number, "a lost link")) return
                             wait(step.at, since)
-                            if (connection is NetSocket) connection.severWhole(end.why)
+                            (connection.engine as? NetSocket)?.severWhole(end.why)
                         }
                         is ConnectionEnd.LostForGood -> {
                             if (!appSent(received, expected, run, address, number, "a lost link")) return
                             wait(step.at, since)
-                            if (connection is NetSocket) connection.severWhole(end.why)
+                            (connection.engine as? NetSocket)?.severWhole(end.why)
                         }
                         ConnectionEnd.WeClosed, ConnectionEnd.Other -> Unit
                     }

@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
 class EarlyClientsTests {
     private class Open(
         val server: PlatformTcpListener,
-        val accepted: Flow<TcpConnection>,
+        val accepted: Flow<TcpEngine>,
         val client: TcpConfig,
     )
 
@@ -82,24 +82,24 @@ class EarlyClientsTests {
                         }
                     }
                 check(clients.size == 3)
-                val taken = Channel<TcpConnection>(Channel.UNLIMITED)
+                val taken = Channel<TcpEngine>(Channel.UNLIMITED)
                 val collecting = launch { open.accepted.collect { taken.send(it) } }
                 try {
-                    val first = (0 until 3).map { withTimeout(20.seconds) { taken.receive().also { opened += it } } }
+                    val first = (0 until 3).map { withTimeout(20.seconds) { taken.receive().also { opened += it.asTestConnection() } } }
                     assertEquals(listOf("early 0", "early 1", "early 2"), first.map { it.readString(deadline = 10.seconds) })
                     // A client after the collect started is served too: the collect goes on beyond what waited.
                     val late = open.dial().also { opened += it }
                     late.write { writeText("late") }.orThrow()
-                    val lateConnection = withTimeout(20.seconds) { taken.receive().also { opened += it } }
+                    val lateConnection = withTimeout(20.seconds) { taken.receive().also { opened += it.asTestConnection() } }
                     assertEquals("late", lateConnection.readString(deadline = 10.seconds))
                 } finally {
                     collecting.cancelAndJoin()
                     // Accepted and not yet taken by the body.
-                    while (true) opened += taken.tryReceive().getOrNull() ?: break
+                    while (true) opened += taken.tryReceive().getOrNull()?.asTestConnection() ?: break
                 }
             }
         } finally {
-            opened.forEach { it.close() }
+            opened.forEach { it.closeInBackground() }
             open.server.close()
         }
     }
@@ -117,7 +117,7 @@ class EarlyClientsTests {
                             it.closeWriteIfPossible()
                         }
                     }
-                val taken = Channel<TcpConnection>(Channel.UNLIMITED)
+                val taken = Channel<TcpEngine>(Channel.UNLIMITED)
                 val collecting = launch { open.accepted.collect { taken.send(it) } }
                 val connection = withTimeout(20.seconds) { taken.receive() }
                 val client = dialled.await()
@@ -127,7 +127,7 @@ class EarlyClientsTests {
                 connection.write { writeText("ack") }.orThrow()
                 assertEquals("ack", client.readString(deadline = 10.seconds))
                 connection.close()
-                client.close()
+                client.closeInBackground()
                 collecting.cancelAndJoin()
             }
         } finally {
@@ -145,7 +145,7 @@ class EarlyClientsTests {
             // Where a platform hands out the reset connection it fails; the one that is read is the keeper's.
             val seen =
                 coroutineScope {
-                    val taken = Channel<TcpConnection>(Channel.UNLIMITED)
+                    val taken = Channel<TcpEngine>(Channel.UNLIMITED)
                     val collecting = launch { open.accepted.collect { taken.send(it) } }
                     var text: String? = null
                     while (text == null) {
@@ -161,7 +161,7 @@ class EarlyClientsTests {
                     text
                 }
             assertEquals("keeper", seen)
-            keeper.close()
+            keeper.closeInBackground()
         } finally {
             open.server.close()
         }

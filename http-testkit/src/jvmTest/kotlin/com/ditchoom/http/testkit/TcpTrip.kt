@@ -82,7 +82,7 @@ internal class TcpTrip(
                 return
             })
         coroutineScope { Connection(number, socket).follow(this, steps) }
-        socket.close()
+        socket.abort()
     }
 
     private inner class Connection(

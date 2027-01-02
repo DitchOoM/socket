@@ -105,7 +105,7 @@ class FrameFeedGivesItsCopyBackTests {
             framing = codec,
             maxFrameBytes = (1 shl 20).bytes,
             handler = handler,
-            link = FakeTcpConnection(),
+            link = FakeTcpConnection().connection,
             memory = memory,
             clock = FixedClock,
             replyCap = 1024.bytes,

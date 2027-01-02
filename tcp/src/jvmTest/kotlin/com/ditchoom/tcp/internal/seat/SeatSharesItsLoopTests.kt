@@ -127,7 +127,7 @@ class SeatSharesItsLoopTests {
                     framing = codec,
                     maxFrameBytes = 1024.bytes,
                     handler = { _, _ -> order += "receiver ran" },
-                    link = FakeTcpConnection(),
+                    link = FakeTcpConnection().connection,
                     memory = BufferFactory.managed(),
                     clock = StoodStill,
                     replyCap = 1024.bytes,

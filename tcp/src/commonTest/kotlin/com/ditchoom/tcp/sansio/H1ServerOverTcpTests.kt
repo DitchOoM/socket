@@ -39,6 +39,7 @@ import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.AcceptedOnce
 import com.ditchoom.tcp.FAKE_SERVER
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.client
 import com.ditchoom.tcp.server
@@ -125,7 +126,7 @@ class H1ServerOverTcpTests {
                     accepted.collect { socket ->
                         launch {
                             val session = Session(Echo(), Limits.Default, Reconnect.Never)
-                            sessions.complete(session.runOn(socket.transport(TransportConfig.Default.leaked())))
+                            sessions.complete(session.runOn(socket.asTestConnection().transport(TransportConfig.Default.leaked())))
                         }
                     }
                 }
@@ -142,7 +143,7 @@ class H1ServerOverTcpTests {
                 "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nempty" +
                     "HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\nWikipedia" +
                     "HTTP/1.1 200 OK\r\ncontent-length: 3\r\nconnection: close\r\n\r\nabc"
-            val got = withTimeoutOrNull(8.seconds) { readAtLeast(client, expected.length) } ?: error("responses: $seen")
+            val got = withTimeoutOrNull(8.seconds) { readAtLeast(client.asTestConnection(), expected.length) } ?: error("responses: $seen")
             assertEquals(expected, got)
             // As an HTTP client does on `connection: close`: the response read, it closes. The server had finished.
             client.close()
@@ -163,7 +164,7 @@ class H1ServerOverTcpTests {
                 launch {
                     accepted.collect { socket ->
                         launch {
-                            val transport = socket.transport(TransportConfig.Default.leaked())
+                            val transport = socket.asTestConnection().transport(TransportConfig.Default.leaked())
                             val session = Session(Echo(), Limits.Default, Reconnect.Never)
                             session.runOn(transport)
                             second.complete(transport.run(Session(Echo(), Limits.Default, Reconnect.Never).driven))
@@ -173,7 +174,7 @@ class H1ServerOverTcpTests {
             val client = net.client()
             client.open(Dial(FAKE_SERVER, server.port()))
             client.writeOrThrow(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
-            withTimeout(20.seconds) { readAtLeast(client, ONE_EMPTY_CLOSE.length) }
+            withTimeout(20.seconds) { readAtLeast(client.asTestConnection(), ONE_EMPTY_CLOSE.length) }
             client.close()
             val end = withTimeout(10.seconds) { second.await() }
             assertSame<Failure>(AcceptedOnce, end)
@@ -196,14 +197,14 @@ class H1ServerOverTcpTests {
                                 Echo(),
                                 Limits.Default,
                                 Reconnect.Never,
-                            ).runOn(socket.transport(TransportConfig.Default.leaked()))
+                            ).runOn(socket.asTestConnection().transport(TransportConfig.Default.leaked()))
                         }
                     }
                 }
             val client = net.client()
             client.open(Dial(FAKE_SERVER, server.port()))
             client.writeOrThrow(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
-            assertEquals(ONE_EMPTY_CLOSE, withTimeout(10.seconds) { readToEnd(client) })
+            assertEquals(ONE_EMPTY_CLOSE, withTimeout(10.seconds) { readToEnd(client.asTestConnection()) })
             client.close()
             server.close()
             serving.cancel()
@@ -223,7 +224,7 @@ class H1ServerOverTcpTests {
                     accepted.collect { socket ->
                         launch {
                             val session = Session(UntilClose(), Limits.Default, Reconnect.Never)
-                            sessions.complete(session.runOn(socket.transport(TransportConfig.Default.leaked())))
+                            sessions.complete(session.runOn(socket.asTestConnection().transport(TransportConfig.Default.leaked())))
                         }
                     }
                 }
@@ -232,7 +233,7 @@ class H1ServerOverTcpTests {
             client.writeOrThrow(ascii("GET / HTTP/1.0\r\nHost: h\r\n\r\n"))
             assertEquals(
                 "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n$UNTIL_CLOSE_CONTENT",
-                withTimeout(10.seconds) { readToEnd(client) },
+                withTimeout(10.seconds) { readToEnd(client.asTestConnection()) },
             )
             client.close()
             val closed = withTimeoutOrNull(8.seconds) { sessions.await() } ?: error("session never ended")

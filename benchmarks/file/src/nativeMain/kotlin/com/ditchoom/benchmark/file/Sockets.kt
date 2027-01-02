@@ -151,7 +151,7 @@ internal class CopySocket(
                     Outcome.Ok
                 }.orStop()
         }
-        socket.close()
+        socket.abort()
         fb_peer_join(peer)
     }
 
@@ -209,7 +209,7 @@ internal class StoreSocket(
                 }
                 Outcome.Ok
             }.orStop()
-        socket.close()
+        socket.abort()
         fb_peer_join(peer)
     }
 }

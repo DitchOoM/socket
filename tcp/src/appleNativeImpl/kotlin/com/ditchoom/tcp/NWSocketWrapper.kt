@@ -105,10 +105,12 @@ import kotlin.time.Duration
 internal open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
     internal val config: TcpConfig = TcpConfig.Default,
-) : TcpConnection,
+) : TcpEngine,
     KernelAcks,
     LeavesAtClose {
     override val tls: Tls get() = Tls.None
+
+    override val given: EngineGiven get() = EngineGiven.of(EnginePart.No, EnginePart.By(this), EnginePart.No)
     internal var connection: nw_connection_t = null
         private set
 
@@ -412,6 +414,9 @@ internal open class NWSocketWrapper(
         // Under TLS the records of sends already answered may still be inside Network.framework, which does not say how many are.
         return if (held == 0L && underTls && tlsEnd.value !is TlsEnd.Over) -1L else held
     }
+
+    /** What Network.framework still holds of the bytes handed to it (see [unackedBytes]): a count, or [ArrivalAtClose.Unseen] where it cannot say. */
+    override fun arrivalAtClose(): ArrivalAtClose = arrival()
 
     /** Whether this connection's bytes go through TLS. Asked of the connection: an accepted one's config has no client TLS. */
     private val underTls: Boolean get() = tls != Tls.None

@@ -69,7 +69,7 @@ class TlsBuffersReturnedTests {
         withPeer { peer, factory, config ->
             val client = connected(peer, config)
             client.write(bytesOf("hello")).fold({ }, { error("not sent: $it") })
-            client.close()
+            client.closeInBackground()
             withContext(Dispatchers.IO) { peer.readAll() }
             factory.awaitAllBack("a clean close")
         }
@@ -81,7 +81,7 @@ class TlsBuffersReturnedTests {
             val reading = async(Dispatchers.Default) { client.read(Deadline.Within(HANG_GUARD)) { consume() } }
             // The read is parked on the peer: an idle connection. Closing it ends the read.
             delay(200.milliseconds)
-            client.close()
+            client.closeInBackground()
             withTimeout(HANG_GUARD) { reading.await() }
             factory.awaitAllBack("an idle connection that closed")
         }
@@ -101,7 +101,7 @@ class TlsBuffersReturnedTests {
             val client = connected(peer, config)
             peer.reset()
             client.read(Deadline.Within(HANG_GUARD)) { consume() }
-            client.close()
+            client.closeInBackground()
             factory.awaitAllBack("a peer reset")
         }
 
@@ -112,7 +112,7 @@ class TlsBuffersReturnedTests {
             val reading = async(Dispatchers.Default) { client.read(Deadline.Within(HANG_GUARD)) { consume() } }
             peer.sendGarbageRecord()
             withTimeout(HANG_GUARD) { reading.await() }
-            client.close()
+            client.closeInBackground()
             factory.awaitAllBack("a record that failed its check")
         }
 

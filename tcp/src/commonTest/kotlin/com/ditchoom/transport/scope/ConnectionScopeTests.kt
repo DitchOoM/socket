@@ -81,7 +81,7 @@ class ConnectionScopeTests {
             assertFalse(result.isCompleted, "the goodbye is not done, so the block's caller still waits")
             a.release.complete(Unit)
             assertEquals(42, result.await())
-            assertSame(ShutdownReport.Clean, owner!!.awaitEnd())
+            assertSame(ShutdownReport.Clean.Confirmed, owner!!.awaitEnd())
             assertEquals(listOf("graceful:a"), log.all)
         }
 
@@ -103,8 +103,32 @@ class ConnectionScopeTests {
             a.release.complete(Unit)
             b.release.complete(Unit)
             c.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, report.await())
+            assertSame(ShutdownReport.Clean.Confirmed, report.await())
             assertEquals(listOf("graceful:c", "graceful:b", "graceful:a"), log.all, "nothing was cut")
+        }
+
+    @Test
+    fun anOwnersReportIsConfirmedOnlyWhenEveryConnectionSawItsBytesArrive() =
+        runTest(endWork) {
+            val seen = ConnectionScope(CoroutineScope(Job()), config)
+            seen.hold(fake("a"))
+            seen.hold(fake("b"))
+            assertSame(ShutdownReport.Clean.Confirmed, seen.shutdown(Shutdown.Immediate), "both saw everything arrive")
+
+            val mixed = ConnectionScope(CoroutineScope(Job()), config)
+            mixed.hold(fake("c"))
+            mixed.hold(fake("d", unseen = true))
+            mixed.hold(fake("e", unseen = true))
+            val handedOver =
+                assertIs<ShutdownReport.Clean.HandedOver>(mixed.shutdown(Shutdown.Immediate), "two could not say: never Confirmed")
+            assertEquals(2, handedOver.connections)
+
+            val missing = ConnectionScope(CoroutineScope(Job()), config)
+            missing.hold(fake("f", unseen = true))
+            missing.hold(fake("g", leaves = listOf("m" to Delivery.Undelivered.NotSent)))
+            val incomplete = assertIs<ShutdownReport.Incomplete>(missing.shutdown(Shutdown.Immediate), "one is missing something")
+            assertEquals(1, incomplete.unfinished.size)
+            assertEquals(1, incomplete.unseen, "the one that could not say is counted beside the entry")
         }
 
     @Test
@@ -198,7 +222,7 @@ class ConnectionScopeTests {
             val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
             a.gracefulStarted.await()
             a.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, report.await())
+            assertSame(ShutdownReport.Clean.Confirmed, report.await())
             assertTrue(counting.dispatched > 0, "the end ran on the dispatcher the config gave, not on a thread of the library's own")
         }
 
@@ -223,7 +247,7 @@ class ConnectionScopeTests {
         runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val ending = CompletableDeferred<Unit>()
-            val left = OwnedEnd.of(FakeUnfinished(Where.Link("late"), UnfinishedWhy.LimitReached, emptyList()))
+            val left = shutdownReportOf(FakeUnfinished(Where.Link("late"), UnfinishedWhy.LimitReached, emptyList()))
             assertNotNull(
                 scope.admit(
                     object : Owned {
@@ -233,7 +257,7 @@ class ConnectionScopeTests {
                         override suspend fun endGracefully(
                             by: ScopeEnd,
                             within: Duration,
-                        ): OwnedEnd {
+                        ): ShutdownReport {
                             ending.complete(Unit)
                             try {
                                 awaitCancellation()
@@ -245,14 +269,17 @@ class ConnectionScopeTests {
                         override suspend fun endImmediately(
                             by: ScopeEnd,
                             why: UnfinishedWhy,
-                        ) = OwnedEnd.Clean
+                        ) = ShutdownReport.Clean.Confirmed
                     },
                 ),
             )
             val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
             ending.await()
             clock.advance(5.seconds)
-            assertEquals(left.unfinished, assertIs<ShutdownReport.Incomplete>(report.await()).unfinished)
+            assertEquals(
+                assertIs<ShutdownReport.Incomplete>(left).unfinished,
+                assertIs<ShutdownReport.Incomplete>(report.await()).unfinished,
+            )
         }
 
     @Test
@@ -312,7 +339,7 @@ class ConnectionScopeTests {
             assertTrue(owner.state is ScopeState.Ending, "the goodbye outlives the block")
             assertFalse(log.all.any { it.startsWith("immediate") }, "cancel is graceful, never a cut")
             a.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, owner.awaitEnd())
+            assertSame(ShutdownReport.Clean.Confirmed, owner.awaitEnd())
             assertEquals(ScopeEnd.Cancelled, assertIs<ScopeState.Ended>(owner.state).by)
         }
 
@@ -383,7 +410,7 @@ class ConnectionScopeTests {
             }
             a.gracefulStarted.await()
             a.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, inside.await().awaitEnd())
+            assertSame(ShutdownReport.Clean.Confirmed, inside.await().awaitEnd())
             assertEquals(OnThrow.Finish, inside.await().onThrow)
         }
 
@@ -415,7 +442,7 @@ class ConnectionScopeTests {
             val ended = async(start = CoroutineStart.UNDISPATCHED) { parent.shutdown() }
             outerThing.gracefulStarted.await()
             outerThing.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, ended.await())
+            assertSame(ShutdownReport.Clean.Confirmed, ended.await())
         }
 
     @Test
@@ -433,7 +460,7 @@ class ConnectionScopeTests {
             mine.gracefulStarted.await()
             theirs.release.complete(Unit)
             mine.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, ended.await())
+            assertSame(ShutdownReport.Clean.Confirmed, ended.await())
             assertEquals(ScopeEnd.ParentEnded(ScopeEnd.ShutdownCalled).name, assertIs<ScopeState.Ended>(child.state).by.name)
         }
 
@@ -479,7 +506,7 @@ class ConnectionScopeTests {
         runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             assertNull(scope.refusal())
-            assertSame(ShutdownReport.Clean, scope.shutdown())
+            assertSame(ShutdownReport.Clean.Confirmed, scope.shutdown())
             val refusal = assertNotNull(scope.refusal())
             assertEquals(ScopeEnd.ShutdownCalled, refusal.by)
             assertEquals("Failure/ScopeEnded(ShutdownCalled)", refusal.toString())
@@ -502,7 +529,7 @@ class ConnectionScopeTests {
             assertEquals(ScopeEnd.ShutdownCalled, assertNotNull(scope.refusal()).by)
             assertNull(scope.admit(fake("b")))
             a.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, ending.await())
+            assertSame(ShutdownReport.Clean.Confirmed, ending.await())
         }
 
     // ---- drain ------------------------------------------------------------------------------------------------------------
@@ -532,7 +559,7 @@ class ConnectionScopeTests {
             newest.gracefulStarted.await()
             assertEquals(listOf("graceful:oldest", "graceful:middle", "graceful:newest"), log.all)
             newest.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, drained.await())
+            assertSame(ShutdownReport.Clean.Confirmed, drained.await())
         }
 
     @Test
@@ -603,7 +630,7 @@ class ConnectionScopeTests {
             job.cancel()
             assertEquals(ScopeEnd.Cancelled, a.gracefulStarted.await())
             a.release.complete(Unit)
-            assertSame(ShutdownReport.Clean, owner.awaitEnd())
+            assertSame(ShutdownReport.Clean.Confirmed, owner.awaitEnd())
         }
 
     @Test
@@ -702,12 +729,12 @@ class ConnectionScopeTests {
                     override suspend fun endGracefully(
                         by: ScopeEnd,
                         within: kotlin.time.Duration,
-                    ): OwnedEnd = throw IllegalStateException("close failed")
+                    ): ShutdownReport = throw IllegalStateException("close failed")
 
                     override suspend fun endImmediately(
                         by: ScopeEnd,
                         why: UnfinishedWhy,
-                    ): OwnedEnd = throw IllegalStateException("close failed")
+                    ): ShutdownReport = throw IllegalStateException("close failed")
                 }
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val good = fake("good")

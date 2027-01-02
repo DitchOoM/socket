@@ -37,6 +37,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
 
 /** How an engine makes a connected pair whose client end is dialled through a [RecordingNetwork]: what the recording suite is run with. */
 fun interface RecordedTcpPairs {
@@ -89,8 +90,8 @@ abstract class TcpRecordingContract(
             serving.await()
             assertEquals(sent, delivered.text)
             // Told to the recording when the reads are closed: the app is done with the connection.
-            pair.client.close()
-            pair.accepted.close()
+            pair.client.close(Duration.INFINITE)
+            pair.accepted.close(Duration.INFINITE)
             val steps = stepsOf(recorder, net)
             assertEquals(sent, steps.filterIsInstance<TcpStep.BytesRead>().joinToString("") { it.text() })
             assertEquals(delivered.text.length, steps.filterIsInstance<TcpStep.BytesRead>().sumOf { it.size })
@@ -111,8 +112,8 @@ abstract class TcpRecordingContract(
             pair.accepted.write { writeText("pong") }.mustSucceed()
             pair.accepted.closeWrite().mustSucceed()
             assertEquals("pong", pair.client.readToEnd().text)
-            pair.client.close()
-            pair.accepted.close()
+            pair.client.close(Duration.INFINITE)
+            pair.accepted.close(Duration.INFINITE)
             val steps = stepsOf(recorder, net)
             assertIs<TcpStep.ConnectAnswered>(steps.first())
             assertEquals(ConnectAnswer.Connected, (steps.first() as TcpStep.ConnectAnswered).answer)

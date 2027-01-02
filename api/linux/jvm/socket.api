@@ -635,7 +635,7 @@ public final class com/ditchoom/transport/ConnectionScope {
 	public final fun group (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;)Lcom/ditchoom/transport/ConnectionScope;
 	public static synthetic fun group$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;ILjava/lang/Object;)Lcom/ditchoom/transport/ConnectionScope;
 	public final fun leave (Lcom/ditchoom/transport/Placed;)V
-	public final fun leave (Lcom/ditchoom/transport/Placed;Lcom/ditchoom/transport/OwnedEnd;)Z
+	public final fun leave (Lcom/ditchoom/transport/Placed;Lcom/ditchoom/transport/ShutdownReport;)Z
 	public final fun refusal ()Lcom/ditchoom/transport/ScopeEnded;
 	public final fun refuse (Lcom/ditchoom/transport/Owned;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun shutdown (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2263,21 +2263,6 @@ public final class com/ditchoom/transport/Owned$DefaultImpls {
 	public static fun endAfterThrow (Lcom/ditchoom/transport/Owned;Lcom/ditchoom/sansio/ScopeEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/transport/OwnedEnd {
-	public static final field Companion Lcom/ditchoom/transport/OwnedEnd$Companion;
-	public final fun getUnfinished ()Ljava/util/List;
-	public final fun getUnseen ()I
-}
-
-public final class com/ditchoom/transport/OwnedEnd$Companion {
-	public final fun getClean ()Lcom/ditchoom/transport/OwnedEnd;
-	public final fun of (Lcom/ditchoom/sansio/Unfinished;I)Lcom/ditchoom/transport/OwnedEnd;
-	public final fun of (Ljava/util/List;I)Lcom/ditchoom/transport/OwnedEnd;
-	public static synthetic fun of$default (Lcom/ditchoom/transport/OwnedEnd$Companion;Lcom/ditchoom/sansio/Unfinished;IILjava/lang/Object;)Lcom/ditchoom/transport/OwnedEnd;
-	public static synthetic fun of$default (Lcom/ditchoom/transport/OwnedEnd$Companion;Ljava/util/List;IILjava/lang/Object;)Lcom/ditchoom/transport/OwnedEnd;
-	public final fun unseen ()Lcom/ditchoom/transport/OwnedEnd;
-}
-
 public final class com/ditchoom/transport/OwnedKt {
 	public static final fun isDrain (Lcom/ditchoom/sansio/ScopeEnd;)Z
 }
@@ -2936,16 +2921,32 @@ public final class com/ditchoom/transport/Shutdown$Immediate : com/ditchoom/tran
 }
 
 public final class com/ditchoom/transport/ShutdownKt {
+	public static final fun getUnfinishedList (Lcom/ditchoom/transport/ShutdownReport;)Ljava/util/List;
+	public static final fun getUnseenCount (Lcom/ditchoom/transport/ShutdownReport;)I
+	public static final fun handedOver (I)Lcom/ditchoom/transport/ShutdownReport;
+	public static synthetic fun handedOver$default (IILjava/lang/Object;)Lcom/ditchoom/transport/ShutdownReport;
+	public static final fun shutdownReportOf (Lcom/ditchoom/sansio/Unfinished;I)Lcom/ditchoom/transport/ShutdownReport;
 	public static final fun shutdownReportOf (Ljava/util/List;I)Lcom/ditchoom/transport/ShutdownReport;
+	public static synthetic fun shutdownReportOf$default (Lcom/ditchoom/sansio/Unfinished;IILjava/lang/Object;)Lcom/ditchoom/transport/ShutdownReport;
 	public static synthetic fun shutdownReportOf$default (Ljava/util/List;IILjava/lang/Object;)Lcom/ditchoom/transport/ShutdownReport;
 }
 
 public abstract interface class com/ditchoom/transport/ShutdownReport {
 }
 
-public final class com/ditchoom/transport/ShutdownReport$Clean : com/ditchoom/transport/ShutdownReport {
-	public static final field INSTANCE Lcom/ditchoom/transport/ShutdownReport$Clean;
+public abstract interface class com/ditchoom/transport/ShutdownReport$Clean : com/ditchoom/transport/ShutdownReport {
+}
+
+public final class com/ditchoom/transport/ShutdownReport$Clean$Confirmed : com/ditchoom/transport/ShutdownReport$Clean {
+	public static final field INSTANCE Lcom/ditchoom/transport/ShutdownReport$Clean$Confirmed;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ShutdownReport$Clean$HandedOver : com/ditchoom/transport/ShutdownReport$Clean {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConnections ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

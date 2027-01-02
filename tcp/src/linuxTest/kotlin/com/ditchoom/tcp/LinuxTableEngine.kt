@@ -78,7 +78,7 @@ import kotlin.time.Duration.Companion.seconds
 internal fun LinuxEngine.client(
     config: TcpConfig,
     contexts: LinuxTlsContexts,
-): TcpClientConnection =
+): TcpClientEngine =
     when (this) {
         LinuxEngine.Epoll -> EpollTcpClientConnection(config, NetworkBinding.DefaultRoute, contexts)
         LinuxEngine.Ring -> LinuxTcpConnection(config, contexts)
@@ -165,7 +165,7 @@ internal class ChainServer(
 }
 
 /** A byte each way, so that the ticket of TLS 1.3 has come and the server is past the client's certificate. */
-internal suspend fun TcpClientConnection.exchange(
+internal suspend fun TcpClientEngine.exchange(
     host: String,
     port: Int,
 ): HandshakeSeen =

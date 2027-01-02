@@ -11,7 +11,7 @@ import com.ditchoom.tcp.JsseServerName
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.SocketClaim
-import com.ditchoom.tcp.TcpClientConnection
+import com.ditchoom.tcp.TcpClientEngine
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
@@ -45,7 +45,7 @@ internal class SeatTcpClientConnection(
     config: TcpConfig,
     private val binding: NetworkBinding,
 ) : SeatTcpConnection(config),
-    TcpClientConnection {
+    TcpClientEngine {
     override suspend fun open(to: Dial) = offTheAndroidMainThread { asThisDeviceSays { connect(to) } }
 
     private suspend fun connect(to: Dial) {

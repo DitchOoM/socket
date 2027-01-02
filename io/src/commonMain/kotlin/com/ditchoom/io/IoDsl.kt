@@ -8,8 +8,8 @@ package com.ditchoom.io
  * ```kotlin
  * connectTcp(Dial("a.example", 7000), TlsConfig.Default) a@{
  *     connectTcp(Dial("b.example", 7000), TlsConfig.Default) {
- *         close()          // b, the innermost
- *         this@a.close()   // a, named on purpose
+ *         abort()          // b, the innermost
+ *         this@a.abort()   // a, named on purpose
  *     }
  * }
  * ```

@@ -31,7 +31,7 @@ internal const val LOOPBACK_V4 = "127.0.0.1"
 internal suspend fun PlatformTcpListener.bindLoopback(
     port: Int = 0,
     backlog: Int = 0,
-): Flow<TcpConnection> = bind(loopbackAt(port), backlogOf(backlog))
+): Flow<TcpEngine> = bind(loopbackAt(port), backlogOf(backlog))
 
 /** The library's own ownerless bind, on [LOOPBACK_V4]. */
 internal suspend fun TcpListener.Companion.bindLoopback(

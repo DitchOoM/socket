@@ -76,7 +76,7 @@ class ScopeShutdownEnded internal constructor(
 /**
  * One thing an owner's end left undelivered, in its own transport's typed account ([Unfinished.describe]): its item, why it was
  * left, and each count and per-stream or per-request split its protocol keeps. Told once per [unfinished], with the owner's end
- * or when the connection ended alone, so a report that is not [ShutdownReport.Clean] explains itself from one run.
+ * or when the connection ended alone, so a report that is [ShutdownReport.Incomplete] explains itself from one run.
  */
 @Value
 class ScopeUnfinishedTold internal constructor(

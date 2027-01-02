@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
  * closes it, plain or under TLS. The loops are the test's own, so none runs whatever ran before in this process.
  */
 class LinuxAcceptedWithoutALoopTests {
-    private fun closesWhatItCannotSeat(make: suspend EpollListenerEngine.(fd: Int) -> TcpConnection) =
+    private fun closesWhatItCannotSeat(make: suspend EpollListenerEngine.(fd: Int) -> TcpEngine) =
         runTest {
             awaitDescriptorClosesEnded()
             val held = SeatedDescriptor.heldNow

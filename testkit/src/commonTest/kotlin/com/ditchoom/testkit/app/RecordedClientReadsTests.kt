@@ -122,7 +122,7 @@ class RecordedClientReadsTests {
                             seenEnd = it.toString()
                             -1
                         })
-                    socket.close()
+                    socket.abort()
                     got
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
@@ -144,7 +144,7 @@ class RecordedClientReadsTests {
                             seenEnd = it.toString()
                             -1
                         })
-                    socket.close()
+                    socket.abort()
                     got
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
@@ -216,7 +216,7 @@ class RecordedClientReadsTests {
                             seenEnd = it.toString()
                             -1
                         })
-                    socket.close()
+                    socket.abort()
                     got
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
@@ -238,7 +238,7 @@ class RecordedClientReadsTests {
                             seenEnd = it.toString()
                             -1
                         })
-                    socket.close()
+                    socket.abort()
                     got
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")
@@ -265,7 +265,7 @@ class RecordedClientReadsTests {
                             seenEnd = it.toString()
                             -1
                         })
-                    socket.close()
+                    socket.abort()
                     got
                 }
             assertEquals(7, appRead, "the app read the echo: $seenEnd")

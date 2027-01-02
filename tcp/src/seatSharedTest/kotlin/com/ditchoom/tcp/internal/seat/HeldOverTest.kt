@@ -124,7 +124,7 @@ class HeldOverTest {
                         ends += end
                     }
                 },
-            link = FakeTcpConnection(),
+            link = FakeTcpConnection().connection,
             memory = BufferFactory.Default,
             clock = Still,
             replyCap = 64.bytes,

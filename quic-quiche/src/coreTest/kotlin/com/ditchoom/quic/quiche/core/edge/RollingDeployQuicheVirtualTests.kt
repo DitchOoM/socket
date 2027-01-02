@@ -91,7 +91,7 @@ class RollingDeployQuicheVirtualTests {
 
         override suspend fun stopAccepting() = Unit
 
-        override suspend fun closeAll(): ShutdownReport = ShutdownReport.Clean
+        override suspend fun closeAll(): ShutdownReport = ShutdownReport.Clean.Confirmed
     }
 
     @Test
@@ -153,7 +153,7 @@ class RollingDeployQuicheVirtualTests {
             val eastReport = async { east.drain(over = 2.seconds, each = Shutdown.Graceful(5.seconds)) }
             val westReport = async { west.drain(over = 2.seconds, each = Shutdown.Graceful(5.seconds)) }
             pair.runUntil { eastReport.isCompleted }
-            assertSame(ShutdownReport.Clean, eastReport.await(), "the server end said goodbye in time")
+            assertSame(ShutdownReport.Clean.Confirmed, eastReport.await(), "the server end said goodbye in time")
             assertEquals(listOf("server"), moved.filter { it == "server" }, "the server end was told to move once")
             val threw = drainThrew.await()
             assertEquals("the server's own", threw.cause.message, "the throw is told with its cause")

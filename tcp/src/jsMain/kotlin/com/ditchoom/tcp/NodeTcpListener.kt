@@ -54,7 +54,7 @@ internal class NodeTcpListener(
     override suspend fun bind(
         at: BindTo,
         backlog: Backlog,
-    ): Flow<TcpConnection> {
+    ): Flow<TcpEngine> {
         val port =
             when (val wanted = at.port) {
                 LocalPort.Ephemeral -> 0

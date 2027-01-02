@@ -21,6 +21,7 @@ import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -82,13 +83,13 @@ class AndroidTcpLoopback(
         } catch (_: Exception) {
             // close() ended the connection.
         } finally {
-            peer.close()
+            peer.close(Shutdown.DEFAULT_WITHIN)
         }
     }
 
     override fun close() {
         runBlocking {
-            clients.forEach { it.close() }
+            clients.forEach { it.close(Shutdown.DEFAULT_WITHIN) }
             server.stopAccepting()
         }
         serverScope.cancel()

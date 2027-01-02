@@ -10,7 +10,7 @@ import com.ditchoom.transport.NetworkBinding
 internal actual fun TcpConnection.Companion.allocate(
     config: TcpConfig,
     binding: NetworkBinding,
-): TcpClientConnection = NWTcpConnection(config, binding)
+): TcpClientEngine = NWTcpConnection(config, binding)
 
 /**
  * Allocates a server socket using Apple's Network.framework.

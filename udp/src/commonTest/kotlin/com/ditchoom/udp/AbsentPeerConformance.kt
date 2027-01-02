@@ -31,7 +31,7 @@ internal suspend fun assertAReceiveOutlivesAnAbsentPeer() =
         val first = UdpSocket.bind(BindTo.at(IpAddress(HOST), LocalPort.Ephemeral), bufferFactory = datagramMemory())
         val port = first.localAddress.port
         // The port is free once this returned; a plain close does not promise that.
-        assertSame(ShutdownReport.Clean, first.close(Shutdown.Immediate))
+        assertSame(ShutdownReport.Clean.Confirmed, first.close(Shutdown.Immediate))
         val client =
             UdpSocket.connect(
                 Dial(HOST, port.number),

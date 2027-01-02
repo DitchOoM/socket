@@ -41,7 +41,7 @@ internal enum class HandshakesSeen {
 internal suspend fun aClientIsServedWhileSilentOnesHoldEveryPlace(
     host: String,
     seen: HandshakesSeen,
-    serve: suspend TcpConnection.() -> Unit = { echoUntilEnd() },
+    serve: suspend TcpEngine.() -> Unit = { echoUntilEnd() },
     listenerOf: (TcpConfig) -> PlatformTcpListener = { PlatformTcpListener.allocate(it) },
 ) = coroutineScope {
     val clock = HandClock()

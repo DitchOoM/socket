@@ -63,7 +63,7 @@ class PlainCloseKeepsOwedDataTests {
                 peer.use {
                     val codec = Message(MESSAGE_BYTES)
                     repeat(OWED_MESSAGES) { client.queue(it, codec).fold({ }, { why -> error("not owed: $why") }) }
-                    client.close()
+                    client.closeInBackground()
                     val total =
                         withContext(Dispatchers.IO) {
                             withTimeout(HANG_GUARD) {

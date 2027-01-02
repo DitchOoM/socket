@@ -41,7 +41,7 @@ class LinuxDescriptorsStayHereTests {
             val before = inheritedDescriptors()
             val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
-            val served = CompletableDeferred<TcpConnection>()
+            val served = CompletableDeferred<TcpEngine>()
             val serving = launch { accepted.collect { served.complete(it) } }
             val client = TcpConnection.allocate()
             client.open(Dial("127.0.0.1", server.port().number))

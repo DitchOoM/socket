@@ -64,6 +64,15 @@ abstract class WebTransportSessionContract(
         }
     }
 
+    /**
+     * A session that ended in order says `Clean.HandedOver(1)`: nothing is missing, and no engine here sees the acknowledgement of the bytes of
+     * its streams (a browser never does; the native session leaves them to its connection's own report). `Confirmed` would say something nobody saw.
+     */
+    private fun assertClosedInOrder(
+        report: ShutdownReport,
+        why: String = "an orderly close",
+    ) = assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(report, "$why: $report").connections, why)
+
     private class Cut(
         val text: String,
         val end: End,
@@ -142,7 +151,7 @@ abstract class WebTransportSessionContract(
             stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
             // The server has the stream before the session ends, so the cut is the close's and not a stream never seen.
             reading.arrived.receiveWithin()
-            assertEquals(ShutdownReport.Clean, sessions.client.close(WebTransportAppErrorCode(7u), "bye"))
+            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(7u), "bye"))
             val cut = reading.cuts.receiveWithin("the stream was never cut")
             val peerEnd = assertIs<End.PeerClosed>(cut.end)
             assertEquals(RawCode(7), peerEnd.code)
@@ -161,12 +170,8 @@ abstract class WebTransportSessionContract(
             val sessions = rigs.create().sessions()
             sessions.client.close(WebTransportAppErrorCode(5u), "first")
             assertIs<End.PeerClosed>(sessions.server.awaitEnd())
-            assertEquals(
-                ShutdownReport.Clean,
-                sessions.server.close(WebTransportAppErrorCode(6u)),
-                "a session its peer closed left nothing",
-            )
-            assertEquals(ShutdownReport.Clean, sessions.client.close(WebTransportAppErrorCode(6u)))
+            assertClosedInOrder(sessions.server.close(WebTransportAppErrorCode(6u)), "a session its peer closed left nothing")
+            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(6u)))
             assertEquals(RawCode(5), assertIs<End.PeerClosed>(sessions.server.awaitEnd()).code)
             assertEquals(RawCode(5), assertIs<End.WeClosed>(sessions.client.awaitEnd()).code)
         }
@@ -191,7 +196,7 @@ abstract class WebTransportSessionContract(
     fun aServersCloseIsTheClientsPeerClose() =
         run {
             val sessions = rigs.create().sessions()
-            assertEquals(ShutdownReport.Clean, sessions.server.close(WebTransportAppErrorCode(9u), "server done"))
+            assertClosedInOrder(sessions.server.close(WebTransportAppErrorCode(9u), "server done"))
             assertIs<End.WeClosed>(sessions.server.awaitEnd())
             val end = assertIs<End.PeerClosed>(sessions.client.awaitEnd())
             assertEquals(RawCode(9), end.code)
@@ -222,7 +227,7 @@ abstract class WebTransportSessionContract(
             stream.write { writeText("still here") }.fold({ }, { fail("the write failed: $it") })
             stream.closeWrite().fold({ }, { fail("the finish failed: $it") })
             assertEquals("still here", reading.cuts.receiveWithin("the stream never came").text)
-            assertEquals(ShutdownReport.Clean, sessions.client.close())
+            assertClosedInOrder(sessions.client.close())
             assertIs<End.PeerClosed>(reading.accepted.await())
         }
 
@@ -254,7 +259,7 @@ abstract class WebTransportSessionContract(
     fun aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses() =
         run {
             val sessions = rigs.create().sessions()
-            assertEquals(ShutdownReport.Clean, sessions.client.close(WebTransportAppErrorCode(1u), "x".repeat(MOST_REASON_BYTES + 1)))
+            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(1u), "x".repeat(MOST_REASON_BYTES + 1)))
             val end = assertIs<End.PeerClosed>(sessions.server.awaitEnd())
             assertEquals(RawCode(1), end.code)
             assertEquals(PeerReason.of("x".repeat(MOST_REASON_BYTES)).toString(), end.reason.toString())

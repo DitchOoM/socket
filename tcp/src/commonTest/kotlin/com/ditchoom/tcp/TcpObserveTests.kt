@@ -281,7 +281,7 @@ class TcpObserveTests {
                                 ClientTls.Plaintext,
                                 config = TransportConfig.Default.observe(Tcp.Info, recorder),
                             ).orReturn { fail("not connected: $it") }
-                    if (abort) socket.abort() else socket.close()
+                    if (abort) socket.abort() else socket.closeInBackground()
                     val kept = recorder.recording().of(Tcp).map { it.fact }
                     val asked = kept.filterIsInstance<SocketCloseAsked>().single()
                     assertEquals(CloseAsker.App, asked.by)

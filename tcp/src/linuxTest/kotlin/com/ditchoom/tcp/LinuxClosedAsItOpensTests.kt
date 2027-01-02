@@ -120,7 +120,7 @@ class LinuxClosedAsItOpensTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(LinuxClosedAsItOpensTests::class) { port ->
                 for (at in 0..1) {
-                    lateinit var client: TcpClientConnection
+                    lateinit var client: TcpClientEngine
                     val clock = BoundsMet(at) { client.abort() }
                     val clocks = Clocks(clock, TestCoroutineScheduler().virtualClocks().wall)
                     val transport = TransportConfig.Default.leaked().withClocks(clocks)
@@ -158,8 +158,8 @@ class LinuxClosedAsItOpensTests {
         }
 
     private fun atEveryStep(
-        before: (client: TcpClientConnection, opener: Job) -> Unit,
-        look: suspend (client: TcpClientConnection, opening: Opening, step: String) -> Unit,
+        before: (client: TcpClientEngine, opener: Job) -> Unit,
+        look: suspend (client: TcpClientEngine, opening: Opening, step: String) -> Unit,
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
         withTlsServer(LinuxClosedAsItOpensTests::class) { port ->
             var at = 0

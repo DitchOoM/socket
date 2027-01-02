@@ -99,7 +99,7 @@ private suspend fun download(
         try {
             fetch(socket, path, total)
         } finally {
-            socket.close()
+            socket.abort()
         }
     } else {
         connectTcp(Dial(host, port), TlsConfig.Insecure, options = options, config = config) {

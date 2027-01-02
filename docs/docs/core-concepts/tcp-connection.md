@@ -216,13 +216,14 @@ when (val life = socket.life()) {
     TcpConnectionLife.Open -> println("open")
     is TcpConnectionLife.Ended -> println("ended: ${life.end}")
 }
-when (val local = socket.localPort()) {
+when (val local = socket.ends.local) {
     is ConnectionPort.Known -> println("from port ${local.port}")
-    ConnectionPort.Unknown -> println("not open yet, or not any more")
+    ConnectionPort.Unknown -> println("the system did not say")
 }
 ```
 
-`remotePort()` answers the same for the peer's side.
+`ends.remote` answers the same for the peer's side. A `TcpConnection` exists only once it is open, so `ends` and `tls` are known
+when you get it; `life()` says whether it is still open.
 
 `life()` says what this side knows now. A peer that went away without a word is found by a read or a write, not by asking; and a peer's FIN ends only
 its own direction, so the connection stays open until you close it.
@@ -258,20 +259,46 @@ suspend fun countedRoundTrip(host: String, port: Int): String? {
 ## Closing
 
 ```kotlin given="socket: TcpConnection"
-socket.close()
+val report = socket.close(within = 5.seconds)
 ```
 
-`close()` returns at once. Everything already written still goes out, under the connection's own write
+`close(within)` waits, at most that long, until everything written is delivered or the connection is over, and answers a `ShutdownReport`:
+`ShutdownReport.Clean`, or `Incomplete` with what was left undelivered. `Clean` has two leaves: `Clean.Confirmed` (the engine saw every byte arrive) and
+`Clean.HandedOver(connections)` (everything was sent and nothing is known to be missing, but the arrival cannot be seen). An engine that cannot tell what arrived
+(JVM, Android and Node see no acknowledgement counter) answers `HandedOver(1)` for a close that found nothing missing, never `Confirmed`.
+What a normal close says, for each transport and platform:
+
+| What ends | Platform | A normal close says | The fact it rests on |
+|---|---|---|---|
+| TCP connection (and TLS over it) | JVM, Android, Node.js | `Clean.HandedOver(1)` | the system gives no acknowledgement counter, so nobody sees the last bytes arrive |
+| TCP connection (and TLS over it) | Linux native, Apple | `Clean.Confirmed` while the counter reads, else `Clean.HandedOver(1)` | the kernel's (Linux) or Network.framework's (Apple) acknowledgement counter, read after the goodbye; it can differ per close |
+| TCP listener | every platform | `Clean.Confirmed` | it sends no byte of its own |
+| UDP link or channel | every platform | `Clean.Confirmed` if it sent nothing, else `Clean.HandedOver(1)` | UDP has no acknowledgement: a datagram handed to the system is never seen arriving |
+| UDP loops (`DatagramLoops.close`) | every platform | `Clean.HandedOver(n)` once `n` machines were hosted, else `Clean.Confirmed` | what the machines' links sent is not seen from the loops |
+| QUIC connection | every platform | `Clean.Confirmed` | every stream byte is acknowledged (`written - acked` is nothing); an end whose stream accounts could not be read out says `Clean.HandedOver(1)` |
+| QUIC listener | every platform | `Clean.Confirmed` | it holds no stream data; each connection it accepted has its own report |
+| HTTP/1.1, HTTP/2, HTTP/3 client, connection and server | every platform | `Clean.Confirmed` | every request got its answer, which is the peer's proof that it arrived; a request without one is an `Incomplete` entry |
+| WebTransport session | native (HTTP/3) | `Clean.HandedOver(1)` | the bytes of its streams are counted by its connection's report, not by the session's close |
+| WebTransport session | browser | `Clean.HandedOver(1)` | the browser's API shows no acknowledgement, only that `closed` settled |
+| An owner of many (`ConnectionScope`) | every platform | `Clean.Confirmed` if every connection said so, else `Clean.HandedOver(n)` for the `n` that could not say | it adds what its connections answered; one `Incomplete` makes it `Incomplete` |
+
+`Clean` means nothing is known to be missing; `Confirmed` says the end saw it arrive, `HandedOver` says it was sent and arrival cannot be seen here. `Incomplete` says something is missing, and lists it. There is no way to ask beforehand which one an engine will answer: on Apple and Linux it can differ per close. Match `is ShutdownReport.Clean` for "nothing missing" and the leaf only where how sure matters.
+
+A peer that reset the connection, or a connection that broke, while the close waited is always `Incomplete` with `UnfinishedWhy.PeerGone(end)` carrying the typed end,
+also when nothing of ours was left to send (the entry then says `notSent = 0`). `Duration.INFINITE` sets no limit: a peer that is alive but does not read can hold it for as long as it likes, and
+cancelling the coroutine that waits (the goodbye then finishes in the background) or `abort()` is the way out. A `within` of zero or less cuts
+at once, as `abort()` does. `abort()` during a wait ends it, and that close reports it was cut; a second `close` while one waits gets the same report.
+A block's end, a cancelled block and a server's stop end the connection the same way with a ten second limit, in the background. Everything already written still goes out, under the connection's own write
 policy. Over TLS (JVM on every OS, Windows included, and Android) the close then sends `close_notify`, so the peer can tell a finished stream
 from a cut one, and the connection ends. The `close_notify` itself may take as long as the write policy allows, at most five
 seconds. After the last byte (and the `close_notify`) the connection ends its output (the FIN), and the connection's loop then
 reads and drops what the peer still sends until the peer's own end, or until that same five seconds pass, and only then closes
 the socket: closing with bytes unread would reset the connection, and a reset lets the peer's stack throw away data it has not
-read yet. Nothing waits for this and no thread is held. `abort()` resets at once and sends
+read yet. No thread is held while it waits. `abort()` resets at once and sends
 nothing more, and a write that was cancelled half way is never followed by a `close_notify`: the peer sees a cut. On Node.js the reset
 is the TCP socket's own (`resetAndDestroy()`); Node refuses it on a TLS socket, so a TLS connection keeps the TCP socket beneath it (the
 client makes it and hands it to `tls.connect`, a server pairs it with the accepted TLS socket) and resets that one. A Node without
-`resetAndDestroy()` (before 18.3) only destroys the socket, which the peer sees as an end. After the library's own end was sent (a `close()`
+`resetAndDestroy()` (before 18.3) only destroys the socket, which the peer sees as an end. After the library's own end was sent (a `close(within)`
 still being sent or sent) the socket is destroyed and the system decides whether a reset still follows. A TLS connection
 that observes tells a `Goodbye` fact (`Sent`, `AlreadySent`, `Cut`, `Aborted`, `PeerGone` or `LimitReached`) before its `Ended`.
 

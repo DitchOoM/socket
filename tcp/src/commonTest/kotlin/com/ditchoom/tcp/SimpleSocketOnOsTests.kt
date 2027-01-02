@@ -89,7 +89,7 @@ class SimpleSocketOnOsTests {
         val text = "yolo swag lyfestyle"
         val text2 = "old mac donald had a farm"
         var serverToClientPort = 0
-        var acceptedSocket: TcpConnection? = null
+        var acceptedSocket: TcpEngine? = null
         val serverToClientMutex = Mutex(locked = true)
         val acceptedClientFlow = server.bindLoopback()
         launch(Dispatchers.Default) {
@@ -132,8 +132,8 @@ class SimpleSocketOnOsTests {
      * race and no dependence on OS tooling. `close()` is synchronous, so these hold immediately.
      */
     private fun assertSocketsClosed(
-        client: TcpConnection,
-        accepted: TcpConnection?,
+        client: TcpEngine,
+        accepted: TcpEngine?,
         server: PlatformTcpListener,
     ) {
         assertFalse(client.isOpen, "client socket reports open after close() — FD not released")

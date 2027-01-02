@@ -52,7 +52,7 @@ class TlsPeerRulesTests {
                     // A short goodbye: the server's socket is gone, and does not linger for what the client still sends.
                     config = config.withWritePolicy(Deadline.Within(50.milliseconds)),
                     handler = {
-                        close()
+                        closeInBackground()
                         closed.complete(Unit)
                     },
                 ) { port ->
@@ -69,7 +69,7 @@ class TlsPeerRulesTests {
                         val answer = client.closeWrite().fold({ "done" }, { it })
                         assertEquals(if (tlsHalfClose == TlsHalfClose.OnTheWire) "done" else HalfCloseNotOnTheWire, answer)
                     } finally {
-                        client.close()
+                        client.closeInBackground()
                     }
                 }
             }
@@ -96,7 +96,7 @@ class TlsPeerRulesTests {
                     client.writeAll(BufferFactory.Default.wrap("hi".encodeToByteArray()))
                     val read = client.read(Deadline.Within(10.seconds)) { }.fold({ "bytes" }, { "ended" })
                     assertEquals("ended", read)
-                    client.close()
+                    client.closeInBackground()
                     assertEquals(listOf(DATA, ALERT), typesOf(sent.await()).takeLast(2), "what the client sent last")
                 }
             } finally {
@@ -182,7 +182,7 @@ class TlsPeerRulesTests {
                             down.cancelAndJoin()
                         }
                     } finally {
-                        withContext(NonCancellable) { back.close() }
+                        withContext(NonCancellable) { back.closeInBackground() }
                     }
                     // Last: whoever hears it may cancel this.
                     sent.complete(all)

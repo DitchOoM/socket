@@ -72,7 +72,7 @@ class LinuxAcceptDescriptorExhaustionTests {
             try {
                 // Warm: one accept sets up what the platform opens once per process.
                 firstAccepted.await()
-                client.close()
+                client.closeInBackground()
                 // The accepted socket's close is a goodbye on the ring: its descriptor is free once the client's FIN came, not before.
                 assertSocketCountReturnsTo(bound)
                 val (limit, told) =
@@ -89,7 +89,7 @@ class LinuxAcceptDescriptorExhaustionTests {
                         try {
                             limit to withTimeout(30.seconds) { events.receiveAcceptFailed() }
                         } finally {
-                            second.close()
+                            second.closeInBackground()
                         }
                     }
                 val reason = assertIs<TransportFailure.Resource.DescriptorsExhausted>(assertIs<NotAccepted>(told.failure).why, "$told")

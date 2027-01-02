@@ -6,6 +6,6 @@ import com.ditchoom.transport.NetworkBinding
 internal actual fun TcpConnection.Companion.allocate(
     config: TcpConfig,
     binding: NetworkBinding,
-): TcpClientConnection = EpollTcpClientConnection(config, binding)
+): TcpClientEngine = EpollTcpClientConnection(config, binding)
 
 internal actual fun PlatformTcpListener.Companion.allocate(config: TcpConfig): PlatformTcpListener = EpollTcpListener(config)

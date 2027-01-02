@@ -108,7 +108,7 @@ class FrameFeedSuspendTests {
                 framing = codec,
                 maxFrameBytes = (1 shl 20).bytes,
                 handler = handler,
-                link = wire.client,
+                link = wire.client.asTestConnection(),
                 memory = BufferFactory.Default,
                 clock = FixedClock,
                 replyCap = replyBytes.bytes,

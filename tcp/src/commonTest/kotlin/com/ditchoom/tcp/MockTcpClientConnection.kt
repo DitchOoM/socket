@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /**
- * Mock [TcpClientConnection] for protocol-level testing without network I/O.
+ * Mock [TcpClientEngine] for protocol-level testing without network I/O.
  *
  * Enqueue server responses via [enqueueRead] / [enqueueReadBytes] and
  * inspect client writes via [writtenBuffers].
@@ -37,10 +37,20 @@ import kotlin.time.Duration
 @OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 class MockTcpClientConnection(
     private val config: TransportConfig = TransportConfig.Default.leaked(),
-) : TcpClientConnection {
+) : TcpClientEngine {
     private var open = false
 
     override val tls: Tls get() = Tls.None
+
+    override val given: EngineGiven get() = EngineGiven.Bare
+
+    /** A mock has no peer and keeps what is sent, so nothing it took is missing. */
+    override fun arrivalAtClose(): ArrivalAtClose = ArrivalAtClose.All
+
+    /** The connection an app holds over this mock, once it is open: its ends are the mock's own. */
+    val connection: TcpConnection by lazy {
+        asConnection(ConnectionEnds(ConnectionPort.Known(Port(12345)), ConnectionPort.Known(Port(80))), Tls.None)
+    }
     private val readQueue = Channel<Result<ReadBuffer>>(Channel.UNLIMITED)
     val writtenBuffers = mutableListOf<ReadBuffer>()
     var openCalled = false

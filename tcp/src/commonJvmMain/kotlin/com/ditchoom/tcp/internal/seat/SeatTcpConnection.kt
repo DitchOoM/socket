@@ -25,8 +25,11 @@ import com.ditchoom.io.offTheAndroidMainThread
 import com.ditchoom.io.onAndroidMainThread
 import com.ditchoom.sansio.Clock
 import com.ditchoom.tcp.AdaptiveReadSize
+import com.ditchoom.tcp.ArrivalAtClose
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.ConnectionPort
+import com.ditchoom.tcp.EngineGiven
+import com.ditchoom.tcp.EnginePart
 import com.ditchoom.tcp.FeedPort
 import com.ditchoom.tcp.FrameFeed
 import com.ditchoom.tcp.LoopReceivable
@@ -79,6 +82,11 @@ internal abstract class SeatTcpConnection(
     SeatedLink {
     /** The seat, made once the channel exists: by the connect that won, or at accept. */
     protected lateinit var seat: TcpSeat
+
+    final override val given: EngineGiven get() = EngineGiven.of(EnginePart.By(this), EnginePart.No, EnginePart.By(this))
+
+    /** A JVM or Android socket shows no acknowledgement counter: what arrived at the peer is not known. */
+    final override fun arrivalAtClose(): ArrivalAtClose = ArrivalAtClose.Unseen
 
     private val whoReads = WhoReads()
 

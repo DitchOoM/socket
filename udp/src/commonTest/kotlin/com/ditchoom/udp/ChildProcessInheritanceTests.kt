@@ -64,7 +64,7 @@ class ChildProcessInheritanceTests {
             val child = assertNotNull(startIdleChild(), "this host started a program a moment ago")
             try {
                 // The close that waits for the system to have the socket back; a plain one promises no free port (see Datagrams.close).
-                assertSame(ShutdownReport.Clean, first.close(Shutdown.Immediate))
+                assertSame(ShutdownReport.Clean.Confirmed, first.close(Shutdown.Immediate))
                 val again = owner.bindUdp(BindTo.loopback(LocalPort.At(Port(port))))
                 assertNotNull(okOf(again), "port $port is still held after close: $again")
             } finally {

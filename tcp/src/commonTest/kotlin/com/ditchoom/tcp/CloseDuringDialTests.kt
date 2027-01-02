@@ -39,9 +39,9 @@ class CloseDuringDialTests {
         override fun allocateClient(
             config: TcpConfig,
             route: DialRoute,
-        ): TcpClientConnection {
+        ): TcpClientEngine {
             val socket = inner.allocateClient(config, route)
-            return object : TcpClientConnection by socket {
+            return object : TcpClientEngine by socket {
                 override suspend fun open(to: Dial) {
                     dialing.complete(Unit)
                     awaitCancellation()

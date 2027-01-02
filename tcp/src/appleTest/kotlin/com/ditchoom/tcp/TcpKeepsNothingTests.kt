@@ -50,14 +50,14 @@ class TcpKeepsNothingTests {
             val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val accepted = Channel<TcpConnection>(Channel.UNLIMITED)
-            val accepting = launch(Dispatchers.Default) { flow.collect { accepted.send(it) } }
+            val accepting = launch(Dispatchers.Default) { flow.collect { accepted.send(it.asTestConnection()) } }
             use(server.port(), accepted)
             server.close()
             accepting.cancelAndJoin()
         }
 
     private suspend fun dial(port: Port): TcpConnection =
-        TcpConnection.allocate(TcpConfig.Default).also { it.open(Dial("127.0.0.1", port)) }
+        TcpConnection.allocate(TcpConfig.Default).also { it.open(Dial("127.0.0.1", port)) }.asTestConnection()
 
     private fun rounds(
         name: String,
@@ -78,8 +78,8 @@ class TcpKeepsNothingTests {
                         }
                     }
             }
-            near.close()
-            far.close()
+            near.closeInBackground()
+            far.closeInBackground()
         }
         println("[tcp] a round, $name: $growth")
         assertTrue(growth.nothingKept, "two writes and two reads, $name: $growth")

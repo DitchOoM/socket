@@ -91,18 +91,18 @@ class MainThreadCancelledReadTests {
                 val server = PlatformTcpListener.allocate()
                 val accepted = CompletableDeferred<TcpConnection>()
                 val flow = server.bindLoopback()
-                val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
+                val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it.asTestConnection()) } }
                 val client = TcpConnection.allocate()
                 client.open(Dial("127.0.0.1", server.port()))
                 val peer = withTimeout(10.seconds) { accepted.await() }
                 try {
-                    cancelledAsBytesArrive(client) { peer.write(bytesOf("first")).fold({ }, { error("$it") }) }
+                    cancelledAsBytesArrive(client.asTestConnection()) { peer.write(bytesOf("first")).fold({ }, { error("$it") }) }
                     peer.write(bytesOf("second")).fold({ }, { error("$it") })
-                    assertEquals("first", read(client), verb)
-                    assertEquals("second", read(client), verb)
+                    assertEquals("first", read(client.asTestConnection()), verb)
+                    assertEquals("second", read(client.asTestConnection()), verb)
                 } finally {
                     client.close()
-                    peer.close()
+                    peer.closeInBackground()
                     server.close()
                     serving.cancel()
                 }
@@ -129,7 +129,7 @@ class MainThreadCancelledReadTests {
                     assertEquals("first", read(client), verb)
                     assertEquals("second", read(client), verb)
                 } finally {
-                    client.close()
+                    client.closeInBackground()
                     server.close()
                 }
             }
@@ -150,7 +150,7 @@ class MainThreadCancelledReadTests {
                         error("no connection: $it")
                     }
             cancelledAsBytesArrive(client) { client.write(bytesOf("first")).fold({ }, { error("$it") }) }
-            client.close()
+            client.closeInBackground()
             assertEquals<Any>(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))
             server.close()
         }

@@ -28,6 +28,7 @@ import com.ditchoom.testkit.app.PeerScrub
 import com.ditchoom.testkit.app.loseAfterDelivery
 import com.ditchoom.testkit.app.resetAfterDelivery
 import com.ditchoom.testkit.net.bindTcp
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.launch
 
 /** What a call the app makes more often than the recording holds it is answered with. */
@@ -269,7 +270,7 @@ private fun AppReplay.cut(
         AnswerEnd.Reset -> resetAfterDelivery(connection)
         AnswerEnd.Closed -> {
             @Suppress("LAUNCH_WITHOUT_END") // the test is over when this scope is, and ends its network with every connection
-            backgroundScope.launch { connection.close() }
+            backgroundScope.launch { connection.close(Shutdown.DEFAULT_WITHIN) }
         }
         // The server says nothing more: the app gives up again by itself.
         AnswerEnd.GivenUp -> Unit

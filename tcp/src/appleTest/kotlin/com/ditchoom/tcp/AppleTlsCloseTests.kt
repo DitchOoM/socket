@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalCoroutinesApi::class)
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalCoroutinesApi::class)
 
 package com.ditchoom.tcp
 
@@ -274,10 +274,10 @@ class AppleTlsCloseTests {
                 writerCanGo.complete(Unit)
                 if (clientWrites) {
                     client.writeSevens(size)
-                    client.close()
+                    client.closeInBackground()
                 } else {
                     received.complete(client.countToTheEnd())
-                    client.close()
+                    client.closeInBackground()
                 }
                 assertEquals(size.toLong(), withTimeout(60.seconds) { received.await() }, "bytes that arrived of a write that answered ok")
                 relaying.cancelAndJoin()
@@ -300,7 +300,7 @@ class AppleTlsCloseTests {
     /** The client's own hold on its connection. */
     private fun releaseOf(client: TcpConnection): NwConnectionRelease {
         lateinit var own: NwConnectionRelease
-        (client as NWSocketWrapper).withRelease { own = it }
+        (client.engine as NWSocketWrapper).withRelease { own = it }
         return own
     }
 
@@ -351,7 +351,7 @@ class AppleTlsCloseTests {
     @Test
     fun aCloseWhoseBoundCutsTheRecordsTellsTheObserver() =
         stuck(Deadline.Within(1.seconds)) { client, clock, events ->
-            client.close()
+            client.closeInBackground()
             clock.advance(1.seconds)
             assertEquals(GoodbyeOutcome.LimitReached, events.next<com.ditchoom.transport.Goodbye>().outcome)
         }
@@ -373,7 +373,7 @@ class AppleTlsCloseTests {
             withTlsServer(AppleTlsCloseTests::class, handler = { received.complete(countToTheEnd()) }) { port ->
                 val client = owned(port, TransportConfig.Default.leaked())
                 client.writeSevens(LARGE)
-                assertEquals(ShutdownReport.Clean, client.close(within = Shutdown.DEFAULT_WITHIN))
+                assertEquals(ShutdownReport.Clean.Confirmed, client.close(within = Shutdown.DEFAULT_WITHIN))
                 assertEquals(LARGE.toLong(), received.await())
             }
         }
@@ -388,7 +388,7 @@ class AppleTlsCloseTests {
                         .connect(Dial("127.0.0.1", port), TlsConfig.Insecure, config = TransportConfig.Default.leaked())
                         .orReturn { error("no connection: $it") }
                 assertEquals(5L, client.countToTheEnd())
-                client.close()
+                client.closeInBackground()
             }
         }
 

@@ -110,7 +110,10 @@ sealed interface Shutdown {
 }
 
 sealed interface ShutdownReport {
-    data object Clean : ShutdownReport
+    sealed interface Clean : ShutdownReport {             // nothing is known to be missing (from alpha23 on: Confirmed or HandedOver)
+        data object Confirmed : Clean
+        class HandedOver(val connections: Int) : Clean
+    }
     class Incomplete(val unfinished: List<Unfinished>, val unseen: Int) : ShutdownReport
 }
 ```
@@ -128,7 +131,7 @@ sealed interface ShutdownReport {
 ```kotlin given="owner: ConnectionScope"
 val report = owner.shutdown(Shutdown.Graceful(30.seconds))
 when (report) {
-    ShutdownReport.Clean -> println("everything arrived")
+    is ShutdownReport.Clean -> println("nothing is missing")
     is ShutdownReport.Incomplete -> report.unfinished.forEach { println(it) }
 }
 ```

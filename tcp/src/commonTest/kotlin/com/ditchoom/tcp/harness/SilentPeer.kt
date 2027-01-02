@@ -7,6 +7,7 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.orThrow
@@ -77,7 +78,7 @@ class SilentPeer private constructor(
     suspend fun close() {
         if (accepted.isCompleted) {
             // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
-            runCatching { accepted.getCompleted().close() }
+            runCatching { accepted.getCompleted().abort() }
         }
         // swallowed-cause-ok: best-effort close in cleanup; what the test asserts has already been read
         runCatching { server.close() }
@@ -100,7 +101,7 @@ class SilentPeer private constructor(
                     // Capture the first accepted socket and hold it: no read,
                     // no write, no close. That silence is the whole fixture.
                     if (!accepted.isCompleted) {
-                        accepted.complete(serverToClient)
+                        accepted.complete(serverToClient.asTestConnection())
                     }
                 }
             }

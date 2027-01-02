@@ -4,6 +4,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TcpConnectionLife
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.assertTlsRefused
 import com.ditchoom.tcp.connectTcp
@@ -84,7 +85,7 @@ class TlsConformanceTests {
                 ),
             ) {
                 val socket = this
-                assertTrue(socket.isOpen, "TLS handshake against harness-valid should succeed")
+                assertTrue(socket.life() == TcpConnectionLife.Open, "TLS handshake against harness-valid should succeed")
             }.orReturn { error("no connection: $it") }
         }
 
@@ -156,7 +157,7 @@ class TlsConformanceTests {
                 ),
             ) {
                 val socket = this
-                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the self-signed cert")
+                assertTrue(socket.life() == TcpConnectionLife.Open, "TlsConfig.Insecure should accept the self-signed cert")
             }.orReturn { error("no connection: $it") }
         }
 
@@ -192,7 +193,7 @@ class TlsConformanceTests {
                 ),
             ) {
                 val socket = this
-                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the expired cert")
+                assertTrue(socket.life() == TcpConnectionLife.Open, "TlsConfig.Insecure should accept the expired cert")
             }.orReturn { error("no connection: $it") }
         }
 
@@ -233,7 +234,7 @@ class TlsConformanceTests {
                 ),
             ) {
                 val socket = this
-                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the wrong-host cert")
+                assertTrue(socket.life() == TcpConnectionLife.Open, "TlsConfig.Insecure should accept the wrong-host cert")
             }.orReturn { error("no connection: $it") }
         }
 
@@ -269,7 +270,7 @@ class TlsConformanceTests {
                 ),
             ) {
                 val socket = this
-                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the untrusted-root cert")
+                assertTrue(socket.life() == TcpConnectionLife.Open, "TlsConfig.Insecure should accept the untrusted-root cert")
             }.orReturn { error("no connection: $it") }
         }
 }

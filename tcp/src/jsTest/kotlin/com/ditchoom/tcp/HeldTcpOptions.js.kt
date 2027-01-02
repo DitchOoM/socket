@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 /**
@@ -20,7 +22,7 @@ internal actual fun prepareToReadTcpOptions() {
 }
 
 internal actual suspend fun heldTcpOptions(connection: TcpConnection): HeldTcpOptions {
-    val socket = (connection as NodeSocket).netSocket.asDynamic()
+    val socket = (connection.engine as NodeSocket).netSocket.asDynamic()
     return HeldTcpOptions(noDelay = tcpSocketNoDelay(socket), keepAlive = socket.__heldKeepAlive == true)
 }
 

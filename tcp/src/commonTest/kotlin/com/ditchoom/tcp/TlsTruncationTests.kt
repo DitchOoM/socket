@@ -61,7 +61,7 @@ class TlsTruncationTests {
                         client.write(bytesOf(REPLY)).fold({ }, { error("not sent: $it") })
                         test(client)
                     } finally {
-                        client.close()
+                        client.closeInBackground()
                     }
                 }
             } finally {
@@ -164,13 +164,13 @@ class TlsTruncationTests {
             if (cannotStartNodeTlsServerHere(TlsTruncationTests::class)) return@runTestNoTimeSkipping
             val record = record()
             cutAt(record) { client ->
-                client.close()
+                client.closeInBackground()
                 assertEquals<Failure>(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))
             }
             cutAt(record) { client ->
                 client.read(Deadline.Within(10.seconds)) { skip() }.orReturn { why -> error("the reply: $why") }
                 assertEquals(onPlatform("EndUnconfirmed"), ended(client))
-                client.close()
+                client.closeInBackground()
                 if (tlsTruncation == TlsTruncation.Reported) {
                     assertEquals<Failure>(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))
                 }

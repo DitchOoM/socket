@@ -6,7 +6,7 @@ package com.ditchoom.quic.quiche.trace
 import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.io.ownWork
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.shutdownReportOf
+import com.ditchoom.transport.handedOver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
@@ -75,7 +75,7 @@ internal class CloseCallers(
 
     /**
      * Runs [close], which waits for the end at the place it is given ([Freed.await]). Where none is free the report is there at once:
-     * incomplete, for what the close leaves is not seen ([ShutdownReport.Incomplete.unseen]); the close goes on beside the caller.
+     * handed over, for what the close leaves is not seen ([ShutdownReport.Clean.HandedOver]); the close goes on beside the caller.
      */
     suspend fun closing(close: suspend (CloserPlace) -> ShutdownReport): ShutdownReport =
         when (val place = placeOf(currentCoroutineContext())) {
@@ -88,7 +88,7 @@ internal class CloseCallers(
                 }
             CloserPlace.NoneFree -> {
                 beside.launch { val _ = close(CloserPlace.ItsOwn) }
-                shutdownReportOf(emptyList(), unseen = 1)
+                handedOver()
             }
         }
 

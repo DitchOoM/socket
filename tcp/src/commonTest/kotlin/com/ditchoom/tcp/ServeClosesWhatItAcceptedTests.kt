@@ -36,7 +36,7 @@ class ServeClosesWhatItAcceptedTests {
             // The accept delivers the socket, then the server is stopped before the handler's coroutine has had a turn.
             val accepted: Flow<TcpConnection> =
                 flow {
-                    emit(socket)
+                    emit(socket.connection)
                     serving.cancel()
                     awaitCancellation()
                 }
@@ -51,7 +51,7 @@ class ServeClosesWhatItAcceptedTests {
         override suspend fun bind(
             at: BindTo,
             backlog: Backlog,
-        ): Flow<TcpConnection> = error("not bound here")
+        ): Flow<TcpEngine> = error("not bound here")
 
         override fun isListening(): Boolean = true
 

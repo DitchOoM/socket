@@ -119,7 +119,7 @@ class Http3ServedGroupsVirtualTest {
             stopped = true
         }
 
-        override suspend fun closeAll(): ShutdownReport = ShutdownReport.Clean
+        override suspend fun closeAll(): ShutdownReport = ShutdownReport.Clean.Confirmed
     }
 
     private class Run(
@@ -222,7 +222,7 @@ class Http3ServedGroupsVirtualTest {
                 assertEquals(goAwayOf((1L shl 62) - 4), h3.goAway.value, "the other owner's connection was told goodbye")
                 clock.advance(10.seconds)
                 pair.runUntil(within = 30.seconds) { draining.isCompleted }
-                assertEquals(ShutdownReport.Clean, draining.await(), "no connection of its own group was left")
+                assertEquals(ShutdownReport.Clean.Confirmed, draining.await(), "no connection of its own group was left")
                 pair.runUntil(within = 30.seconds) { h3.goAway.value == goAwayOf(4L) }
                 assertEquals(goAwayOf(4L), h3.goAway.value, "the second goodbye names the first stream the server did not see")
                 assertTrue(listener.stopped, "the drain stops accepting")

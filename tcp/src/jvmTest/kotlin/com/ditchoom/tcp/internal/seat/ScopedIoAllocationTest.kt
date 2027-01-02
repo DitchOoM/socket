@@ -26,6 +26,7 @@ import com.ditchoom.tcp.Tcp
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpReads
+import com.ditchoom.tcp.asTestConnection
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
@@ -82,7 +83,7 @@ open class ScopedIoAllocationTest {
             val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(config), adaptiveReads = adaptive)
             if (observed) (link.scopedReads as TcpReads).observe(ObservedLinks.watch, LinkNames.next("tcp"), Tcp)
             try {
-                server.accept().use { peer -> test(link, peer) }
+                server.accept().use { peer -> test(link.asTestConnection(), peer) }
             } finally {
                 link.close()
             }

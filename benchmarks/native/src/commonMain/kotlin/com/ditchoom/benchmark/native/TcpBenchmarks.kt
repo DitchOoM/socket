@@ -89,7 +89,7 @@ internal class TcpRoundTrip(
     }
 
     override suspend fun tearDown() {
-        client.close()
+        client.abort()
         server.stopAccepting()
         serverScope.cancel()
         request.freeIfNeeded()
@@ -122,7 +122,7 @@ internal class TcpRoundTrip(
         } catch (_: Exception) {
             // Teardown closed the connection.
         } finally {
-            peer.close()
+            peer.abort()
         }
     }
 }
@@ -150,7 +150,7 @@ internal class TcpGatheredRoundTrip(
     }
 
     override suspend fun tearDown() {
-        client.close()
+        client.abort()
         server.stopAccepting()
         serverScope.cancel()
         header.freeIfNeeded()
@@ -185,7 +185,7 @@ internal class TcpGatheredRoundTrip(
         } catch (_: Exception) {
             // Teardown closed the connection.
         } finally {
-            peer.close()
+            peer.abort()
         }
     }
 
@@ -222,7 +222,7 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
     }
 
     override suspend fun tearDown() {
-        client.close()
+        client.abort()
         server.stopAccepting()
         serverScope.cancel()
         messages.forEach { it.freeIfNeeded() }
@@ -261,7 +261,7 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
         } catch (_: Exception) {
             // Teardown closed the connection.
         } finally {
-            peer.close()
+            peer.abort()
         }
     }
 
@@ -291,7 +291,7 @@ internal class TcpBulk(
     }
 
     override suspend fun tearDown() {
-        client.close()
+        client.abort()
         server.stopAccepting()
         serverScope.cancel()
         chunk.freeIfNeeded()
@@ -321,7 +321,7 @@ internal class TcpBulk(
         } catch (_: Exception) {
             // Teardown closed the connection.
         } finally {
-            peer.close()
+            peer.abort()
         }
     }
 
@@ -362,7 +362,7 @@ internal class TlsHandshake : Bench("tlsHandshake", Bench.Kind.Latency) {
         byte.position(0)
         client.write(byte, Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") }
         client.read(Deadline.Within(IO_TIMEOUT)) { skip() }.fold({ }, { error("no answer: $it") })
-        client.close()
+        client.abort()
     }
 }
 
@@ -379,7 +379,7 @@ private suspend fun echoAll(peer: TcpConnection) {
     } catch (_: Exception) {
         // Teardown closed the connection.
     } finally {
-        peer.close()
+        peer.abort()
     }
 }
 
@@ -421,7 +421,7 @@ internal class TcpRoundTrips(
     }
 
     override suspend fun tearDown() {
-        clients.forEach { it.close() }
+        clients.forEach { it.abort() }
         server.stopAccepting()
         serverScope.cancel()
         requests.forEach { it.freeIfNeeded() }
@@ -501,7 +501,7 @@ internal class TcpBulks(
     }
 
     override suspend fun tearDown() {
-        clients.forEach { it.close() }
+        clients.forEach { it.abort() }
         server.stopAccepting()
         serverScope.cancel()
         chunks.forEach { it.freeIfNeeded() }
@@ -616,8 +616,8 @@ internal class TcpTail(
     override suspend fun tearDown() {
         ending.store(1)
         pouring.joinAll()
-        client.close()
-        others.forEach { it.close() }
+        client.abort()
+        others.forEach { it.abort() }
         scope.cancel()
         echo.stopAccepting()
         sink.stopAccepting()

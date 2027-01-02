@@ -145,7 +145,7 @@ public class WsRequest private constructor(
     public val host: String,
     /** The request target: path and query. */
     public val path: String,
-    /** Offered in order of preference; the server picks at most one. */
+    /** EnginePart in order of preference; the server picks at most one. */
     public val subprotocols: List<Subprotocol>,
     public val compression: WsCompression,
     /** The type of the messages the machine above sends, unless it sets one per message ([WsMessages.sending]). */

@@ -20,5 +20,5 @@ internal actual suspend fun awaitResetLanded(client: TcpConnection) {
         val parked = launch(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.UntilClosed) { skip() } }
         parked.cancelAndJoin()
     }
-    withTimeout(30.seconds) { while (client.isOpen) delay(1) }
+    withTimeout(30.seconds) { while (client.life() == TcpConnectionLife.Open) delay(1) }
 }

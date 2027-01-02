@@ -1,8 +1,79 @@
+public abstract interface class com/ditchoom/tcp/testkit/contract/BrokenEnds {
+}
+
+public final class com/ditchoom/tcp/testkit/contract/BrokenEnds$Lost : com/ditchoom/tcp/testkit/contract/BrokenEnds {
+	public static final field INSTANCE Lcom/ditchoom/tcp/testkit/contract/BrokenEnds$Lost;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/testkit/contract/BrokenEnds$Reset : com/ditchoom/tcp/testkit/contract/BrokenEnds {
+	public static final field INSTANCE Lcom/ditchoom/tcp/testkit/contract/BrokenEnds$Reset;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/tcp/testkit/contract/CloseDrains {
+}
+
+public final class com/ditchoom/tcp/testkit/contract/CloseDrains$NotAtAll : com/ditchoom/tcp/testkit/contract/CloseDrains {
+	public static final field INSTANCE Lcom/ditchoom/tcp/testkit/contract/CloseDrains$NotAtAll;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/testkit/contract/CloseDrains$UntilThePeersEnd : com/ditchoom/tcp/testkit/contract/CloseDrains {
+	public static final field INSTANCE Lcom/ditchoom/tcp/testkit/contract/CloseDrains$UntilThePeersEnd;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/tcp/testkit/contract/CloseSees {
+}
+
+public final class com/ditchoom/tcp/testkit/contract/CloseSees$Arrivals : com/ditchoom/tcp/testkit/contract/CloseSees {
+	public static final field INSTANCE Lcom/ditchoom/tcp/testkit/contract/CloseSees$Arrivals;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/testkit/contract/CloseSees$MayNot : com/ditchoom/tcp/testkit/contract/CloseSees {
+	public static final field INSTANCE Lcom/ditchoom/tcp/testkit/contract/CloseSees$MayNot;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/testkit/contract/CloseSees$Never : com/ditchoom/tcp/testkit/contract/CloseSees {
+	public static final field INSTANCE Lcom/ditchoom/tcp/testkit/contract/CloseSees$Never;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/tcp/testkit/contract/LoopbackTcpPairs : com/ditchoom/io/testkit/contract/ContractFactory, com/ditchoom/tcp/testkit/contract/RecordedTcpPairs {
 	public fun <init> ()V
 	public fun create (Lcom/ditchoom/tcp/RecordingNetwork;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun create (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun dispose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/tcp/testkit/contract/RealEngineRig : com/ditchoom/tcp/testkit/contract/TcpCloseRig {
+	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lcom/ditchoom/tcp/testkit/contract/CloseSees;Lcom/ditchoom/tcp/testkit/contract/CloseDrains;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;Lcom/ditchoom/tcp/testkit/contract/CloseSees;Lcom/ditchoom/tcp/testkit/contract/CloseDrains;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun breakTheConnection (Lcom/ditchoom/tcp/testkit/contract/TcpPair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getBrokenEnds ()Lcom/ditchoom/tcp/testkit/contract/BrokenEnds;
+	public fun getDrains ()Lcom/ditchoom/tcp/testkit/contract/CloseDrains;
+	public fun getSees ()Lcom/ditchoom/tcp/testkit/contract/CloseSees;
+	public fun getUnreadBytes-6dmygjs ()J
+	public fun peerStopsTaking (Lcom/ditchoom/tcp/testkit/contract/TcpPair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun run (Lkotlin/jvm/functions/Function3;)V
+	public fun untilWritesAreStuck (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/tcp/testkit/contract/RecordedTcpPairs {
@@ -35,6 +106,31 @@ public abstract class com/ditchoom/tcp/testkit/contract/TcpByteLinkContract : co
 	protected fun lateRig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected fun mayAnswer (Lcom/ditchoom/io/LetGo;)Z
 	protected fun rig (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract class com/ditchoom/tcp/testkit/contract/TcpCloseContract {
+	public fun <init> (Lcom/ditchoom/tcp/testkit/contract/TcpCloseRig;)V
+	public final fun aConnectionThatBreaksWhileTheCloseWaitsIsPeerGoneWithTheEndTheBreakGave ()V
+	public final fun aPeerThatNeverReadsHoldsTheCloseUntilItsLimitAndTheReportSaysWhatWasCut ()V
+	public final fun aPeerThatReadEverythingLeavesNothingMissingAndNeverAnEntry ()V
+	public final fun aPeerThatResetsWhileTheCloseWaitsWithBytesOwedIsPeerGoneWithTheEnd ()V
+	public final fun aPeerThatResetsWhileTheCloseWaitsWithNothingOwedIsStillPeerGoneAndSaysNothingWasUnsent ()V
+	public final fun anAbortWhileTheCloseWaitsEndsItAndItSaysItWasCut ()V
+}
+
+public abstract interface class com/ditchoom/tcp/testkit/contract/TcpCloseRig {
+	public abstract fun breakTheConnection (Lcom/ditchoom/tcp/testkit/contract/TcpPair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getBrokenEnds ()Lcom/ditchoom/tcp/testkit/contract/BrokenEnds;
+	public abstract fun getDrains ()Lcom/ditchoom/tcp/testkit/contract/CloseDrains;
+	public abstract fun getSees ()Lcom/ditchoom/tcp/testkit/contract/CloseSees;
+	public fun getUnreadBytes-6dmygjs ()J
+	public abstract fun peerStopsTaking (Lcom/ditchoom/tcp/testkit/contract/TcpPair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun run (Lkotlin/jvm/functions/Function3;)V
+	public abstract fun untilWritesAreStuck (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/tcp/testkit/contract/TcpCloseRig$DefaultImpls {
+	public static fun getUnreadBytes-6dmygjs (Lcom/ditchoom/tcp/testkit/contract/TcpCloseRig;)J
 }
 
 public abstract interface class com/ditchoom/tcp/testkit/contract/TcpLinks {

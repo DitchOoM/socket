@@ -34,7 +34,7 @@ class TlsIsAskedForDoNotCompileTest {
             "@ExperimentalSansIoApi fun f() = TcpConnection.transport(Dial(\"h\", 1), ClientTls.Plaintext, config = TransportConfig.Default)\n",
         )
         compiles("suspend fun f(c: TcpConnection): ShutdownReport = c.close(5.seconds)\n")
-        compiles("suspend fun f(c: TcpConnection) = c.close()\n")
+        compiles("suspend fun f(c: TcpConnection) = c.close(kotlin.time.Duration.INFINITE)\n")
         compiles("fun f(c: TcpConnection) = c.abort()\n")
     }
 

@@ -62,7 +62,7 @@ class TcpListenerAllocateTests {
                     client.write { writeText("hello") }.orThrow()
                     assertEquals("hello", client.readString())
                 } finally {
-                    client.close()
+                    client.abort()
                 }
                 echo.join()
                 server.close()

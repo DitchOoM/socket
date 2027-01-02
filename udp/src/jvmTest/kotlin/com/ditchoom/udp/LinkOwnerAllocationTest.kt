@@ -76,7 +76,10 @@ class LinkOwnerAllocationTest {
             repeat(200) { round() }
             val least = AllocationWindows.smallestOf { repeat(100) { round() } }
             assertEquals(0L, least, "1000 datagrams queued, sent and received on an owned link allocated $least bytes")
-            assertTrue(owner.shutdown(Shutdown.Immediate) === com.ditchoom.transport.ShutdownReport.Clean)
+            assertTrue(
+                owner.shutdown(Shutdown.Immediate) is com.ditchoom.transport.ShutdownReport.Clean.HandedOver,
+                "datagrams were sent: handed over",
+            )
         }
     }
 }

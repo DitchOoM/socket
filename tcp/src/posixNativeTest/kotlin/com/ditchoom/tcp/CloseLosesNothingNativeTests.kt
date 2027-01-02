@@ -40,7 +40,7 @@ class CloseLosesNothingNativeTests {
                     peer.send(UNREAD)
                     peer.awaitArrived()
                     client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    client.close()
+                    client.closeInBackground()
                     assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(RAW_HANG_GUARD) { peer.readUntilEnd() })
                     // The peer still holds its end open: the close's drain keeps the connection, so nothing resets it however slow this side is.
                     assertFalse(peer.resetSeen(), "the connection was reset while the peer's end was still open")
@@ -58,7 +58,7 @@ class CloseLosesNothingNativeTests {
             val server = PlatformTcpListener.allocate()
             val accepted = CompletableDeferred<TcpConnection>()
             val connections = server.bindLoopback()
-            val accepting = launch { connections.collect { accepted.complete(it) } }
+            val accepting = launch { connections.collect { accepted.complete(it.asTestConnection()) } }
             try {
                 val peer = connectRawPeer(server.port().number)
                 try {
@@ -66,7 +66,7 @@ class CloseLosesNothingNativeTests {
                     peer.send(UNREAD)
                     peer.awaitArrived()
                     serverSide.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
-                    serverSide.close()
+                    serverSide.closeInBackground()
                     assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(RAW_HANG_GUARD) { peer.readUntilEnd() })
                     // The peer still holds its end open: the close's drain keeps the connection, so nothing resets it however slow this side is.
                     assertFalse(peer.resetSeen(), "the connection was reset while the peer's end was still open")

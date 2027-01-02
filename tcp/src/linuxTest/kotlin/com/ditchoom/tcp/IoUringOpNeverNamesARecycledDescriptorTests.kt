@@ -156,7 +156,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
             val server = LinuxEngine.Ring.listener()
             val connections = server.bindLoopback()
             val number = listenerDescriptorOf(server.port().number)
-            val emitted = Channel<TcpConnection>(Channel.UNLIMITED)
+            val emitted = Channel<TcpEngine>(Channel.UNLIMITED)
             val hold = PollerHold.engage()
             val (other, collector) =
                 try {
@@ -226,10 +226,10 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
     }
 
     /** A connected client and its accepted socket, both closed after [body]. */
-    private suspend fun withConnection(body: suspend CoroutineScope.(client: TcpConnection, serverSide: TcpConnection) -> Unit) =
+    private suspend fun withConnection(body: suspend CoroutineScope.(client: TcpEngine, serverSide: TcpEngine) -> Unit) =
         coroutineScope {
             val server = LinuxEngine.Ring.listener()
-            val accepted = Channel<TcpConnection>(Channel.UNLIMITED)
+            val accepted = Channel<TcpEngine>(Channel.UNLIMITED)
             val connections = server.bindLoopback()
             val acceptJob = launch(Dispatchers.Default) { connections.collect { accepted.send(it) } }
             val client = LinuxEngine.Ring.client()

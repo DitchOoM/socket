@@ -31,7 +31,7 @@ import com.ditchoom.tcp.FrameFeed
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.tcp.RepliesOut
 import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpEngine
 import com.ditchoom.tcp.TcpReceiving
 import com.ditchoom.tcp.WithinDeadline
 import com.ditchoom.tcp.awaitWithin
@@ -88,11 +88,11 @@ internal fun unwrappedAll(buffers: List<ReadBuffer>): List<ReadBuffer> {
 
 /**
  * The feed's side on the loop: a pass's replies leave in one write at the end of the pass, with no hop. What the socket does not take at
- * once waits as long as the connection's [writePolicy][TcpConnection.writePolicy] says, as any other write of it; a deadline is armed only then.
+ * once waits as long as the connection's [writePolicy][TcpEngine.writePolicy] says, as any other write of it; a deadline is armed only then.
  */
 internal class SeatFeedPort<L>(
     private val link: L,
-) : FeedPort where L : TcpConnection, L : SeatedLink {
+) : FeedPort where L : TcpEngine, L : SeatedLink {
     private val seat: TcpSeat get() = link.linkSeat
 
     override fun resumeReading() = seat.resumePush()
@@ -211,7 +211,7 @@ internal class SeatFeedPort<L>(
 }
 
 /** What [thrown], a read's or a write's of the seat, says of the connection. */
-private fun TcpConnection.failureOf(thrown: Throwable): TransferFailed =
+private fun TcpEngine.failureOf(thrown: Throwable): TransferFailed =
     try {
         (scopedReads as ChunkedReads).failure(thrown)
     } catch (_: Throwable) {
@@ -228,7 +228,7 @@ internal fun <L> L.installOnSeat(
     given: ReadsGiven,
     port: FeedPort,
     whoReads: WhoReads,
-): TcpReceiving where L : TcpConnection, L : SeatedLink {
+): TcpReceiving where L : TcpEngine, L : SeatedLink {
     val held = given.take()
     val installed =
         whoReads.receiverTakes {
@@ -257,7 +257,7 @@ internal fun <L> L.installOnSeat(
 private val ReadState.isCut: Boolean
     get() = this is ReadState.Failed && cause.let { it is TransportException && it.failure == ClosedFault.WriteCancelledInFlight }
 
-private fun TcpConnection.endOf(state: ReadState): End =
+private fun TcpEngine.endOf(state: ReadState): End =
     when (state) {
         is ReadState.Failed -> failureOf(state.cause) as? End ?: End.Threw(state.cause)
         else -> End.PeerFinished

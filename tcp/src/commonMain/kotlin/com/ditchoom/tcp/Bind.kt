@@ -25,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** The owner of what the library's own plain forms open ([TcpListener.Companion.bind]): nothing ends it, so nothing is left open on it. */
@@ -112,7 +113,18 @@ internal suspend fun ConnectionScope.bindOn(
                 ),
             )
         }
-    val listener = SocketServer(server, accepted, this, onThrow, config.watch, config.slowStep, config.transport.workers)
+    val listener =
+        SocketServer(
+            server,
+            accepted.map { engine ->
+                engine.asConnection()
+            },
+            this,
+            onThrow,
+            config.watch,
+            config.slowStep,
+            config.transport.workers,
+        )
     val place = admit(listener)
     if (place == null) {
         // The owner began to end while the socket was being bound: nothing is served on it.

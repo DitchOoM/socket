@@ -41,7 +41,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 
 /**
  * UDP, every public step on the main-like thread: an addressed bind, a connected channel to
@@ -92,7 +91,7 @@ class UdpMainThreadSafetyTest {
             flushed.await()
             loop.close()
             assertEquals<Any>(LoopEnd.Closed, ended.await())
-            assertSame(ShutdownReport.Clean, loops.close(Shutdown.Graceful()))
+            assertIs<ShutdownReport.Clean.HandedOver>(loops.close(Shutdown.Graceful()))
             assertOnMainLike("DatagramLoops")
         }
 

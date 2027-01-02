@@ -138,7 +138,7 @@ class TlsWritesAfterThePeersCloseTests {
                     val late = connection.write { writeText("late") }
                     assertIs<End.PeerReset>(late.fold({ error("$version: sent") }, { it }), version)
                 } finally {
-                    connection.close()
+                    connection.closeInBackground()
                     closing.join()
                     server.close()
                 }

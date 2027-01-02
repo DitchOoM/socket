@@ -114,7 +114,6 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|runCatchi
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/HappyEyeballsDualStackTests.kt|} catch (e: Throwable) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|runCatching { peer.use { it.startHandshake() } }
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/JvmTlsChainRejectionTests.kt|val peer = runCatching { listener.accept() as SSLSocket }.getOrNull() ?: break
-tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ReadVsCloseLincheckTest.kt|runCatching { runBlocking { client.close() } }
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|} catch (_: Exception) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/ServerTlsPerfTest.kt|} catch (_: Exception) {
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/UnsentLimitObservedTest.kt|} catch (_: Throwable) {

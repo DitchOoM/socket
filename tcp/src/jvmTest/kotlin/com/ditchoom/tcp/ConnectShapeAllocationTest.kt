@@ -59,7 +59,7 @@ class ConnectShapeAllocationTest {
                     val socket = standalone.connectTcp(Dial(LOOPBACK, port), ClientTls.Plaintext).orReturn { fail("no connection: $it") }
                     socket.write { writeText("ping") }.orThrow()
                     socket.readString(deadline = 5.seconds)
-                    socket.close()
+                    socket.abort()
                 }
 
                 repeat(WARM_UP) {

@@ -126,7 +126,10 @@ class TcpFramePlacementTests {
         val server = PlatformTcpListener.allocate(config)
         val accepted = CompletableDeferred<TcpConnection>()
         val flow = server.bindLoopback()
-        val serving = Dispatchers.Default.let { kotlinx.coroutines.CoroutineScope(it).launch { flow.collect { accepted.complete(it) } } }
+        val serving =
+            Dispatchers.Default.let {
+                kotlinx.coroutines.CoroutineScope(it).launch { flow.collect { accepted.complete(it.asTestConnection()) } }
+            }
         val client = TcpConnection.allocate(config)
         client.open(Dial(LOOPBACK_V4, server.port()))
         val served = withTimeout(10.seconds) { accepted.await() }
@@ -157,7 +160,7 @@ class TcpFramePlacementTests {
             return ids
         } finally {
             client.close()
-            served.close()
+            served.closeInBackground()
             server.close()
             serving.cancel()
         }

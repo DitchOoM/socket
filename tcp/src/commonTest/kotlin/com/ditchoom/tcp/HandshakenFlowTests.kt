@@ -285,7 +285,7 @@ class HandshakenFlowTests {
             val refusals = ArrayList<Int>()
             val turnedAway = ArrayList<Int>()
             val late = CompletableDeferred<Unit>()
-            val delivered = ArrayList<TcpConnection>()
+            val delivered = ArrayList<TcpEngine>()
             val flow =
                 handshakenFlow<Raw>(
                     maxPending = 2,
@@ -319,7 +319,7 @@ class HandshakenFlowTests {
             assertEquals(listOf(1, 2), refusals.sorted(), "both slow handshakes ran out of time")
             late.complete(Unit)
             runCurrent()
-            assertEquals(listOf<TcpConnection>(served), delivered, "their places are free again: the next client is served")
+            assertEquals(listOf<TcpEngine>(served), delivered, "their places are free again: the next client is served")
             collecting.cancel()
         }
 
@@ -331,7 +331,7 @@ class HandshakenFlowTests {
             val served = FakeTcpConnection()
             val refusals = ArrayList<Int>()
             val turnedAway = ArrayList<Int>()
-            val delivered = ArrayList<TcpConnection>()
+            val delivered = ArrayList<TcpEngine>()
             val flow =
                 handshakenFlow<Raw>(
                     maxPending = 3,
@@ -350,7 +350,7 @@ class HandshakenFlowTests {
                 )
             val collecting = launch { flow.collect { delivered += it } }
             runCurrent()
-            assertEquals(listOf<TcpConnection>(served), delivered)
+            assertEquals(listOf<TcpEngine>(served), delivered)
             assertEquals(listOf(true, false, false), held.map { it.closed })
             assertEquals(listOf(1), turnedAway)
             assertEquals(emptyList(), refusals)
@@ -365,7 +365,7 @@ class HandshakenFlowTests {
         runTest {
             val late = FakeTcpConnection()
             val gate = CompletableDeferred<Unit>()
-            val delivered = ArrayList<TcpConnection>()
+            val delivered = ArrayList<TcpEngine>()
             val served = FakeTcpConnection()
             val flow =
                 handshakenFlow<Raw>(
@@ -394,7 +394,7 @@ class HandshakenFlowTests {
                 )
             val collecting = launch { flow.collect { delivered += it } }
             runCurrent()
-            assertEquals(listOf<TcpConnection>(served), delivered)
+            assertEquals(listOf<TcpEngine>(served), delivered)
             assertTrue(!late.isOpen)
             collecting.cancel()
         }

@@ -15,7 +15,6 @@ import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** How the browser session reports its end, driven by a scripted `closed` promise (no browser needed). */
@@ -36,7 +35,10 @@ class BrowserSessionEndWasmTest {
             assertTrue(end is End.PeerClosed, "$end")
             assertEquals(7L, (end.code as WireCode).wire)
             assertEquals(PeerReason.of("bye").toString(), end.reason.toString())
-            assertSame(ShutdownReport.Clean, session.close(), "the peer closed it: nothing was left")
+            assertEquals(
+                1,
+                assertIs<ShutdownReport.Clean.HandedOver>(session.close(), "a browser never sees an acknowledgement").connections,
+            )
             assertEquals(end, session.awaitEnd(), "the end is told once")
         }
 
@@ -44,7 +46,13 @@ class BrowserSessionEndWasmTest {
     fun aLocalCloseIsOurClose() =
         onEventLoop {
             val session = BrowserWebTransportSession(closedPending(), "https://example.test/wt")
-            assertSame(ShutdownReport.Clean, session.close(WebTransportAppErrorCode(3u), "done"))
+            assertEquals(
+                1,
+                assertIs<ShutdownReport.Clean.HandedOver>(
+                    session.close(WebTransportAppErrorCode(3u), "done"),
+                    "a browser never sees an acknowledgement",
+                ).connections,
+            )
             val end = session.awaitEnd()
             assertTrue(end is End.WeClosed, "$end")
             assertEquals(3L, (end.code as WireCode).wire)

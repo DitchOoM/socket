@@ -11,6 +11,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TcpConnectionLife
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
@@ -232,7 +233,7 @@ class TlsValidPathConformanceTests {
                     }.orThrow()
                 var totalBytes = 0
                 var readCount = 0
-                while (socket.isOpen && readCount < 20) {
+                while (socket.life() == TcpConnectionLife.Open && readCount < 20) {
                     try {
                         val buf = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                         val n = socket.readInto(buf, 5.seconds)
@@ -370,7 +371,7 @@ class TlsValidPathConformanceTests {
                     }.orThrow()
                 val collected = StringBuilder()
                 var readCount = 0
-                while (socket.isOpen && readCount < 40) {
+                while (socket.life() == TcpConnectionLife.Open && readCount < 40) {
                     try {
                         val chunk = socket.readBuffer(5.seconds)
                         val remaining = chunk.remaining()
@@ -438,7 +439,7 @@ class TlsValidPathConformanceTests {
                 ),
             ) {
                 val socket = this
-                assertTrue(socket.isOpen, "first connection should be open")
+                assertTrue(socket.life() == TcpConnectionLife.Open, "first connection should be open")
                 socket.write { writeText(requestText) }.orThrow()
                 val response = socket.readString(deadline = 5.seconds)
                 assertTrue(response.startsWith("HTTP/"), "first connection should receive HTTP response")
@@ -454,7 +455,7 @@ class TlsValidPathConformanceTests {
                 ),
             ) {
                 val socket = this
-                assertTrue(socket.isOpen, "reconnection should be open")
+                assertTrue(socket.life() == TcpConnectionLife.Open, "reconnection should be open")
                 socket.write { writeText(requestText) }.orThrow()
                 val response = socket.readString(deadline = 5.seconds)
                 assertTrue(response.startsWith("HTTP/"), "reconnection should receive HTTP response")

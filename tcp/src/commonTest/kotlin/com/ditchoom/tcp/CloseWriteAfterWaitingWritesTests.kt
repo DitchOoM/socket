@@ -98,14 +98,14 @@ class CloseWriteAfterWaitingWritesTests {
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             val first = CompletableDeferred<TcpConnection>()
-            val accepting = launch { connections.collect { first.complete(it) } }
+            val accepting = launch { connections.collect { first.complete(it.asTestConnection()) } }
             val writer = connected(server.port().number, tls = null)
             val reader = withTimeout(10.seconds) { first.await() }
             try {
                 block(writer, reader)
             } finally {
-                writer.close()
-                reader.close()
+                writer.closeInBackground()
+                reader.closeInBackground()
                 server.close()
                 accepting.cancel()
             }
@@ -127,7 +127,7 @@ class CloseWriteAfterWaitingWritesTests {
                 try {
                     block(writer, withTimeout(10.seconds) { accepted.await() })
                 } finally {
-                    writer.close()
+                    writer.closeInBackground()
                     over.complete(Unit)
                 }
             }
