@@ -18,7 +18,7 @@ import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import kotlin.time.Duration
 
 /**
@@ -94,7 +94,7 @@ internal suspend fun connectQuic(
     options: QuicClientOptions,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     transport: TransportConfig = TransportConfig.Default,
-): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, transport, timeout)
+): QuicConnect<QuicConnection> = coreConnectOver(QuicOver.Channel(channel), peer, identity, options, transport, timeout)
 
 /**
  * Serves QUIC over [channel], a datagram channel the caller bound and keeps, such as the QUIC branch of a port it shares
@@ -108,4 +108,4 @@ internal suspend fun serveQuic(
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig = TransportConfig.Default,
-): QuicServe<QuicListener<QuicConnection>> = coreServeOver(channel, tls, options, transport)
+): QuicServe<QuicListener<QuicConnection>> = coreServeOver(QuicOver.Channel(channel), tls, options, transport)

@@ -7,6 +7,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.after
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.awaitOrUntil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

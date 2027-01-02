@@ -38,11 +38,11 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.transport.mayBind
-import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.udp.OnePeerDatagramChannel
 import kotlin.time.Duration
 
 // QUIC over a datagram channel the caller bound and keeps. The channel is a `:udp` type, so these live with the engine that takes `:udp`, not in the contract.

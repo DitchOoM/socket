@@ -20,6 +20,10 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 /**
  * The place a connection has with its owner, and whether the connection is over: one word, so that the end that counts is the end the owner
  * hears of. Any thread.
+ *
+ * The first end keeps its report here, and every later end (the app's close after the owner's, or the reverse) tells that same report again:
+ * a later end claims nothing the first did not. The owner counts the connection once, through [held]'s `leave` when the connection ended
+ * before the owner took it, else through the end the owner asks for.
  */
 internal class OwnerPlace {
     private sealed interface Standing {
@@ -30,10 +34,23 @@ internal class OwnerPlace {
             val leave: (ShutdownReport) -> Boolean,
         ) : Standing
 
-        /** Over: an end was the first. [unheard] is what it left and nobody was told, for the one who asks next. */
-        class Over(
-            val unheard: ShutdownReport,
+        /** An end won the right to be the first and is making its report: a moment, with nothing that suspends. */
+        object Ending : Standing
+
+        /** Over: the first end left [report]. */
+        sealed class Over(
+            val report: ShutdownReport,
         ) : Standing
+
+        /** The owner has it, or there is no owner to tell. */
+        class Heard(
+            report: ShutdownReport,
+        ) : Over(report)
+
+        /** Nobody told the owner: its own end, which asks, is the one to hear it. */
+        class Unheard(
+            report: ShutdownReport,
+        ) : Over(report)
     }
 
     private val standing = AtomicReference<Standing>(Standing.Unplaced)
@@ -53,19 +70,34 @@ internal class OwnerPlace {
      */
     fun held(leave: (ShutdownReport) -> Boolean) {
         while (true) {
-            val now = standing.load()
-            if (now is Standing.Over) return leaveWith(leave, now)
-            if (standing.compareAndSet(now, Standing.Held(leave))) return
+            when (val now = standing.load()) {
+                Standing.Ending -> continue
+                is Standing.Unheard -> return leaveWith(leave, now)
+                is Standing.Heard -> return
+                else -> if (standing.compareAndSet(now, Standing.Held(leave))) return
+            }
         }
     }
 
-    /** The first end somebody asked for: [report] says what it left, to who asked and to the owner. A later one answers what nobody heard yet, once. */
-    fun over(report: () -> ShutdownReport): ShutdownReport =
-        when (val was = standing.exchange(told)) {
-            is Standing.Over -> was.unheard
-            Standing.Unplaced -> report()
-            is Standing.Held -> report().also { was.leave(it).let { } }
+    /**
+     * An end somebody asked for: the first one's [report] says what it left, to who asked and to the owner; a later one tells that report again.
+     * When the owner's own end took the connection before its leave could be heard, the owner has the report from the end it asked for, and
+     * that is the one place it counts.
+     */
+    fun over(report: () -> ShutdownReport): ShutdownReport {
+        while (true) {
+            when (val now = standing.load()) {
+                is Standing.Over -> return now.report
+                Standing.Ending -> continue
+                else ->
+                    if (standing.compareAndSet(now, Standing.Ending)) {
+                        val made = report()
+                        standing.store(if (now is Standing.Held && !now.leave(made)) Standing.Unheard(made) else heard(made))
+                        return made
+                    }
+            }
         }
+    }
 
     /**
      * The end that came with nobody waiting for it: the owner hears what [report] says was left. An owner that is ending does not hear, but asks:
@@ -73,10 +105,11 @@ internal class OwnerPlace {
      * may run beside the one of an end that is asked for, and then counts for nothing.
      */
     fun overAlone(report: () -> ShutdownReport) {
-        val over = Standing.Over(report())
+        val made = report()
         while (true) {
             val now = standing.load()
-            if (now is Standing.Over) return
+            if (now is Standing.Over || now === Standing.Ending) return
+            val over = Standing.Unheard(made)
             if (!standing.compareAndSet(now, over)) continue
             if (now is Standing.Held) leaveWith(now.leave, over)
             return
@@ -85,13 +118,23 @@ internal class OwnerPlace {
 
     private fun leaveWith(
         leave: (ShutdownReport) -> Boolean,
-        over: Standing.Over,
+        over: Standing.Unheard,
     ) {
-        if (leave(over.unheard)) standing.compareAndSet(over, told).let { }
+        if (leave(over.report)) standing.compareAndSet(over, heard(over.report)).let { }
     }
 
+    private fun heard(report: ShutdownReport): Standing.Over =
+        if (report ===
+            ShutdownReport.Clean.Confirmed
+        ) {
+            heardConfirmed
+        } else {
+            Standing.Heard(report)
+        }
+
     private companion object {
-        val told = Standing.Over(ShutdownReport.Clean.Confirmed)
+        /** The usual end, shared: a connection whose end was clean costs no word for the report it keeps. */
+        val heardConfirmed = Standing.Heard(ShutdownReport.Clean.Confirmed)
     }
 }
 

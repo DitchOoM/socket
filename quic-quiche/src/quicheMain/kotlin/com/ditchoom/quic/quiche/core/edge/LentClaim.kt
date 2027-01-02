@@ -7,7 +7,7 @@ import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.quic.quiche.ToOnePeer
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -101,9 +101,15 @@ internal sealed interface Start {
  * Whoever lets go frees what it holds; each lets go once, so the channel is released exactly once.
  */
 @Published
-internal class LentClaim(
-    private val channel: AnyPeerDatagramChannel,
+internal class LentClaim private constructor(
+    private val giveBack: () -> Unit,
 ) {
+    /** The claim of a lent channel. */
+    constructor(channel: AnyPeerDatagramChannel) : this({ LentChannels.release(channel) })
+
+    /** The claim of a link the caller gave: it is free again when [giveBack] says so. */
+    constructor(link: com.ditchoom.io.datagram.DatagramLink, registry: GivenLinks) : this({ registry.release(link) })
+
     private val holder = AtomicReference<Holder>(Holder.Entry)
     private val released = CompletableDeferred<Unit>()
 
@@ -158,7 +164,7 @@ internal class LentClaim(
     }
 
     private fun release() {
-        LentChannels.release(channel)
+        giveBack()
         released.complete(Unit)
     }
 }

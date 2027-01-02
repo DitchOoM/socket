@@ -42,6 +42,16 @@ internal sealed interface StackSocket {
         val factory: BufferFactory,
         val drops: LentDrops = LentDrops(),
     ) : StackSocket
+
+    /**
+     * A link the caller made and keeps, which the loop reads and writes as it does its own: there is no pump and no copy between. [peer] is
+     * the one peer of a client, or [PeerKey.Unknown] for a server, which hears every peer.
+     */
+    class Given(
+        val link: GivenLink,
+        val peer: PeerKey,
+        val drops: LentDrops = LentDrops(),
+    ) : StackSocket
 }
 
 /** This socket's granted buffers, bound to [port], with what the kernel and its own io drop. */
@@ -52,6 +62,7 @@ internal fun StackSocket.hold(): ChannelHold =
     when (this) {
         is StackSocket.Linked -> ChannelHold.Owned
         is StackSocket.Lent -> ChannelHold.Lent(channel.claim, drops)
+        is StackSocket.Given -> ChannelHold.Lent(link.claim, drops)
     }
 
 /** What this socket's own io drops: counted for a lent channel, the kernel's alone otherwise. */
@@ -59,13 +70,14 @@ internal fun StackSocket.ioDrops(): IoDrops =
     when (this) {
         is StackSocket.Linked -> IoDrops.Kernel
         is StackSocket.Lent -> IoDrops.Lent(drops)
+        is StackSocket.Given -> IoDrops.Lent(drops)
     }
 
 /** Who owns this socket: the loop, or the caller who lent it. */
 internal fun StackSocket.ownership(): SocketOwnership =
     when (this) {
         is StackSocket.Linked -> SocketOwnership.Owned
-        is StackSocket.Lent -> SocketOwnership.Lent
+        is StackSocket.Lent, is StackSocket.Given -> SocketOwnership.Lent
     }
 
 /** Where a socket was bound, and the buffer sizes the operating system granted it. */
@@ -78,6 +90,7 @@ internal fun StackSocket.local(): PeerKey =
     when (this) {
         is StackSocket.Linked -> bound.local
         is StackSocket.Lent -> local
+        is StackSocket.Given -> link.local
     }
 
 internal fun StackSocket.granted(): Granted =
@@ -88,7 +101,7 @@ internal fun StackSocket.granted(): Granted =
                 // A Network.framework connection says nothing of its buffers: no sizes are reported for what the loop did not ask the kernel for.
                 is GrantedSocketBuffers.NotReported -> Granted.NotReported
             }
-        is StackSocket.Lent -> Granted.NotReported
+        is StackSocket.Lent, is StackSocket.Given -> Granted.NotReported
     }
 
 /** Closes a socket whose io never reached a loop: a setup that failed before its connection started. A lent one stays open. */
@@ -97,7 +110,7 @@ internal fun StackSocket.close() {
         is StackSocket.Linked -> {
             val _ = socket.opened.link.close()
         }
-        is StackSocket.Lent -> Unit
+        is StackSocket.Lent, is StackSocket.Given -> Unit
     }
 }
 
@@ -109,7 +122,7 @@ internal fun StackSocket.readiness(): Readiness =
                 is LinkWaits.Readiness, is LinkWaits.Channel -> Readiness.Polled
                 is LinkWaits.Callbacks, is LinkWaits.Completions -> Readiness.EveryPass
             }
-        is StackSocket.Lent -> Readiness.EveryPass
+        is StackSocket.Lent, is StackSocket.Given -> Readiness.EveryPass
     }
 
 /** An endpoint's links and the handles its loop's poller watches. */
@@ -137,4 +150,5 @@ internal fun StackSocket.ioOf(
             )
         }
         is StackSocket.Lent -> SocketIo(links(wake), SocketRefs(notPolledRef()) { notPolledRef() })
+        is StackSocket.Given -> SocketIo(links(wake), SocketRefs(notPolledRef()) { notPolledRef() })
     }

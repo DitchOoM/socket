@@ -8,6 +8,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test

@@ -48,9 +48,9 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TcpReply
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.udp.MulticastDatagramChannel
-import com.ditchoom.udp.OnePeerDatagramChannel
 
 // A consumer: it names every interface of :tcp, :udp, :io, :sans-io, :http-core, :http, :http1 and :http2 that only this library
 // implements, and compiles with no opt-in. This module is given no `Internal...Api` opt-in (see build.gradle.kts), so implementing one of

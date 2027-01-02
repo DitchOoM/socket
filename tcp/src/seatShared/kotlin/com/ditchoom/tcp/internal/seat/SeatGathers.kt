@@ -16,6 +16,7 @@ import com.ditchoom.io.loop.LoopClock
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.tcp.NoLimitReason
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportException
 import kotlin.concurrent.Volatile
 
@@ -146,6 +147,9 @@ internal class SeatGathers(
     private fun drive(budget: Int) {
         var left = budget
         while (true) {
+            // The link was ended for a message that is part out: nothing more goes to it. Its gather fails with the link, so the caller that
+            // gave up hears that a part of it is out, and no byte follows the part on a connection that is being reset.
+            if (cut) return writer.gatherFailed(TransportException(ClosedFault.WriteCancelledInFlight))
             if (left-- == 0) return handOff()
             val count = writer.stagedCount
             val first = writer.stagedFirst
@@ -221,8 +225,18 @@ internal class SeatGathers(
         for (i in 0 until count) sources[i] = null
     }
 
+    /**
+     * Set once a deadline passed on a write that is partly out ([takenCancelled]): the link ends, and the gather with it. It is read by whoever
+     * drives the gather next, which may be this very turn, since the sweep that ends the link runs between two calls of the gather.
+     */
+    @Volatile
+    private var cut = false
+
     /** A deadline passed on a write that is partly out: the link ends, which ends the gather. */
-    override fun takenCancelled() = loopSide.closeLink()
+    override fun takenCancelled() {
+        cut = true
+        loopSide.closeLink()
+    }
 
     /** A caller gave up on a write in a gather: the loop settles it when the gather is parked, else its owner does between its calls. */
     override fun abandoned(expired: Boolean) = loopSide.sweepSoon()

@@ -13,6 +13,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals

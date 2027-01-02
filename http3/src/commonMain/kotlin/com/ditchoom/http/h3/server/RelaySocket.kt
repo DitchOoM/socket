@@ -36,8 +36,8 @@ import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.DatagramSendOptions
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramSendOptions
 import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong

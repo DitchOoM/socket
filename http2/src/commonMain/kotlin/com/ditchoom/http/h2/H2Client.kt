@@ -415,7 +415,7 @@ public class H2Client(
     override fun verdict(link: Failure): Failure = this.link.verdict(link)
 
     /**
-     * The requests in flight that no response head has answered, in the words of [RequestUnfinished]: [RequestUnfinished.NotSent] while
+     * The requests in flight that no response head has answered, or whose content was still going out when the head came (an answer proves only the head), in the words of [RequestUnfinished]: [RequestUnfinished.NotSent] while
      * the request's own HEADERS never left, else [RequestUnfinished.SentNoAck] with the content bytes handed to the link. What a stream's
      * end already told its events (a GOAWAY's refused streams, a reset) is not listed again. Read on the lane, when the connection ends.
      */
@@ -423,7 +423,9 @@ public class H2Client(
         if (active == 0) return emptyList()
         val found = ArrayList<RequestUnfinished>()
         for (slot in slots) {
-            if (slot.id == 0 || slot.receive != Receive.Head) continue
+            if (slot.id == 0) continue
+            // An answered head proves only the head: a request whose content was still going out is owed, unless the server stopped it with its answer (an error status: [stopContent] makes the send side done).
+            if (slot.receive != Receive.Head && slot.send == Send.Done) continue
             found.add(
                 if (slot.send == Send.Head) {
                     RequestUnfinished.NotSent(slot.id.toLong())

@@ -18,7 +18,7 @@ build-apple.yaml|jvm-tests|*|macOS QUIC JVM legs (FFM, JDK 21 / JNI, JDK 21 / FF
 build-apple.yaml|kn-tests|tvOS simulator|same common tests as iOS: full run, all tests
 build-apple.yaml|kn-tests|watchOS simulator|same common tests as iOS: full run, all tests
 review.yaml|baseline-profile|*|Baseline profile on an emulator (about 20-30 min): a release makes it for real; the full run exercises the path
-review.yaml|build-windows|JFR ring|Windows JFR leg and JDK 21 leg (two jobs each) repeat the plain leg's tests: full run only
+review.yaml|build-windows|JFR ring|Windows JFR leg and JDK 21 leg (four jobs each) repeat the plain leg's tests: full run only
 review.yaml|build-windows|JDK 21|Windows JDK 21 leg: full run only
 review.yaml|quic-interop|every peer but quic-go|the quick run judges nothing and runs quic-go (server and client roles): the full run judges every peer
 review.yaml|quic-interop-native|*|native interop lanes wait for the macOS test binary link: full run only

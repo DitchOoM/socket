@@ -36,7 +36,7 @@ import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.asWriteException
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

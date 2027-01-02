@@ -12,8 +12,8 @@ import com.ditchoom.quic.quiche.core.edge.CoreDatagramChannel
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.OnePeerDatagramChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

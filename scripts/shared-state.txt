@@ -1,4 +1,4 @@
-# owed: 138
+# owed: 140
 #
 # Every class that holds state several threads see, and what shows that no order of threads breaks it (scripts/SharedStateCheck.java).
 # <module>/<File.kt>:<Class> modelled <Test.kt> [via <File.kt>] | reason <words> | owed
@@ -503,14 +503,14 @@ udp/ClaimLane.kt:Lane modelled SharedPortLanesLincheckTest.kt
 udp/ClaimLane.kt:Outbox modelled SharedPortLanesLincheckTest.kt via ClaimLane.kt
 udp/ClaimLane.kt:PortCore modelled SharedPortLanesLincheckTest.kt
 udp/ClaimLane.kt:SharedCounters modelled SharedPortLanesLincheckTest.kt via ClaimLane.kt
-udp/CutDatagrams.kt:CutDatagrams modelled CutDatagramsLincheckTest.kt
+socket/CutDatagrams.kt:CutDatagrams modelled CutDatagramsLincheckTest.kt
 udp/DarwinSourcePinning.kt:DarwinSourcePinning reason one immutable set swapped by compare-and-set; an address missed is checked again
 udp/DatagramWait.kt:EpollDatagramWait reason one reference: the receiver counts the loop in by compare-and-set, a close takes it by one exchange, and the one that comes second finds the other
 udp/DatagramWait.kt:RingDatagramWait reason one word that names the receive in flight: the ring's thread writes it as it submits, after it looked whether the channel closed, and the close's cancel reads it on that thread too
 udp/JdkDatagramLink.kt:JdkDatagramLink owed
 udp/LastOutHandoff.kt:LastOutHandoff modelled LastOutHandoffLincheckTest.kt
 udp/LinkLimit.kt:InterfaceLimits reason one immutable table replaced by compare-and-set; a loser reads the winner's
-udp/LinkOwned.kt:OwnedUdp reason one word gives the link to one party at a time, a call or an end; its place is stored before the app has the link, and an owner that ends takes it back itself
+socket/LinkOwned.kt:OwnedUdp reason one word gives the link to one party at a time, a call or an end; its place is stored before the app has the link, and an owner that ends takes it back itself
 udp/LinuxDatagramChannel.kt:LinuxDatagramChannelCore owed
 udp/NativeFirstDatagramEngine.kt:NativeFirstDatagramEngine reason one reference settled once by compare-and-set; a loser reads the winner's
 udp/NioDatagramChannel.kt:NioDatagramChannelCore owed
@@ -540,3 +540,6 @@ websocket/PushTransport.kt:Arrivals owed
 websocket/PushTransport.kt:PushKept owed
 websocket/PushTransport.kt:PushLane owed
 webtransport/BrowserDatagrams.kt:BrowserDatagrams owed
+socket/LinkedChannel.kt:LinkLane owed
+socket/LinkedChannel.kt:LinkedChannel owed
+quic-quiche/GivenLink.kt:GivenLink reason one word: a compare-and-set ends the link once, for whoever asks first; the claim it holds is LentClaim, modelled in LentClaimLincheckTest.kt

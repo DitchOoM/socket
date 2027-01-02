@@ -138,3 +138,8 @@ internal class QnetPinBindingTests {
         const val HANDLE = 0x1_0000_0064L
     }
 }
+
+/** The contract of a packet link of one's own, run on qnet's links (the loop waits on their descriptor). */
+internal class QnetDatagramLinkContractTests : UdpLinkContract() {
+    override val engine = nativeEngine()
+}

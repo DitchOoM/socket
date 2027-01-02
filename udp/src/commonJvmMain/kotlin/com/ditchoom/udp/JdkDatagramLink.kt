@@ -34,6 +34,7 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.loop.interruptPutAside
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.transport.datagram.close
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetSocketAddress

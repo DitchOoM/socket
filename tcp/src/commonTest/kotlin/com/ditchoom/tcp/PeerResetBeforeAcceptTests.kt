@@ -17,6 +17,7 @@ import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -73,8 +74,10 @@ abstract class PeerResetBeforeAcceptTests {
                     assertTrue(fact !is AcceptFailed, "the accept refused the connection: $fact")
                 }
             } finally {
-                serving.cancel()
+                // The connection ends when its handler has returned, which comes after the handler told the test what it saw: a test that
+                // ends before that ends with the connection still open, and a count of open sockets taken then counts it.
                 server.stopAccepting()
+                serving.cancelAndJoin()
             }
         }
 
@@ -105,8 +108,10 @@ abstract class PeerResetBeforeAcceptTests {
                 // by platform), never as the option the system refused on the way.
                 assertTrue("invalid argument" !in failure.toString().lowercase(), "the refused option reached the reason: $failure")
             } finally {
-                serving.cancel()
+                // The connection ends when its handler has returned, which comes after the handler told the test what it saw: a test that
+                // ends before that ends with the connection still open, and a count of open sockets taken then counts it.
                 server.stopAccepting()
+                serving.cancelAndJoin()
             }
         }
 

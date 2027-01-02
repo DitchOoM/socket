@@ -6,6 +6,11 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DropsWhatIsCut
+import com.ditchoom.transport.datagram.HopLimitPreference
+import com.ditchoom.transport.datagram.TellsWhenGone
 import com.ditchoom.udp.nw.socket_if_index
 import com.ditchoom.udp.nw.socket_if_ipv4_be
 import com.ditchoom.udp.nw.socket_mc_join

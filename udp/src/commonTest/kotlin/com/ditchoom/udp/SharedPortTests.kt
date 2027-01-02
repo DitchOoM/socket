@@ -31,6 +31,10 @@ import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.testkit.udp.lendAndFree
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch

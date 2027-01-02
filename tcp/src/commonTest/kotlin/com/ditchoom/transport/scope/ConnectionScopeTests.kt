@@ -679,6 +679,41 @@ class ConnectionScopeTests {
         }
 
     @Test
+    fun aCleanEndIsToldAsInfoWhetherConfirmedOrHandedOverAndOnlyAMissingOneAsAWarning() =
+        runTest(endWork) {
+            val warned = ArrayList<Any>()
+            val infos = ArrayList<Any>()
+            val atWarning =
+                config.observe(
+                    Scopes.Warning,
+                    Observer {
+                        if (it is ScopeItemEnded ||
+                            it is ScopeShutdownEnded
+                        ) {
+                            warned.add(it)
+                        }
+                    },
+                )
+            val atInfo = config.observe(Scopes.Info, Observer { if (it is ScopeItemEnded || it is ScopeShutdownEnded) infos.add(it) })
+
+            val clean = ConnectionScope(CoroutineScope(Job()), atWarning)
+            clean.hold(fake("confirmed"))
+            clean.hold(fake("handed", unseen = true))
+            assertIs<ShutdownReport.Clean.HandedOver>(clean.shutdown(Shutdown.Immediate))
+            assertEquals(emptyList(), warned, "a normal close (Confirmed or HandedOver) is not a warning, at the item or at the owner")
+
+            val missing = ConnectionScope(CoroutineScope(Job()), atWarning)
+            missing.hold(fake("lost", leaves = listOf("m" to Delivery.Undelivered.NotSent)))
+            assertIs<ShutdownReport.Incomplete>(missing.shutdown(Shutdown.Immediate))
+            assertEquals(2, warned.size, "one with something missing: the item and the owner's end are warnings: $warned")
+
+            val seenAtInfo = ConnectionScope(CoroutineScope(Job()), atInfo)
+            seenAtInfo.hold(fake("handed2", unseen = true))
+            seenAtInfo.shutdown(Shutdown.Immediate)
+            assertEquals(2, infos.size, "a watcher at Info still hears the clean end, item and owner: $infos")
+        }
+
+    @Test
     fun aShutdownThatHangsIsToldAsStillEnding() =
         runTest(endWork) {
             val told = CompletableDeferred<ScopeStillEnding>()

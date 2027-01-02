@@ -17,6 +17,7 @@ import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
@@ -100,7 +101,7 @@ object Repro {
                                     ClientTls.Plaintext,
                                     config = cfg.withConnectTimeout(5.seconds),
                                 ).fold({ c ->
-                                    if (how == "abort") c.abort() else c.close()
+                                    if (how == "abort") c.abort() else c.close(Shutdown.DEFAULT_WITHIN)
                                 }, { })
                         }
                     }
@@ -214,7 +215,7 @@ object Repro {
                         "#$i $res / $got"
                     },
             )
-            clients.forEach { it.close() }
+            clients.forEach { it.close(Shutdown.DEFAULT_WITHIN) }
             serving.cancel()
         }
     }

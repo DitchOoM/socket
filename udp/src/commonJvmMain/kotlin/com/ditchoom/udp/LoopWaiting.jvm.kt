@@ -19,6 +19,7 @@ import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.io.loop.selectedKeysOfThisRuntime
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime

@@ -11,6 +11,7 @@ import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.datagram.close
 
 /** The library this process loaded lays its blocks out otherwise than [Qn] says: an engine built from other sources than its library. */
 internal class QnetLayoutMismatch(

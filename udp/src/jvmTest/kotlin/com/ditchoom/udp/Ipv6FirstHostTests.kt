@@ -10,6 +10,7 @@ package com.ditchoom.udp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.datagram.close
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test

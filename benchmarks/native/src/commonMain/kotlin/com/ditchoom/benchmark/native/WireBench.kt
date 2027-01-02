@@ -39,8 +39,8 @@ import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

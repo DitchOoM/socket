@@ -1,9 +1,12 @@
 @file:MustUseReturnValues
 
-package com.ditchoom.udp
+@file:OptIn(ExperimentalIoApi::class)
+
+package com.ditchoom.transport.datagram
 
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.LocalAddress
@@ -11,7 +14,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 
 /**
- * A **connected** UDP socket (`connect()`ed to one peer): the one-peer [Datagrams]. What [UdpSocket.connect] returns.
+ * A **connected** UDP socket (`connect()`ed to one peer): the one-peer [Datagrams]. What `UdpSocket.connect` returns.
  *
  * Receiving, delivery facts, close and the never-waiting `send(payload)` are [Datagrams.OnePeer]'s. What UDP adds is the
  * control plane: [send] with [DatagramSendOptions] (ECN, DiffServ, don't-fragment, hop limit, source address), and [capabilities],
@@ -43,7 +46,7 @@ interface OnePeerDatagramChannel : Datagrams.OnePeer {
 
 /**
  * A **bound** UDP socket serving many peers (SFU, TURN, ICE, a server, multicast): the any-peer [Datagrams]. What
- * [UdpSocket.bind] and [UdpSocket.bindMulticast] return. Bound by construction, so [localAddress] is plainly non-null.
+ * `UdpSocket.bind` and `UdpSocket.bindMulticast` return. Bound by construction, so [localAddress] is plainly non-null.
  *
  * As [OnePeerDatagramChannel] for the control plane, the payload contract and the typed drops; here every send names its
  * destination, and fan-out to many peers is what the non-consuming cursor buys: send the same buffer to each [to] with no

@@ -9,6 +9,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Stack
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toKString

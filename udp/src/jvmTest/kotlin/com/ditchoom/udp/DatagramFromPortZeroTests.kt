@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
 import java.net.SocketAddress

@@ -24,7 +24,6 @@ import com.ditchoom.io.datagram.truncated
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
-import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.link.BatchDoesNotFit
 import com.ditchoom.quic.quiche.link.BatchNotEmpty
 import com.ditchoom.quic.quiche.link.BesideLink

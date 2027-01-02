@@ -14,6 +14,8 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking

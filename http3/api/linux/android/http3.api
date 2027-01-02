@@ -2598,11 +2598,11 @@ public final class com/ditchoom/http/h3/tunnel/UdpRelayAsk {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/tunnel/UdpRelayChannel : com/ditchoom/udp/AnyPeerDatagramChannel {
+public final class com/ditchoom/http/h3/tunnel/UdpRelayChannel : com/ditchoom/transport/datagram/AnyPeerDatagramChannel {
 	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitRoomFor-pBctZPI (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close ()V
-	public fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
+	public fun getCapabilities ()Lcom/ditchoom/transport/datagram/DatagramCapabilities;
 	public final fun getCounts ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelCounts;
 	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
 	public fun getInARow ()Lcom/ditchoom/io/chunk/InlineRun;
@@ -2612,7 +2612,7 @@ public final class com/ditchoom/http/h3/tunnel/UdpRelayChannel : com/ditchoom/ud
 	public fun isOpen ()Z
 	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
-	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/datagram/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -2748,11 +2748,11 @@ public final class com/ditchoom/http/h3/tunnel/UdpRelayUse$On : com/ditchoom/htt
 	public final fun withLimits (Lcom/ditchoom/http/h3/tunnel/UdpRelayLimits;)Lcom/ditchoom/http/h3/tunnel/UdpRelayUse$On;
 }
 
-public final class com/ditchoom/http/h3/tunnel/UdpTunnel : com/ditchoom/udp/OnePeerDatagramChannel {
+public final class com/ditchoom/http/h3/tunnel/UdpTunnel : com/ditchoom/transport/datagram/OnePeerDatagramChannel {
 	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitRoomFor-pBctZPI (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close ()V
-	public fun getCapabilities ()Lcom/ditchoom/udp/DatagramCapabilities;
+	public fun getCapabilities ()Lcom/ditchoom/transport/datagram/DatagramCapabilities;
 	public final fun getCounts ()Lcom/ditchoom/http/h3/tunnel/UdpTunnelCounts;
 	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
 	public fun getInARow ()Lcom/ditchoom/io/chunk/InlineRun;
@@ -2763,7 +2763,7 @@ public final class com/ditchoom/http/h3/tunnel/UdpTunnel : com/ditchoom/udp/OneP
 	public fun isOpen ()Z
 	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
-	public fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/datagram/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
 	public fun toString ()Ljava/lang/String;
 }
 

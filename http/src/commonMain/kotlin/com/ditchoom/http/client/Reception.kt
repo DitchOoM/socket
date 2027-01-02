@@ -757,7 +757,10 @@ internal class Reception(
         headSent: Boolean,
         contentSent: Long,
     ) {
-        if (!pool.isClosed || !admits(turn) || status != 0) return
+        if (!pool.isClosed || !admits(turn)) return
+        // An answer that came proves the head arrived, and no more: while the request's content was still going out, and the server had not told it to
+        // stop (its 413 did), the request is owed just the same.
+        if (status != 0 && (request === Sending.Ended || stopsRequestContent(status))) return
         owes = true
         owedHead = headSent
         owedContent = contentSent

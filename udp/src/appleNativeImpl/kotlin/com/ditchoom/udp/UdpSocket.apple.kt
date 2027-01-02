@@ -26,6 +26,8 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.UdpNotOpened
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.transport.notPut
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr

@@ -59,6 +59,8 @@ DatagramSend.Failed(error=DatagramSendError.OsError)	Unexpected	NotAsIs	Never	Ne
 DatagramSend.Failed(error=DatagramSendError.PlatformError)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
 DatagramSend.Failed(error=DatagramSendError.SourceAddressUnavailable(reason=SourceAddressRejection.NotAssigned))	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 DatagramSend.Failed(error=DatagramSendError.Transport)	Unexpected	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/WhenSafe/fast	same	Warning/Info/Problem
+DatagramsNotOpened.OwnerEnded	Stopped	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+DatagramsNotOpened.WaitNotServed	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 DeadlinePassed	TooSlow	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 EarlyDataRefused(change=QuicEarlyDataChange.ApplicationProtocol)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
 EarlyDataRefused(change=QuicEarlyDataChange.BidirectionalStreams)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning
@@ -830,6 +832,7 @@ QuicRejected(refusal=QuicRefusal.Option.MaxUdpPayload.TooLarge)	WrongCall	NotAsI
 QuicRejected(refusal=QuicRefusal.Option.MaxUdpPayload.TooSmall)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.NoApplicationProtocol)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Option.Trust.RootsNotRead)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+QuicRejected(refusal=QuicRefusal.Platform.LinkWaitNotServed)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativeAccessClosed)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.LinuxArm64)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 QuicRejected(refusal=QuicRefusal.Platform.NativesMissing.LinuxX64)	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem

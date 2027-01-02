@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import org.khronos.webgl.Uint8Array

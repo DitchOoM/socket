@@ -141,8 +141,9 @@ internal class NetworkClientRig(
 
     override suspend fun call(script: CallScript): CallRun {
         val got = CompletableDeferred<String>()
-        return withClient(script, got) { http, url ->
-            val side = ClientSide(http)
+        val headHeard = CompletableDeferred<Unit>()
+        return withClient(script, got, headHeard = headHeard) { http, url ->
+            val side = ClientSide(http, headHeard)
             val result = side.call(url, script)
             if (result is HttpResult.NotSent) error("not sent: ${result.why}")
             side.run(result, got.await(), buffersOut = 0)
@@ -187,6 +188,7 @@ internal class NetworkClientRig(
         script: CallScript,
         got: CompletableDeferred<String>,
         answersAfter: Job = Job().apply { complete() },
+        headHeard: CompletableDeferred<Unit> = CompletableDeferred(Unit),
         use: suspend (HttpClient, Url) -> R,
     ): R =
         connectionScope(net.config) {
@@ -198,9 +200,9 @@ internal class NetworkClientRig(
                         if (version ==
                             HttpVersion.Http2
                         ) {
-                            answerHttp2(owner, script, got, answersAfter)
+                            answerHttp2(owner, script, got, answersAfter, headHeard)
                         } else {
-                            answerHttp11(script, got, answersAfter)
+                            answerHttp11(script, got, answersAfter, headHeard)
                         }
                     }
                 val http: HttpClient = owner.httpClientOn(HttpSettings.Default.withVersions(Versions.Only(version)), net.reach)
@@ -217,6 +219,7 @@ internal class NetworkClientRig(
         script: CallScript,
         got: CompletableDeferred<String>,
         answersAfter: Job,
+        headHeard: CompletableDeferred<Unit>,
     ) {
         var request = ""
         readEach {
@@ -234,6 +237,8 @@ internal class NetworkClientRig(
             for ((i, piece) in script.body.withIndex()) {
                 if (script.end == ResponseEnd.CutMidBody && i == script.body.lastIndex) {
                     say(piece.take(1))
+                    // A reset makes the receiving system drop what the reader has not taken (macOS, Windows): the cut waits for the head to be heard.
+                    headHeard.await()
                     this@answerHttp11.abort()
                     return@readEach
                 }
@@ -250,6 +255,7 @@ internal class NetworkClientRig(
         script: CallScript,
         got: CompletableDeferred<String>,
         answersAfter: Job,
+        headHeard: CompletableDeferred<Unit>,
     ) {
         owner
             .serveHttp2(transport(net.config), net.server) {
@@ -262,6 +268,7 @@ internal class NetworkClientRig(
                     for ((i, piece) in script.body.withIndex()) {
                         if (script.end == ResponseEnd.CutMidBody && i == script.body.lastIndex) {
                             write { writeText(piece.take(1)) }.let { }
+                            headHeard.await()
                             throw Cut()
                         }
                         write { writeText(piece) }.let { }

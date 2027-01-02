@@ -8,6 +8,11 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DropsWhatIsCut
+import com.ditchoom.transport.datagram.HopLimitPreference
+import com.ditchoom.transport.datagram.TellsWhenGone
 import java.io.IOException
 import java.net.InetAddress
 import java.net.NetworkInterface

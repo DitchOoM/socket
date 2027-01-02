@@ -134,6 +134,12 @@ sealed interface QuicRefusal {
         data object NoQuic : Platform
 
         /**
+         * The link the caller gave is waited on in a way the loop cannot serve: QUIC runs over a link whose waits call the loop
+         * ([com.ditchoom.io.datagram.LinkWaits.Callbacks]); a link that waits on a descriptor or a channel of its own is one of ours.
+         */
+        data object LinkWaitNotServed : Platform
+
+        /**
          * The QUIC library of this JVM's host is not on the classpath. Add [artifact] of group `com.ditchoom` to the
          * runtime classpath, at the version of `quic`; or `quic-quiche-natives-all`, which brings every host's.
          * Only a desktop or server JVM: every other target carries its library.

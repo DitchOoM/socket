@@ -32,6 +32,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -285,6 +286,7 @@ internal abstract class LoopsCloseContract {
                     TransportConfig.Default.clocks.monotonic,
                     pool,
                     startThread = { name, body -> if (starts.incrementAndFetch() == 1) throw none else startLoopThread(name, body) },
+                    settlesOn = { it() },
                 )
             assertSame(none, assertFailsWith<IllegalStateException> { loops.host(NumberedEcho(1)) })
             assertEquals(0, loops.running)

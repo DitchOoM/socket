@@ -315,6 +315,7 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   expect "ring/machine: a line names free and compressed pages" "compressed=" "$m"
   expect "ring/machine: a line names the paging counters" "swapouts=" "$m"
   expect "ring/machine: a line names the load" "load=" "$m"
+  expect "ring/machine: a line names the busiest processes" "top=" "$m"
   expect "ring/machine: a line says how long it took" "took=" "$m"
   [ "$(printf '%s\n' "$m" | grep -c took=)" -ge 3 ] && ok "ring/machine: a line each interval, not one per snapshot of a held process" || bad "ring/machine: too few lines" "$m"
   kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""

@@ -30,6 +30,7 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.datagram.close
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

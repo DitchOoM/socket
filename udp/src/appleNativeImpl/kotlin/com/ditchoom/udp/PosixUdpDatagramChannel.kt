@@ -30,6 +30,14 @@ import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.End
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.CutDatagrams
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.DropsWhatIsCut
+import com.ditchoom.transport.datagram.SocketGone
+import com.ditchoom.transport.datagram.TellsWhenGone
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.nw.UDP_RECV_CUT
 import com.ditchoom.udp.nw.udp_recv_with_destination

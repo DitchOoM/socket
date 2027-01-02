@@ -21,11 +21,11 @@ import com.ditchoom.quic.quiche.ConnectedUdpOpener
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramSendOptions
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MAX_UDP_DATAGRAM_SIZE
-import com.ditchoom.udp.OnePeerDatagramChannel
 import kotlin.test.fail
 
 /** What [ScriptedConnectedUdpOpener] does with the route probe. The real socket is always served. */

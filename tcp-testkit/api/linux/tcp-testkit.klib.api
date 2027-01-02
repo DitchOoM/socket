@@ -40,6 +40,7 @@ abstract interface com.ditchoom.tcp.testkit.contract/TcpCloseRig { // com.ditcho
     abstract suspend fun breakTheConnection(com.ditchoom.tcp.testkit.contract/TcpPair) // com.ditchoom.tcp.testkit.contract/TcpCloseRig.breakTheConnection|breakTheConnection(com.ditchoom.tcp.testkit.contract.TcpPair){}[0]
     abstract suspend fun peerStopsTaking(com.ditchoom.tcp.testkit.contract/TcpPair) // com.ditchoom.tcp.testkit.contract/TcpCloseRig.peerStopsTaking|peerStopsTaking(com.ditchoom.tcp.testkit.contract.TcpPair){}[0]
     abstract suspend fun untilWritesAreStuck() // com.ditchoom.tcp.testkit.contract/TcpCloseRig.untilWritesAreStuck|untilWritesAreStuck(){}[0]
+    open suspend fun untilTheQueueIsFull(kotlinx.coroutines/Job, kotlin/Function0<kotlin/Long>) // com.ditchoom.tcp.testkit.contract/TcpCloseRig.untilTheQueueIsFull|untilTheQueueIsFull(kotlinx.coroutines.Job;kotlin.Function0<kotlin.Long>){}[0]
 
     // Targets: [js, wasmJs]
     abstract fun run(kotlin.coroutines/SuspendFunction2<kotlinx.coroutines/CoroutineScope, com.ditchoom.io.testkit.contract/ContractFactory<com.ditchoom.tcp.testkit.contract/TcpPair>, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpCloseRig.run|run(kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.CoroutineScope,com.ditchoom.io.testkit.contract.ContractFactory<com.ditchoom.tcp.testkit.contract.TcpPair>,kotlin.Unit>){}[0]
@@ -126,6 +127,8 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract : com.dit
     open val longMessage // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.longMessage|{}longMessage[0]
         open fun <get-longMessage>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.longMessage.<get-longMessage>|<get-longMessage>(){}[0]
 
+    open fun mayTellPeerResetAs(com.ditchoom.outcome/End): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.mayTellPeerResetAs|mayTellPeerResetAs(com.ditchoom.outcome.End){}[0]
+
     // Targets: [js, wasmJs]
     final fun aGracefulCloseDropsNoByteWrittenBeforeIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.tcp.testkit.contract/TcpBidiStreamContract.aGracefulCloseDropsNoByteWrittenBeforeIt|aGracefulCloseDropsNoByteWrittenBeforeIt(){}[0]
 
@@ -176,6 +179,7 @@ abstract class com.ditchoom.tcp.testkit.contract/TcpByteLinkContract : com.ditch
         open fun <get-copiesAllowed>(): kotlin/Int // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.copiesAllowed.<get-copiesAllowed>|<get-copiesAllowed>(){}[0]
 
     open fun mayAnswer(com.ditchoom.io/LetGo): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.mayAnswer|mayAnswer(com.ditchoom.io.LetGo){}[0]
+    open fun mayTellPeerResetAs(com.ditchoom.outcome/End): kotlin/Boolean // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.mayTellPeerResetAs|mayTellPeerResetAs(com.ditchoom.outcome.End){}[0]
     open suspend fun disposed() // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.disposed|disposed(){}[0]
     open suspend fun lateRig(): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.lateRig|lateRig(){}[0]
     open suspend fun rig(kotlin.collections/List<kotlin/String>): com.ditchoom.io.testkit/ByteLinkRig // com.ditchoom.tcp.testkit.contract/TcpByteLinkContract.rig|rig(kotlin.collections.List<kotlin.String>){}[0]
@@ -285,6 +289,7 @@ final class com.ditchoom.tcp.testkit.contract/RealEngineRig : com.ditchoom.tcp.t
 
     final suspend fun breakTheConnection(com.ditchoom.tcp.testkit.contract/TcpPair) // com.ditchoom.tcp.testkit.contract/RealEngineRig.breakTheConnection|breakTheConnection(com.ditchoom.tcp.testkit.contract.TcpPair){}[0]
     final suspend fun peerStopsTaking(com.ditchoom.tcp.testkit.contract/TcpPair) // com.ditchoom.tcp.testkit.contract/RealEngineRig.peerStopsTaking|peerStopsTaking(com.ditchoom.tcp.testkit.contract.TcpPair){}[0]
+    final suspend fun untilTheQueueIsFull(kotlinx.coroutines/Job, kotlin/Function0<kotlin/Long>) // com.ditchoom.tcp.testkit.contract/RealEngineRig.untilTheQueueIsFull|untilTheQueueIsFull(kotlinx.coroutines.Job;kotlin.Function0<kotlin.Long>){}[0]
     final suspend fun untilWritesAreStuck() // com.ditchoom.tcp.testkit.contract/RealEngineRig.untilWritesAreStuck|untilWritesAreStuck(){}[0]
 
     // Targets: [js, wasmJs]

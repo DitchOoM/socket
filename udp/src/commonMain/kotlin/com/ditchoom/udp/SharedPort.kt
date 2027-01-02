@@ -19,6 +19,8 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CoroutineScope
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

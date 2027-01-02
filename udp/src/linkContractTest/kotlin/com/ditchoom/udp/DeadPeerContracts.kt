@@ -22,6 +22,7 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

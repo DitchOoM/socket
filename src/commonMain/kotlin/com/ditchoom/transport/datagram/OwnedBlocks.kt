@@ -1,5 +1,6 @@
-package com.ditchoom.udp
+package com.ditchoom.transport.datagram
 
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -14,7 +15,8 @@ private enum class BlockEnding { Returned, Cancelled, Threw }
  * `OnThrow` says, and the throw goes on to the caller. The end is not itself cancellable: the caller's cancel leaves the block, and
  * this waits for the end, and for the system to have the socket back, no longer than that limit.
  */
-internal suspend fun <T, R> OwnedUdp.runBlock(
+@InternalSocketApi
+suspend fun <T, R> OwnedUdp.runBlock(
     value: T,
     block: suspend T.() -> R,
 ): R {

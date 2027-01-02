@@ -12,7 +12,6 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpWatch
-import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.linkDatagrams

@@ -17,6 +17,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.IdentityHashMap

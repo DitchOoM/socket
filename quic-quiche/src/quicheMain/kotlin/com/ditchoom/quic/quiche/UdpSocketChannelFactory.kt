@@ -13,7 +13,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.udp.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException

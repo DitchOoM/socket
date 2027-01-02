@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking

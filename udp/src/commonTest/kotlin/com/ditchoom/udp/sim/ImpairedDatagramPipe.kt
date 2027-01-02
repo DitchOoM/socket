@@ -30,9 +30,9 @@ import com.ditchoom.testkit.fault.Termination
 import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.udp.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay

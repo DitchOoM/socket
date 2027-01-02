@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.datagram.close
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

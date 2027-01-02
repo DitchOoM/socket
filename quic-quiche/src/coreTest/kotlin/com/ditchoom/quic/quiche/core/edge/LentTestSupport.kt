@@ -26,7 +26,7 @@ import com.ditchoom.quic.quiche.link.QuicClaim
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.udp.SharedPort
 import com.ditchoom.udp.Unclaimed
 import com.ditchoom.udp.share

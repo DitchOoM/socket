@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.End
 import com.ditchoom.tcp.testkit.contract.TcpBidiStreamContract
 
 /**
@@ -11,6 +12,8 @@ import com.ditchoom.tcp.testkit.contract.TcpBidiStreamContract
  * (asserted by `TcpTlsHalfCloseContractTests`), the one platform where the contract's half-close cannot hold.
  */
 class TcpTlsBidiStreamContractTests : TcpBidiStreamContract(pairs) {
+    override fun mayTellPeerResetAs(end: End): Boolean = super.mayTellPeerResetAs(end) || end.isWindowsWordForAReset()
+
     private companion object {
         val pairs = LoopbackPairs(tls = true)
     }

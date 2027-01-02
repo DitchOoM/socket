@@ -30,6 +30,7 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
@@ -111,7 +112,7 @@ open class TcpGatheredRoundTrip {
     @TearDown(Level.Trial)
     fun tearDown() {
         runBlocking {
-            client.close()
+            client.close(Shutdown.DEFAULT_WITHIN)
             server.stopAccepting()
         }
         serverScope.cancel()
@@ -159,7 +160,7 @@ open class TcpGatheredRoundTrip {
         } catch (_: Exception) {
             // Trial teardown closed the connection.
         } finally {
-            peer.close()
+            peer.close(Shutdown.DEFAULT_WITHIN)
         }
     }
 

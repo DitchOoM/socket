@@ -373,7 +373,8 @@ class AppleTlsCloseTests {
             withTlsServer(AppleTlsCloseTests::class, handler = { received.complete(countToTheEnd()) }) { port ->
                 val client = owned(port, TransportConfig.Default.leaked())
                 client.writeSevens(LARGE)
-                assertEquals(ShutdownReport.Clean.Confirmed, client.close(within = Shutdown.DEFAULT_WITHIN))
+                // Network.framework shows no acknowledgement counter: its records are out, and nobody sees them arrive.
+                assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(client.close(within = Shutdown.DEFAULT_WITHIN)).connections)
                 assertEquals(LARGE.toLong(), received.await())
             }
         }

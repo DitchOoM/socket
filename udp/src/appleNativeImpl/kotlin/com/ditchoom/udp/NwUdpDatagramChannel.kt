@@ -32,6 +32,13 @@ import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.datagram.CutDatagrams
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.DropsWhatIsCut
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.SocketGone
+import com.ditchoom.transport.datagram.TellsWhenGone
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.nw.nw_udp_send
 import kotlinx.cinterop.ByteVar

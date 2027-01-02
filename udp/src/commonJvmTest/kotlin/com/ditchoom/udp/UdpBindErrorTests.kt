@@ -7,6 +7,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.runBlocking
 import java.net.BindException
 import kotlin.test.AfterTest

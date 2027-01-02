@@ -14,7 +14,6 @@ import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
-import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.HandshakesTurnedAway

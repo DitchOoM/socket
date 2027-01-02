@@ -10,6 +10,7 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.Status
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
@@ -62,6 +63,7 @@ internal object Samples {
     /** What a part of these types is, whatever failure it is a part of: the failure's meaning does not hang on it. */
     private val given: Map<KClass<*>, Any> =
         mapOf(
+            LinkWaits::class to LinkWaits.Completions, // its other cases hold a live descriptor, channel or wake
             Dialed::class to dialed,
             Dialed.Endpoint::class to Dialed.Endpoint(address, Dial("example.test", 443)),
             SocketAddress::class to address,

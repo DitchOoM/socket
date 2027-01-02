@@ -644,12 +644,12 @@ abstract interface com.ditchoom.io.chunk/WriteTally { // com.ditchoom.io.chunk/W
 }
 
 abstract interface com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.datagram/DatagramLink|null[0]
-    abstract val capability // com.ditchoom.io.datagram/DatagramLink.capability|{}capability[0]
-        abstract fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.datagram/DatagramLink.capability.<get-capability>|<get-capability>(){}[0]
-    abstract val info // com.ditchoom.io.datagram/DatagramLink.info|{}info[0]
-        abstract fun <get-info>(): com.ditchoom.sansio/LinkInfo // com.ditchoom.io.datagram/DatagramLink.info.<get-info>|<get-info>(){}[0]
     abstract val waits // com.ditchoom.io.datagram/DatagramLink.waits|{}waits[0]
         abstract fun <get-waits>(): com.ditchoom.io.datagram/LinkWaits // com.ditchoom.io.datagram/DatagramLink.waits.<get-waits>|<get-waits>(){}[0]
+    open val capability // com.ditchoom.io.datagram/DatagramLink.capability|{}capability[0]
+        open fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.datagram/DatagramLink.capability.<get-capability>|<get-capability>(){}[0]
+    open val info // com.ditchoom.io.datagram/DatagramLink.info|{}info[0]
+        open fun <get-info>(): com.ditchoom.sansio/LinkInfo // com.ditchoom.io.datagram/DatagramLink.info.<get-info>|<get-info>(){}[0]
     open val pathEpoch // com.ditchoom.io.datagram/DatagramLink.pathEpoch|{}pathEpoch[0]
         open fun <get-pathEpoch>(): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.datagram/DatagramLink.pathEpoch.<get-pathEpoch>|<get-pathEpoch>(){}[0]
     open val roomWake // com.ditchoom.io.datagram/DatagramLink.roomWake|{}roomWake[0]
@@ -658,10 +658,10 @@ abstract interface com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.da
         open fun <get-sendWait>(): com.ditchoom.io.datagram/SendWait // com.ditchoom.io.datagram/DatagramLink.sendWait.<get-sendWait>|<get-sendWait>(){}[0]
 
     abstract fun close(): com.ditchoom.io.datagram/LinkClosed // com.ditchoom.io.datagram/DatagramLink.close|close(){}[0]
-    abstract fun forget(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/DatagramLink.forget|forget(com.ditchoom.io.datagram.PeerKey){}[0]
     abstract fun maxPayload(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.datagram/DatagramLink.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey){}[0]
     abstract fun receive(com.ditchoom.io.datagram/ReceiveRecords): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.datagram/DatagramLink.receive|receive(com.ditchoom.io.datagram.ReceiveRecords){}[0]
     abstract fun send(com.ditchoom.io.datagram/SendRecords): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.datagram/DatagramLink.send|send(com.ditchoom.io.datagram.SendRecords){}[0]
+    open fun forget(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/DatagramLink.forget|forget(com.ditchoom.io.datagram.PeerKey){}[0]
 }
 
 abstract interface com.ditchoom.io.datagram/DatagramMachine { // com.ditchoom.io.datagram/DatagramMachine|null[0]
@@ -3104,6 +3104,11 @@ final class com.ditchoom.io.datagram/LinkCapability { // com.ditchoom.io.datagra
         final fun <get-receive>(): com.ditchoom.io.datagram/ReceiveBatching // com.ditchoom.io.datagram/LinkCapability.receive.<get-receive>|<get-receive>(){}[0]
     final val send // com.ditchoom.io.datagram/LinkCapability.send|{}send[0]
         final fun <get-send>(): com.ditchoom.io.datagram/SendBatching // com.ditchoom.io.datagram/LinkCapability.send.<get-send>|<get-send>(){}[0]
+
+    final object Companion { // com.ditchoom.io.datagram/LinkCapability.Companion|null[0]
+        final val OneByOne // com.ditchoom.io.datagram/LinkCapability.Companion.OneByOne|{}OneByOne[0]
+            final fun <get-OneByOne>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.datagram/LinkCapability.Companion.OneByOne.<get-OneByOne>|<get-OneByOne>(){}[0]
+    }
 }
 
 final class com.ditchoom.io.datagram/LinkDialRefused : com.ditchoom.io.datagram/DatagramObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkDialRefused|null[0]
@@ -3848,6 +3853,26 @@ final value class com.ditchoom.io.chunk/MessageTurn { // com.ditchoom.io.chunk/M
     }
 }
 
+final value class com.ditchoom.io.datagram/Arrival { // com.ditchoom.io.datagram/Arrival|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.io.datagram/Arrival.<init>|<init>(kotlin.Int){}[0]
+
+    final val code // com.ditchoom.io.datagram/Arrival.code|{}code[0]
+        final fun <get-code>(): kotlin/Int // com.ditchoom.io.datagram/Arrival.code.<get-code>|<get-code>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/Arrival.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/Arrival.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.datagram/Arrival.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.io.datagram/Arrival.Companion|null[0]
+        final val Dropped // com.ditchoom.io.datagram/Arrival.Companion.Dropped|{}Dropped[0]
+            final fun <get-Dropped>(): com.ditchoom.io.datagram/Arrival // com.ditchoom.io.datagram/Arrival.Companion.Dropped.<get-Dropped>|<get-Dropped>(){}[0]
+        final val Got // com.ditchoom.io.datagram/Arrival.Companion.Got|{}Got[0]
+            final fun <get-Got>(): com.ditchoom.io.datagram/Arrival // com.ditchoom.io.datagram/Arrival.Companion.Got.<get-Got>|<get-Got>(){}[0]
+        final val Nothing // com.ditchoom.io.datagram/Arrival.Companion.Nothing|{}Nothing[0]
+            final fun <get-Nothing>(): com.ditchoom.io.datagram/Arrival // com.ditchoom.io.datagram/Arrival.Companion.Nothing.<get-Nothing>|<get-Nothing>(){}[0]
+    }
+}
+
 final value class com.ditchoom.io.datagram/DatagramWake { // com.ditchoom.io.datagram/DatagramWake|null[0]
     final val isIdle // com.ditchoom.io.datagram/DatagramWake.isIdle|{}isIdle[0]
         final fun <get-isIdle>(): kotlin/Boolean // com.ditchoom.io.datagram/DatagramWake.isIdle.<get-isIdle>|<get-isIdle>(){}[0]
@@ -4279,6 +4304,9 @@ final fun (com.ditchoom.buffer/ReadBuffer).com.ditchoom.io/copyRemainingTo(com.d
 final fun (com.ditchoom.io.datagram/PeerKey).com.ditchoom.io.datagram/endpoint(): com.ditchoom.io.datagram/PeerAddress // com.ditchoom.io.datagram/endpoint|endpoint@com.ditchoom.io.datagram.PeerKey(){}[0]
 final fun (com.ditchoom.io.datagram/ReceiveRecords).com.ditchoom.io.datagram/arrivedOn(kotlin/Int, com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/arrivedOn|arrivedOn@com.ditchoom.io.datagram.ReceiveRecords(kotlin.Int;com.ditchoom.io.datagram.PeerKey){}[0]
 final fun (com.ditchoom.io.datagram/ReceiveRecords).com.ditchoom.io.datagram/from(kotlin/Int, com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/from|from@com.ditchoom.io.datagram.ReceiveRecords(kotlin.Int;com.ditchoom.io.datagram.PeerKey){}[0]
+final fun (com.ditchoom.io.datagram/ReceiveRecords).com.ditchoom.io.datagram/got(kotlin/Int, kotlin/Int, kotlin/Int, com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/Arrival // com.ditchoom.io.datagram/got|got@com.ditchoom.io.datagram.ReceiveRecords(kotlin.Int;kotlin.Int;kotlin.Int;com.ditchoom.io.datagram.PeerKey){}[0]
+final fun (com.ditchoom.io.datagram/ReceiveRecords).com.ditchoom.io.datagram/receivedOf(kotlin/Int, kotlin/Boolean): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.datagram/receivedOf|receivedOf@com.ditchoom.io.datagram.ReceiveRecords(kotlin.Int;kotlin.Boolean){}[0]
+final fun (com.ditchoom.io.datagram/ReceiveRecords).com.ditchoom.io.datagram/tooLarge(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/Arrival // com.ditchoom.io.datagram/tooLarge|tooLarge@com.ditchoom.io.datagram.ReceiveRecords(com.ditchoom.io.datagram.PeerKey){}[0]
 final fun (com.ditchoom.io.datagram/ReceiveRecords).com.ditchoom.io.datagram/truncated(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.datagram/truncated|truncated@com.ditchoom.io.datagram.ReceiveRecords(com.ditchoom.io.datagram.PeerKey){}[0]
 final fun (com.ditchoom.io.datagram/SendMark).com.ditchoom.io.datagram/toEcn(): com.ditchoom.io.datagram/Ecn // com.ditchoom.io.datagram/toEcn|toEcn@com.ditchoom.io.datagram.SendMark(){}[0]
 final fun (com.ditchoom.io.message/MessageLink).com.ditchoom.io.message/asBytes(): com.ditchoom.io/ByteLink // com.ditchoom.io.message/asBytes|asBytes@com.ditchoom.io.message.MessageLink(){}[0]
@@ -4301,6 +4329,7 @@ final fun <#A: kotlin/Any?, #B: com.ditchoom.io/StreamCode> (com.ditchoom.io.mes
 final fun <#A: kotlin/Any?> (com.ditchoom.buffer.codec/Decoder<#A>).com.ditchoom.io.decode/decodedAs(kotlin/Any): #A // com.ditchoom.io.decode/decodedAs|decodedAs@com.ditchoom.buffer.codec.Decoder<0:0>(kotlin.Any){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.io.datagram/permissionRefusalOf(kotlin/Boolean, kotlin/Int): com.ditchoom.io.datagram/DatagramSendError.Fault // com.ditchoom.io.datagram/permissionRefusalOf|permissionRefusalOf(kotlin.Boolean;kotlin.Int){}[0]
 final fun com.ditchoom.io.datagram/pinRefusalOf(com.ditchoom.io.datagram/DatagramRefusal): com.ditchoom.io.datagram/DatagramRefusal.Pin // com.ditchoom.io.datagram/pinRefusalOf|pinRefusalOf(com.ditchoom.io.datagram.DatagramRefusal){}[0]
+final fun com.ditchoom.io.datagram/tookOf(kotlin/Int): com.ditchoom.io.datagram/SendResult.Took // com.ditchoom.io.datagram/tookOf|tookOf(kotlin.Int){}[0]
 final fun com.ditchoom.io.decode/threadAllocatedBytes(): kotlin/Long // com.ditchoom.io.decode/threadAllocatedBytes|threadAllocatedBytes(){}[0]
 final fun com.ditchoom.io.message/messageTooLarge(kotlin/Long, com.ditchoom.io.message/MessageLimit): com.ditchoom.outcome/TooLarge // com.ditchoom.io.message/messageTooLarge|messageTooLarge(kotlin.Long;com.ditchoom.io.message.MessageLimit){}[0]
 final fun com.ditchoom.io/ScopedSends(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.outcome/Outcome<kotlin/Unit, com.ditchoom.outcome/Failure>>): com.ditchoom.io/OneByOneSends // com.ditchoom.io/ScopedSends|ScopedSends(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.outcome.Outcome<kotlin.Unit,com.ditchoom.outcome.Failure>>){}[0]
@@ -4324,6 +4353,8 @@ final fun com.ditchoom.io/readFramedFailed(com.ditchoom.outcome/Failure): com.di
 final fun com.ditchoom.io/sendFailed(com.ditchoom.outcome/Failure): com.ditchoom.outcome/SendFailed // com.ditchoom.io/sendFailed|sendFailed(com.ditchoom.outcome.Failure){}[0]
 final fun com.ditchoom.io/transferFailed(com.ditchoom.outcome/Failure): com.ditchoom.outcome/TransferFailed // com.ditchoom.io/transferFailed|transferFailed(com.ditchoom.outcome.Failure){}[0]
 final fun com.ditchoom.io/writeFailed(com.ditchoom.outcome/Failure): com.ditchoom.outcome/WriteFailed // com.ditchoom.io/writeFailed|writeFailed(com.ditchoom.outcome.Failure){}[0]
+final inline fun (com.ditchoom.io.datagram/ReceiveRecords).com.ditchoom.io.datagram/receiveEach(kotlin/Function4<kotlin/Int, com.ditchoom.buffer/PlatformBuffer, kotlin/Int, kotlin/Int, com.ditchoom.io.datagram/Arrival>): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.datagram/receiveEach|receiveEach@com.ditchoom.io.datagram.ReceiveRecords(kotlin.Function4<kotlin.Int,com.ditchoom.buffer.PlatformBuffer,kotlin.Int,kotlin.Int,com.ditchoom.io.datagram.Arrival>){}[0]
+final inline fun (com.ditchoom.io.datagram/SendRecords).com.ditchoom.io.datagram/sendEach(kotlin/Function4<com.ditchoom.buffer/PlatformBuffer, kotlin/Int, kotlin/Int, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/RecordOutcome>): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.datagram/sendEach|sendEach@com.ditchoom.io.datagram.SendRecords(kotlin.Function4<com.ditchoom.buffer.PlatformBuffer,kotlin.Int,kotlin.Int,com.ditchoom.io.datagram.PeerKey,com.ditchoom.io.datagram.RecordOutcome>){}[0]
 final inline fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer, com.ditchoom.outcome/TransferFailed>).com.ditchoom.io.chunk/erased(): kotlin/Any // com.ditchoom.io.chunk/erased|erased@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer,com.ditchoom.outcome.TransferFailed>(){}[0]
 final inline fun (kotlinx.coroutines/CoroutineScope).com.ditchoom.io/startOwed(com.ditchoom.io/Droppable, kotlin.coroutines/CoroutineContext = ..., com.ditchoom.io/Begins, crossinline kotlin.coroutines/SuspendFunction0<kotlin/Unit>, crossinline kotlin/Function1<com.ditchoom.io/WorkEnd, kotlin/Unit>): kotlinx.coroutines/Job // com.ditchoom.io/startOwed|startOwed@kotlinx.coroutines.CoroutineScope(com.ditchoom.io.Droppable;kotlin.coroutines.CoroutineContext;com.ditchoom.io.Begins;kotlin.coroutines.SuspendFunction0<kotlin.Unit>;kotlin.Function1<com.ditchoom.io.WorkEnd,kotlin.Unit>){}[0]
 final inline fun (kotlinx.coroutines/CoroutineScope).com.ditchoom.io/startOwed(kotlin.coroutines/CoroutineContext = ..., com.ditchoom.io/Begins, crossinline kotlin.coroutines/SuspendFunction0<kotlin/Unit>, crossinline kotlin/Function1<com.ditchoom.io/WorkEnd, kotlin/Unit>): kotlinx.coroutines/Job // com.ditchoom.io/startOwed|startOwed@kotlinx.coroutines.CoroutineScope(kotlin.coroutines.CoroutineContext;com.ditchoom.io.Begins;kotlin.coroutines.SuspendFunction0<kotlin.Unit>;kotlin.Function1<com.ditchoom.io.WorkEnd,kotlin.Unit>){}[0]

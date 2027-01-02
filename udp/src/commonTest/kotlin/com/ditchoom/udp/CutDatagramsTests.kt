@@ -13,6 +13,7 @@ import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.datagram.CutDatagrams
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy

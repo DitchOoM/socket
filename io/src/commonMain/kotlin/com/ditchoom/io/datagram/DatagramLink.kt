@@ -31,11 +31,17 @@ import kotlin.jvm.JvmInline
  */
 @EngineApi
 interface DatagramLink {
-    /** What this link is, stated once when it opened: what it tells, what it obeys, how its socket reacts. Fixed for the life of the link. */
-    val info: LinkInfo
+    /**
+     * What this link is, stated once when it opened: what it tells, what it obeys, how its socket reacts. Fixed for the life of the link.
+     * The default, [LinkInfo.Nothing], is always true: it says nothing.
+     */
+    val info: LinkInfo get() = LinkInfo.Nothing
 
-    /** What one call of this link carries. Read each pass; it can only step down. */
-    val capability: LinkCapability
+    /**
+     * What one call of this link carries. Read each pass; it can only step down. The default, [LinkCapability.OneByOne], is always true:
+     * a link that does not batch carries one datagram per call.
+     */
+    val capability: LinkCapability get() = LinkCapability.OneByOne
 
     /** What the loop waits on to learn this link has something to do. */
     val waits: LinkWaits
@@ -73,8 +79,8 @@ interface DatagramLink {
     /** Receives what waits into [into]. Never blocks. */
     fun receive(into: ReceiveRecords): ReceiveResult
 
-    /** Nothing more will be sent to or expected from [peer]: a link that keeps state per peer drops it; others do nothing. */
-    fun forget(peer: PeerKey)
+    /** Nothing more will be sent to or expected from [peer]: a link that keeps state per peer drops it. The default keeps nothing, so does nothing. */
+    fun forget(peer: PeerKey) {}
 
     /** Closes the link: every socket it holds. */
     fun close(): LinkClosed
@@ -85,7 +91,13 @@ interface DatagramLink {
 class LinkCapability(
     val send: SendBatching,
     val receive: ReceiveBatching,
-)
+) {
+    @EngineApi
+    companion object {
+        /** One datagram per call, in both directions: what a link that does not batch carries. */
+        val OneByOne: LinkCapability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
+    }
+}
 
 /** How a link sends. */
 @EngineApi

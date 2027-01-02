@@ -12,6 +12,7 @@ import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.io.loop.pollHandle
+import com.ditchoom.transport.datagram.close
 
 /** The `qn_poller_*` calls, whichever binding carries them. */
 internal interface QnetPollerCalls {

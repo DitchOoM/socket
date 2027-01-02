@@ -22,6 +22,15 @@ import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.End
 import com.ditchoom.testkit.udp.CopiedDatagram
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.EcnPreference
+import com.ditchoom.transport.datagram.HopLimitPreference
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.Support
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.channels.Channel
 
 /**
@@ -140,12 +149,13 @@ internal class MemoryDatagramCore(
             } else {
                 Ecn.Unknown
             }
+        val asked = options.hopLimit
         val hopLimit =
             if ((capabilities[DatagramCapability.HopLimitSend] == Support.Present) &&
                 (capabilities[DatagramCapability.HopLimitReceive] == Support.Present) &&
-                options.hopLimit is HopLimitPreference.Hops
+                asked is HopLimitPreference.Hops
             ) {
-                HopLimit.of(options.hopLimit.value)
+                HopLimit.of(asked.value)
             } else {
                 HopLimit.Unknown
             }

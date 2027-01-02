@@ -7,6 +7,7 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlin.test.assertIs
 import kotlin.test.fail
 

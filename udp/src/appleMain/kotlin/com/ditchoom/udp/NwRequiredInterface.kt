@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 
 // In `appleMain`, not `appleNativeImpl`, so `:quic`'s own `quicheAppleMain` resolves it
 // from metadata — see AppleUdpShared.kt. No platform-width types here.

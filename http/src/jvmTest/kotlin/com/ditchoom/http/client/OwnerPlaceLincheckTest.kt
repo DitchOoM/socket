@@ -84,7 +84,38 @@ class LinkEndsAsItsOwnerAsksModel {
     @Validate
     fun theOwnerWasAnswered() {
         check(answered.get() === left) { "the owner was answered ${answered.get()}" }
-        check(real.over { left } === ShutdownReport.Clean.Confirmed) { "told a second time" }
+        check(
+            real.over {
+                ShutdownReport.Clean.Confirmed
+            } === left,
+        ) { "a later end must tell the first one's report again, not a claim of its own" }
+    }
+}
+
+/** The owner took the connection and asks for its end; the app's close comes at once. Both get the one report, and the leave is not heard (the owner's ask is). */
+class AppCloseAsTheOwnerAsksModel {
+    private val left = shutdownReportOf(HttpUnfinished(LinkNames.next("model"), UnfinishedWhy.Immediate, emptyList()))
+    private val heard = ConcurrentLinkedQueue<ShutdownReport>()
+    private val byOwner = AtomicReference<ShutdownReport>()
+    private val byApp = AtomicReference<ShutdownReport>()
+    private val real =
+        OwnerPlace().apply {
+            held {
+                heard.add(it)
+                false
+            }
+        }
+
+    @Operation(runOnce = true)
+    fun itsOwnerAsks() = byOwner.set(real.over { left })
+
+    @Operation(runOnce = true)
+    fun itsAppCloses() = byApp.set(real.over { ShutdownReport.Clean.Confirmed })
+
+    @Validate
+    fun bothHeardTheFirstReport() {
+        check(byOwner.get() === byApp.get()) { "the owner was answered ${byOwner.get()} and the app ${byApp.get()}" }
+        check(real.over { ShutdownReport.Clean.Confirmed } === byOwner.get()) { "a third end told another report" }
     }
 }
 
@@ -147,6 +178,16 @@ class OwnerPlaceLincheckTest {
                     thread { actor(LinkEndsAsItsOwnerAsksModel::itsLinkEnds) }
                 }
             }.check(LinkEndsAsItsOwnerAsksModel::class.java)
+
+    @Test
+    fun anAppCloseBesideTheOwnersAskTellsTheSameReport() =
+        options()
+            .addCustomScenario {
+                parallel {
+                    thread { actor(AppCloseAsTheOwnerAsksModel::itsOwnerAsks) }
+                    thread { actor(AppCloseAsTheOwnerAsksModel::itsAppCloses) }
+                }
+            }.check(AppCloseAsTheOwnerAsksModel::class.java)
 
     @Test
     fun aPlaceThatComesAfterTheEndIsLeft() =

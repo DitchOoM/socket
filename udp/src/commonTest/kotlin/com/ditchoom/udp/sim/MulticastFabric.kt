@@ -26,10 +26,10 @@ import com.ditchoom.testkit.udp.CopiedDatagram
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.lendAndFree
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramCapability
-import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.udp.HopLimitPreference
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.HopLimitPreference
 import com.ditchoom.udp.MulticastDatagramChannel
 import com.ditchoom.udp.MulticastInterface
 import com.ditchoom.udp.MulticastLoopback

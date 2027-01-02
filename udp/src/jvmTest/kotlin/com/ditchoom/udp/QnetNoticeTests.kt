@@ -22,6 +22,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.QnetCodes

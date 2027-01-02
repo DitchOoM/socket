@@ -252,6 +252,33 @@ internal suspend fun coreServeLent(
         stack = stack,
     )
 
+/** Serves on [link], which the caller gave and keeps: the server reads and writes it, never closes it. */
+internal suspend fun coreServeGiven(
+    link: GivenLink,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    factory: BufferFactory,
+    api: QuicheApi,
+    readPolicy: Deadline,
+    writePolicy: Deadline,
+    config: ServerConfig,
+    clock: LoopClock,
+    stack: NetStack,
+): CoreServer =
+    coreServe(
+        ServerPort.Given(link),
+        tls,
+        options,
+        factory,
+        api,
+        readPolicy,
+        writePolicy,
+        config,
+        { it },
+        clock = clock,
+        stack = stack,
+    )
+
 private suspend fun coreServe(
     port: ServerPort,
     tls: QuicTlsConfig,

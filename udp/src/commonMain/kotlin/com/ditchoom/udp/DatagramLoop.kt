@@ -6,6 +6,7 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.transport.datagram.close
 
 /**
  * One hosted machine on a loop it shares with others: the one door to it from other threads. The loop turns its [DatagramHost] when a link

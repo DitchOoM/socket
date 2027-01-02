@@ -31,6 +31,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult

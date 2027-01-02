@@ -70,8 +70,8 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.udp.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.udp.openUdp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable

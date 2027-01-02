@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The iOS simulator tests are three shards and the macosArm64 binaries two parts; nothing may fall between them. The shard with an unqualified
+# The iOS simulator tests are five shards (the HTTP modules two, the quiche module three, as slices) and the macosArm64 binaries two parts; nothing may fall between them. The shard with an unqualified
 # task leaves out exactly what the other two name, in its test tasks and in the binaries it links first; the macOS part without names runs what
 # the other does not.
 set -u
@@ -10,7 +10,7 @@ t = open(sys.argv[1]).read(); bad = []
 kn = re.search(r"\n  kn-tests:\n(.*?)(?=\n  [a-z0-9-]+:\n)", t, re.S)[1]
 sh = {m[0]: m[1] for m in re.findall(r'          - name: "(iOS simulator[^"]*)"\n((?:            [^\n]*\n)+)', kn)}
 qs = ["iOS simulator (quiche)", "iOS simulator (quiche 2)", "iOS simulator (quiche 3)"]
-if set(sh) != {"iOS simulator", "iOS simulator (http)", *qs}: bad.append(f"shards: {sorted(sh)}")
+if set(sh) != {"iOS simulator", "iOS simulator (http)", "iOS simulator (http 2)", *qs}: bad.append(f"shards: {sorted(sh)}")
 else:
     f = lambda n, k: re.search(r'%s: "([^"]*)"' % k, sh[n])[1].split()
     # The quiche module runs in three slices (quic-quiche/test-slices.txt): the same tasks, each slice once; only the first hands the binary on and saves.
@@ -22,9 +22,11 @@ else:
     if [bool(re.search(r"binaryArtifact:", sh[n])) for n in qs] != [True, False, False]: bad.append("only the first quiche slice hands the binary on")
     for key, task in (("tasks", "iosSimulatorArm64Test"), ("linkFirst", "linkDebugTestIosSimulatorArm64")):
         w = f("iOS simulator", key); left = [w[i + 1] for i, x in enumerate(w) if x == "-x"]
-        named = f("iOS simulator (quiche)", key) + f("iOS simulator (http)", key)  # the other two quiche slices repeat the first's
+        named = f("iOS simulator (quiche)", key) + f("iOS simulator (http)", key) + f("iOS simulator (http 2)", key)  # the other two quiche slices repeat the first's
         if w[0] != task or sorted(left) != sorted(named) or len(set(named)) != len(named): bad.append(f"{key}: left out and named differ: {sorted(set(left) ^ set(named))}")
         if any(not x.endswith(":" + task) for x in named): bad.append(f"{key}: a task of another kind")
+    for n in ("iOS simulator (http)", "iOS simulator (http 2)"):  # a shard links the binaries of the modules it runs
+        if [x.split(":iosSimulatorArm64Test")[0] for x in f(n, "tasks")] != [x.split(":linkDebugTestIosSimulatorArm64")[0] for x in f(n, "linkFirst")]: bad.append(f"{n}: links other modules than it runs")
 # The macOS binaries are linked in two parts (the job `link`): the part `quic` names its tasks, the part `rest` is unqualified minus those names.
 lk = re.search(r"\n  link:\n(.*?)(?=\n  [a-z0-9-]+:\n)", t, re.S)[1]
 parts = {m[0]: m[1] for m in re.findall(r'          - name: "([a-z]+)"\n((?:            [^\n]*\n)+)', lk.split("matrix:")[1].split("steps:")[0])}

@@ -8,6 +8,7 @@ import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import kotlin.concurrent.thread
@@ -62,5 +63,10 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
 
 /** The JDK engine's channel reports a peer's answer on the next send (Linux, macOS, Android), and a later send is refused. */
 internal class JdkEarlyRefusalTests : EarlyRefusalContract() {
+    override val engine = JdkDatagramEngine()
+}
+
+/** The contract of a packet link of one's own, run on the JDK engine's links. */
+internal class JdkDatagramLinkContractTests : UdpLinkContract() {
     override val engine = JdkDatagramEngine()
 }

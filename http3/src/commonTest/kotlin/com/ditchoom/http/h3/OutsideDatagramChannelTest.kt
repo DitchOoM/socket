@@ -3,7 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -16,7 +16,7 @@ abstract class OutsideChannel : AnyPeerDatagramChannel {
     override fun send(
         to: SocketAddress,
         payload: ReadBuffer,
-        options: com.ditchoom.udp.DatagramSendOptions,
+        options: com.ditchoom.transport.datagram.DatagramSendOptions,
     ): DatagramSend = DatagramSend.Sent
 }
 

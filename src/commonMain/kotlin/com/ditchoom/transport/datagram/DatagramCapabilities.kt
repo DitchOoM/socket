@@ -1,4 +1,6 @@
-package com.ditchoom.udp
+@file:OptIn(ExperimentalDatagramApi::class)
+
+package com.ditchoom.transport.datagram
 
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
@@ -139,7 +141,7 @@ sealed class DatagramCapability<T : Any>(
     /** Can stamp an ECN codepoint on outgoing datagrams ([DatagramSendOptions.ecn]). */
     data object EcnSend : DatagramCapability<Support>(0, "ecnSend", Support.Absent)
 
-    /** Can report the received ECN codepoint ([Datagram.ecn]). */
+    /** Can report the received ECN codepoint (`Datagram.ecn`). */
     data object EcnReceive : DatagramCapability<Support>(1, "ecnReceive", Support.Absent)
 
     /** Can set the DiffServ codepoint on outgoing datagrams ([DatagramSendOptions.dscp]). Advisory. */
@@ -154,10 +156,10 @@ sealed class DatagramCapability<T : Any>(
     /** Can set the outgoing TTL / hop limit ([DatagramSendOptions.hopLimit]). Advisory. */
     data object HopLimitSend : DatagramCapability<Support>(4, "hopLimitSend", Support.Absent)
 
-    /** Can report the received TTL / hop limit ([Datagram.hopLimit]). */
+    /** Can report the received TTL / hop limit (`Datagram.hopLimit`). */
     data object HopLimitReceive : DatagramCapability<Support>(5, "hopLimitReceive", Support.Absent)
 
-    /** Can report which local IP received a datagram ([Datagram.localAddress], IP_PKTINFO). */
+    /** Can report which local IP received a datagram (`Datagram.localAddress`, IP_PKTINFO). */
     data object LocalAddressReceive : DatagramCapability<Support>(6, "localAddressReceive", Support.Absent)
 
     /** Can pin the source local IP per send ([DatagramSendOptions.source], IP_PKTINFO). */

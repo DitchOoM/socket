@@ -14,7 +14,6 @@ import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.stream.UnscopedPeekApi
-import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.testshared.FixtureBuffers

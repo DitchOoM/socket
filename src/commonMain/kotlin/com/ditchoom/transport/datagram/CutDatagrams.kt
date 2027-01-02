@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
-package com.ditchoom.udp
+package com.ditchoom.transport.datagram
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.datagram.DatagramLayer
@@ -12,6 +12,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.after
 import com.ditchoom.sansio.tell
+import com.ditchoom.transport.InternalSocketApi
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -23,7 +24,8 @@ import kotlin.time.Duration.Companion.seconds
  * datagram link tells ([DatagramsTruncated]). A peer nobody chose decides how many there are, so they are summed: the first is told at
  * once, those of the next [TELL_EVERY] in one fact by the first after it, and what is left when the channel closes.
  */
-internal class CutDatagrams(
+@InternalSocketApi
+class CutDatagrams(
     private val room: ByteCount,
 ) {
     /** Who hears of them. */
@@ -85,6 +87,7 @@ internal class CutDatagrams(
 }
 
 /** A channel whose receive buffer a datagram may not fit in. Node's is none: it delivers every datagram whole. */
-internal interface DropsWhatIsCut {
+@InternalSocketApi
+interface DropsWhatIsCut {
     val cut: CutDatagrams
 }

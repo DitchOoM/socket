@@ -23,6 +23,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

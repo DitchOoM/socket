@@ -522,6 +522,8 @@ kotlin {
             implementation(project(":testkit"))
             // The sans-io test kit: the pump is driven by sessions over a link.
             implementation(project(":sans-io-testkit"))
+            // The sample packet link on a queue in memory: what `openDatagrams` is tried over.
+            implementation(project(":io-testkit"))
         }
         jsMain.dependencies {
             implementation(libs.kotlin.js)

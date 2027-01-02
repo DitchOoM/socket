@@ -18,6 +18,11 @@ internal sealed interface ClientRide {
     class Lent(
         val channel: LentChannel,
     ) : ClientRide
+
+    /** A link the caller made and keeps: the loop reads and writes it itself. It is never closed, never left, and never follows the network. */
+    class Given(
+        val link: GivenLink,
+    ) : ClientRide
 }
 
 /** Network.framework's path following on Apple's Kotlin/Native targets; the route's own address everywhere else. */

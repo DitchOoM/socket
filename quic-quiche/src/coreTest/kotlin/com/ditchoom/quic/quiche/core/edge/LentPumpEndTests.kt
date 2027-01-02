@@ -31,9 +31,9 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramSendOptions
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramSendOptions
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

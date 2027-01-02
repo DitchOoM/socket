@@ -34,6 +34,17 @@ import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.outcome.End
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.PlatformCode
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.CutDatagrams
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.DropsWhatIsCut
+import com.ditchoom.transport.datagram.EcnPreference
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.SocketGone
+import com.ditchoom.transport.datagram.SourceAddress
+import com.ditchoom.transport.datagram.TellsWhenGone
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT

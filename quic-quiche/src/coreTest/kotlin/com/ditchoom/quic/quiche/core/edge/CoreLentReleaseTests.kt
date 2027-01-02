@@ -30,7 +30,7 @@ import com.ditchoom.quic.quiche.currentThreadId
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart

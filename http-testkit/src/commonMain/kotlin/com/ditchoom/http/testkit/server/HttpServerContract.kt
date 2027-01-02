@@ -553,13 +553,15 @@ public class HttpServerContract(
      */
     public suspend fun aCopyIntoTheAnswerSendsEveryByteOnce() {
         val rows = CopySource.entries.flatMap { listOf(it to false, it to true) }
-        val asked = rows.iterator()
+        val asked = rows.withIndex().iterator()
         val copied = Channel<Outcome<ByteCount, Failure>>(Channel.UNLIMITED)
-        val responded = Channel<Responded>(Channel.UNLIMITED)
+        // By row, not in the order handlers return: a handler's return is not ordered by the client's next call.
+        val responded = rows.map { CompletableDeferred<Responded>() }
         serving({
-            val (source, lengthDeclared) = asked.next()
+            val (row, asking) = asked.next()
+            val (source, lengthDeclared) = asking
             val head = if (lengthDeclared) headOfLength(source.text.length) else head()
-            respond(head) { copied.send(source.reading { copy(it, this@respond) }) }.also { responded.send(it) }
+            respond(head) { copied.send(source.reading { copy(it, this@respond) }) }.also { responded[row].complete(it) }
         }) {
             for ((source, lengthDeclared) in rows) {
                 val row = "$source, length declared: $lengthDeclared"
@@ -574,12 +576,13 @@ public class HttpServerContract(
                 )
             }
         }
-        for ((source, _) in rows) {
+        for ((row, asking) in rows.withIndex()) {
+            val (source, lengthDeclared) = asking
             assertEquals(
                 source.text.length
                     .toLong(),
-                assertIs<Responded.Sent>(responded.receive()).bytes.inWholeBytes,
-                "$source: what was sent",
+                assertIs<Responded.Sent>(responded[row].await()).bytes.inWholeBytes,
+                "$source, length declared: $lengthDeclared: what was sent",
             )
         }
     }

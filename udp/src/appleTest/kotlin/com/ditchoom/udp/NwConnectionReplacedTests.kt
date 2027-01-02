@@ -34,6 +34,9 @@ import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.nw.nw_udp_create
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.TimeoutCancellationException

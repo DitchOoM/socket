@@ -313,7 +313,10 @@ class ConnectionScope private constructor(
         val report = shutdownReportOf(unfinished, unseen)
         current.store(ScopeState.Ended(report, ending.by))
         val took = (clock.now().raw - began.raw).nanoseconds
-        config.watch.tell(Scopes, Level.Warning) { ScopeShutdownEnded(at, unfinished.size, unseen, took) }
+        // Clean (Confirmed or HandedOver) is the normal end and is told as such; only a report with something missing is a warning.
+        config.watch.tell(Scopes, if (report is ShutdownReport.Clean) Level.Info else Level.Warning) {
+            ScopeShutdownEnded(at, unfinished.size, unseen, took)
+        }
         run.timers.cancel()
         tie.exchange(null)?.dispose()
         parent?.let { p -> inParent.load()?.let { p.leave(it) } }
@@ -380,7 +383,7 @@ class ConnectionScope private constructor(
                 CloseFailedUnfinished.end(owned.at, t)
             }
         table.finish(held)
-        config.watch.tell(Scopes, if (end is ShutdownReport.Clean.Confirmed) Level.Info else Level.Warning) {
+        config.watch.tell(Scopes, if (end is ShutdownReport.Clean) Level.Info else Level.Warning) {
             ScopeItemEnded(at, owned.at, end.unfinishedList.size, end.unseenCount, end.unfinishedList.firstOrNull()?.why)
         }
         tellUnfinished(end)

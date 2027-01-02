@@ -14,6 +14,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
 import kotlin.test.Test

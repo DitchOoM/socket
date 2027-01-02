@@ -6,7 +6,6 @@ import com.ditchoom.quic.quiche.core.edge.SocketRoutes
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
-import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.link.HeldLinks
 import com.ditchoom.quic.quiche.link.LinkLedger
 import com.ditchoom.quic.quiche.link.channelOf

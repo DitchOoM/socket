@@ -1,5 +1,6 @@
-package com.ditchoom.udp
+package com.ditchoom.transport.datagram
 
+import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -7,7 +8,8 @@ import kotlinx.coroutines.CompletableDeferred
  * socket is still held: by a receive that is on its way out, or by the loop that watched it. Whoever lets go last tells it here, once, and a
  * suspending close waits for it.
  */
-internal class SocketGone {
+@InternalSocketApi
+class SocketGone {
     private val told = CompletableDeferred<Unit>()
 
     val isGone: Boolean get() = told.isCompleted
@@ -21,6 +23,7 @@ internal class SocketGone {
 }
 
 /** A socket that says when the system has it back. One that does not is given back by its `close()` itself. */
-internal interface TellsWhenGone {
+@InternalSocketApi
+interface TellsWhenGone {
     val gone: SocketGone
 }

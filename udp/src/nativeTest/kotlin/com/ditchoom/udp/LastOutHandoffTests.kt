@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

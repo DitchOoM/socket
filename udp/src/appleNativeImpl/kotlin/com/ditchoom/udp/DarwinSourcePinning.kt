@@ -9,6 +9,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.datagram.DatagramSendError
 import com.ditchoom.io.datagram.SourceAddressRejection
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.SourceAddress
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.MemScope
 import kotlinx.cinterop.UByteVar
@@ -31,7 +32,7 @@ import platform.posix.socket
 import kotlin.concurrent.AtomicReference
 
 /**
- * How a Darwin POSIX UDP socket leaves from the source a send names ([com.ditchoom.udp.DatagramSendOptions.source]).
+ * How a Darwin POSIX UDP socket leaves from the source a send names ([com.ditchoom.transport.datagram.DatagramSendOptions.source]).
  *
  * The source rides a control message: `IP_PKTINFO` (`ipi_spec_dst`) for an IPv4 destination —
  * including an IPv4-mapped one on a dual-stack socket, where an `IPV6_PKTINFO` is ignored — and

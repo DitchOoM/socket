@@ -6,6 +6,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test

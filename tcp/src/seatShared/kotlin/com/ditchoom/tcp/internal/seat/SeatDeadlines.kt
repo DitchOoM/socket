@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -20,7 +20,8 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 /**
@@ -79,13 +80,15 @@ internal class WriteDeadlineExpired(
     val left: Long,
 ) : StacklessFailure()
 
-/** Whether a timed write's deadline fired. */
-private sealed interface WriteExpiry {
-    data object NotExpired : WriteExpiry
+/** What a timed write's caller was told, and so who told it: the first to set it answers, and nobody after. */
+internal sealed interface WriteAnswer {
+    data object NotYet : WriteAnswer
 
-    class Fired(
-        val stall: LocalStall,
-    ) : WriteExpiry
+    /** The write's own end, done or failed. */
+    data object ByTheWrite : WriteAnswer
+
+    /** The deadline, which fell due first. */
+    data object ByTheDeadline : WriteAnswer
 }
 
 /**
@@ -93,7 +96,7 @@ private sealed interface WriteExpiry {
  * deadline node. The deadline runs [run] on the loop, which fails the waiting caller; the write is then given up like a
  * cancelled one (a queued write is skipped, one in a gather closes the link).
  */
-private class TimedWrite(
+internal class TimedWrite(
     override val buffer: ReadBuffer,
     private val resume: WriterResume,
     private val stall: () -> LocalStall,
@@ -102,18 +105,25 @@ private class TimedWrite(
     lateinit var cont: CancellableContinuation<Unit>
     lateinit var node: DeadlineNode
 
-    @Volatile
-    var expiry: WriteExpiry = WriteExpiry.NotExpired
+    /** One word for both sides: the write may end on its owner's thread in the moment the deadline falls due on the loop's. */
+    private val answer = AtomicReference<WriteAnswer>(WriteAnswer.NotYet)
 
     init {
         arm()
     }
 
-    override val callerGaveUp: Boolean get() = cont.isCancelled || expiry is WriteExpiry.Fired
+    override val callerGaveUp: Boolean get() = cont.isCancelled || answer.load() === WriteAnswer.ByTheDeadline
 
-    override fun written() = resume.resume(cont, Result.success(Unit))
+    override fun written() = tell(WriteAnswer.ByTheWrite, Result.success(Unit))
 
-    override fun failed(cause: Throwable) = resume.resume(cont, Result.failure(cause))
+    override fun failed(cause: Throwable) = tell(WriteAnswer.ByTheWrite, Result.failure(cause))
+
+    private fun tell(
+        who: WriteAnswer,
+        result: Result<Unit>,
+    ) {
+        if (answer.compareAndSet(WriteAnswer.NotYet, who)) resume.resume(cont, result)
+    }
 
     /** Takes the deadline back, if the write waited long enough to make one. */
     fun disarm() {
@@ -122,9 +132,7 @@ private class TimedWrite(
 
     /** Loop thread: the deadline fell due. */
     override fun run() {
-        val fired = WriteExpiry.Fired(stall())
-        expiry = fired
-        resume.resume(cont, Result.failure(WriteDeadlineExpired(fired.stall, left = 0)))
+        tell(WriteAnswer.ByTheDeadline, Result.failure(WriteDeadlineExpired(stall(), left = 0)))
     }
 }
 

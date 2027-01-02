@@ -17,6 +17,7 @@ import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test

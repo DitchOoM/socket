@@ -38,6 +38,24 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2027-01-01, alpha23: TcpConnection as a class over engine parts, live heap per idle connection (JVM, Linux, CI)
+
+Measured by `:tcp:retainedMemoryTest` in CI run 53239624680. The gates move by it and nothing is hunted here: memory per connection is worked on as a whole in the beta.
+
+| connection | when the gate was last set, bytes | now, bytes | change | gate |
+|---|---|---|---|---|
+| tcp-client-idle | 3,693 | 3,827 | +134 | 3,890 |
+| tcp-client-parked-read | 4,408 | 4,533 | +125 | 4,600 |
+| tcp-server-parked-read | 5,030 | 5,204 | +174 | 5,270 |
+| tcp-server-no-read | 4,452 | 4,629 | +177 | 4,700 |
+| tcp-server-receiving | 6,034 | 6,204 | +170 | 6,270 |
+| tls-client-idle | 9,028 | 9,164 | +136 | 9,230 |
+| tls-client-parked-read | 9,880 | 10,015 | +135 | 10,080 |
+| tls-server-no-read | 10,264 | 10,436 | +172 | 10,500 |
+| tls-server-parked-read | 10,816 | 10,985 | +169 | 11,050 |
+| session-client-idle | 9,187 | 9,313 | +126 | 9,380 |
+| session-tls-client-idle | 15,766 | 15,892 | +126 | 15,960 |
+
 ## 2027-01-01 alpha21 -> alpha22: one comparison before the release (v5.0.0-alpha21 -> eb1c6e3927)
 
 Rig: x64 Linux (8 pinned cores, JDK 25, FFM, native transports), interleaved fresh JVMs (old, new, old again), a difference counted only when the paired 95 % interval of

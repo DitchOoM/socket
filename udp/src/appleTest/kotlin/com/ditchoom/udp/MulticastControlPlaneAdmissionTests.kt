@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.HopLimitPreference
 import com.ditchoom.udp.nw.socket_mc_set_ttl
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.UIntVar

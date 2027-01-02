@@ -43,9 +43,9 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.udp.Rfc9443Claims
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.Unclaimed
 import com.ditchoom.udp.share

@@ -16,8 +16,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.contract.negotiated
 import com.ditchoom.io.write
-import com.ditchoom.outcome.End
-import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -499,6 +497,8 @@ class EndingsGiveRunsBackTests {
 
     private suspend fun <S> Outcome<S, StreamNotOpened>.opened(): S = getOrElse { fail("no stream: $it") }
 
+    private suspend fun QuicConnection.openUnlessIdledOut(): QuicStream? = open().openedUnlessIdledOut()
+
     private suspend fun QuicConnection.echoOnce() {
         val s = open().opened()
         s.say(PAYLOAD)
@@ -511,11 +511,7 @@ class EndingsGiveRunsBackTests {
      * It ended as its row says, only earlier, and its runs are counted like the others'. Every other reason for no stream fails.
      */
     private suspend fun QuicConnection.echoUnlessIdledOut() {
-        val s =
-            open().getOrElse {
-                if (it is StreamNotOpened.ConnectionEnded && it.end == End.Lost(LossKind.IdleTimeout)) return
-                fail("no stream: $it")
-            }
+        val s = openUnlessIdledOut() ?: return
         s.sayAnyway(PAYLOAD)
         s.hear(PAYLOAD)
         s.closeWrite().let { }
@@ -787,7 +783,8 @@ class EndingsGiveRunsBackTests {
             onServer("bulk transfer cut off in the middle", options = shortIdle.forServer()) { port, _ ->
                 val c = env.dial(port)
                 env.unread(c)
-                val s = c.open().opened()
+                // The server's idle timeout is a second, and the connection has it from the handshake: a client that stood still for that long has no stream.
+                val s = c.openUnlessIdledOut() ?: return@onServer c.abort(QuicAppErrorCode(0))
                 val heard = CompletableDeferred<Unit>()
                 val reader = launch { s.hear(Int.MAX_VALUE) }
                 val writer =

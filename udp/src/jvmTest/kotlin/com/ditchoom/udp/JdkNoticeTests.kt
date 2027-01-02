@@ -25,6 +25,7 @@ import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.net.InetSocketAddress

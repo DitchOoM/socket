@@ -37,7 +37,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.DatagramSendOptions
+import com.ditchoom.transport.datagram.DatagramSendOptions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame

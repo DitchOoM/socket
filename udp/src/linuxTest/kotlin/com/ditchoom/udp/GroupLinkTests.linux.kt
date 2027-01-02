@@ -12,6 +12,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Via
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.datagram.close
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.get
 import kotlinx.cinterop.toKString

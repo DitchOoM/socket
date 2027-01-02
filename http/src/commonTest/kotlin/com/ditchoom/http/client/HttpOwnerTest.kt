@@ -93,6 +93,62 @@ class HttpOwnerTest {
             assertTrue(call.await().fold({ false }, { true }), "the caller answers with a failure, not a hang")
         }
 
+    /** The owner took the client and waits for its call; the app's close gets in first. The owner's sum keeps what that first end left, once. */
+    @Test
+    fun anAppCloseThatWinsWhileTheOwnerEndsTheClientLeavesTheOwnerTheSameReportNotConfirmed() =
+        runTest {
+            val o = Origin(config = testConfig())
+            val call = async { o.post("/a", "hello") }
+            runCurrent()
+            o.open().requestLine()
+            val owners = async { o.owner.shutdown(Shutdown.Graceful()) }
+            runCurrent()
+            assertFalse(owners.isCompleted, "the owner waits for the call under way")
+            val app = o.http.shutdown(Shutdown.Immediate)
+            val first = unfinishedOf(app)
+            assertIs<RequestUnfinished.SentNoAck>(first.requests.single())
+            val owner = unfinishedOf(owners.await())
+            assertEquals(
+                first.requests.map { it.id },
+                owner.requests.map { it.id },
+                "the owner's sum has what the first end left, and not a Confirmed",
+            )
+            assertSame(app, o.http.shutdown(Shutdown.Graceful()), "and a later close of the app's")
+            assertTrue(call.await().fold({ false }, { true }))
+        }
+
+    /** A response head proves only the head: a request whose content is still going out when the end cuts it is owed. */
+    @Test
+    fun aRequestAnsweredBeforeItsContentWasSentWholeIsStillOwedWhenTheEndCutsIt() =
+        runTest {
+            val o = Origin(config = testConfig())
+            val call = async { o.post("/a", "x".repeat(4000)) }
+            runCurrent()
+            val link = o.net.open(200)
+            link.requestLine()
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\n")
+            runCurrent()
+            val unfinished = unfinishedOf(o.http.shutdown(Shutdown.Immediate))
+            val sent = assertIs<RequestUnfinished.SentNoAck>(unfinished.requests.single())
+            assertEquals(0L, assertIs<BodySent.Counted>(sent.bodySent).bytes.inWholeBytes)
+            call.await()
+        }
+
+    /** The server told the client to stop sending (its 413): the rest of the content is not owed. */
+    @Test
+    fun aRequestWhoseContentTheServerStoppedWithItsAnswerIsNotOwed() =
+        runTest {
+            val o = Origin(config = testConfig())
+            val call = async { o.post("/a", "x".repeat(4000)) }
+            runCurrent()
+            val link = o.net.open(200)
+            link.requestLine()
+            link.feed("HTTP/1.1 413 Content Too Large\r\ncontent-length: 10\r\n\r\n")
+            runCurrent()
+            assertIs<ShutdownReport.Clean>(o.http.shutdown(Shutdown.Immediate))
+            call.await()
+        }
+
     @Test
     fun aRequestWhoseConnectionNeverCameUpIsNotSent() =
         runTest {

@@ -9,8 +9,6 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Unfinished
-import com.ditchoom.transport.NotBound
-import com.ditchoom.transport.NotOpened
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -78,7 +76,7 @@ sealed interface ShutdownReport {
     /** Nothing is known to be missing. Match `is ShutdownReport.Clean` for "nothing missing" and the leaf for how sure. */
     sealed interface Clean : ShutdownReport {
         /**
-         * Everything arrived and this end saw it: TCP with a readable acknowledgement counter, QUIC's acknowledgements, an HTTP
+         * Everything arrived at the peer's system and this end saw it (its kernel acknowledged the bytes; that is not the peer's application having read them): TCP with a readable acknowledgement counter, QUIC's acknowledgements, an HTTP
          * connection or client whose every request got its answer, a datagram channel that sent nothing.
          */
         data object Confirmed : Clean
@@ -97,8 +95,8 @@ sealed interface ShutdownReport {
     }
 
     /**
-     * Something IS missing: [unfinished] is never empty (only [shutdownReportOf] makes one, and only from a non-empty list). [unseen] counts, beside it, the connections whose last bytes the system
-     * took where nobody can see whether they arrived.
+     * Something IS missing: [unfinished] is never empty (only [shutdownReportOf] makes one, and only from a non-empty list).
+     * [unseen] counts, beside the entries, the connections whose last bytes the system took and whose arrival nobody can see.
      */
     @Value
     class Incomplete internal constructor(

@@ -8,6 +8,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ChannelWait
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.QnetCodes

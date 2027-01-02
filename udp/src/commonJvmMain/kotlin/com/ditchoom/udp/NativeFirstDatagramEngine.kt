@@ -18,6 +18,7 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetLoadRefusal
 import java.util.concurrent.atomic.AtomicBoolean

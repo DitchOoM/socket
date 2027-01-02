@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals

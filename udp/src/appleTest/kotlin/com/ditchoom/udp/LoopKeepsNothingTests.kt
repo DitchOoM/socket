@@ -22,6 +22,7 @@ import com.ditchoom.testshared.growthOf
 import com.ditchoom.testshared.isGone
 import com.ditchoom.testshared.putAsideBy
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers

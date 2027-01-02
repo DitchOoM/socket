@@ -789,6 +789,46 @@ public final class com/ditchoom/io/testkit/contract/WholeMessagesKt {
 	public static synthetic fun writeMessage-Busm098$default (Lcom/ditchoom/io/ByteOut;CJLcom/ditchoom/io/testkit/contract/MessageShape;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public abstract class com/ditchoom/io/testkit/datagram/DatagramLinkContract {
+	public fun <init> ()V
+	public final fun aCloseWakesWhatWaits ()V
+	public final fun aWakeComesBeforeWhileAndAfterWeAsk ()V
+	public final fun anArrivalLargerThanTheSlotIsDroppedAndCounted ()V
+	public final fun nothingIsTouchedAfterTheClose ()V
+	protected abstract fun rig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun roomComesAgainAfterNoRoom ()V
+	public final fun theEndIsToldOnce ()V
+}
+
+public abstract interface class com/ditchoom/io/testkit/datagram/DatagramLinkRig {
+	public abstract fun arrive (I)V
+	public fun dispose ()V
+	public fun getCloseWakesItself ()Z
+	public abstract fun getLink ()Lcom/ditchoom/io/datagram/DatagramLink;
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public abstract fun getNews ()Lcom/ditchoom/io/testkit/datagram/LinkNews;
+	public fun getRoom ()Lcom/ditchoom/io/testkit/datagram/RoomControl;
+	public abstract fun peerTook ()I
+}
+
+public final class com/ditchoom/io/testkit/datagram/DatagramLinkRig$DefaultImpls {
+	public static fun dispose (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;)V
+	public static fun getCloseWakesItself (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;)Z
+	public static fun getMemory (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;)Lcom/ditchoom/buffer/BufferFactory;
+	public static fun getRoom (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;)Lcom/ditchoom/io/testkit/datagram/RoomControl;
+}
+
+public final class com/ditchoom/io/testkit/datagram/DatagramLinkRules {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/DatagramLinkRules;
+	public final fun anArrivalLargerThanTheSlot (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun closeWakesWhatWaits (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun drain (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/DatagramInbox;)Ljava/util/List;
+	public final fun nothingIsTouchedAfterClose (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun roomAgain (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun theEndIsToldOnce (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun wakes (Lcom/ditchoom/io/testkit/datagram/DatagramLinkRig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/io/testkit/datagram/Fate {
 }
 
@@ -845,6 +885,102 @@ public abstract interface class com/ditchoom/io/testkit/datagram/Impairment {
 
 public final class com/ditchoom/io/testkit/datagram/Impairment$Companion {
 	public final fun getClean ()Lcom/ditchoom/io/testkit/datagram/Impairment;
+}
+
+public abstract interface class com/ditchoom/io/testkit/datagram/LinkNews {
+	public static final field Companion Lcom/ditchoom/io/testkit/datagram/LinkNews$Companion;
+	public abstract fun after-8Mi8wO0 (IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun told ()I
+}
+
+public final class com/ditchoom/io/testkit/datagram/LinkNews$Companion {
+	public final fun of (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/testkit/datagram/LinkNews;
+}
+
+public final class com/ditchoom/io/testkit/datagram/MemoryDatagramLink : com/ditchoom/io/datagram/DatagramLink {
+	public static final field Companion Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Companion;
+	public final fun arrive (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
+	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
+	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
+	public fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
+	public final fun getLife ()Lcom/ditchoom/io/testkit/datagram/MemoryLinkLife;
+	public fun getPathEpoch-kroWggw ()I
+	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
+	public fun getSendWait ()Lcom/ditchoom/io/datagram/SendWait;
+	public fun getWaits ()Lcom/ditchoom/io/datagram/LinkWaits;
+	public fun maxPayload-3wCwBdA (Lcom/ditchoom/io/datagram/PeerKey;)I
+	public fun receive (Lcom/ditchoom/io/datagram/ReceiveRecords;)Lcom/ditchoom/io/datagram/ReceiveResult;
+	public fun send (Lcom/ditchoom/io/datagram/SendRecords;)Lcom/ditchoom/io/datagram/SendResult;
+	public final fun sentByUs ()I
+	public final fun takeSent ()I
+	public final fun waiting ()I
+}
+
+public final class com/ditchoom/io/testkit/datagram/MemoryDatagramLink$Companion {
+	public final fun pair (IILcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;)Lkotlin/Pair;
+	public static synthetic fun pair$default (Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Companion;IILcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;ILjava/lang/Object;)Lkotlin/Pair;
+}
+
+public final class com/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault : java/lang/Enum {
+	public static final field ForgetsRoom Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;
+	public static final field ForgetsToWake Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;
+	public static final field None Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;
+	public static final field TouchesAfterClose Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;
+	public static fun values ()[Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;
+}
+
+public final class com/ditchoom/io/testkit/datagram/MemoryDatagramRig : com/ditchoom/io/testkit/datagram/DatagramLinkRig {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;I)V
+	public synthetic fun <init> (Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink$Fault;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun arrive (I)V
+	public fun dispose ()V
+	public fun getCloseWakesItself ()Z
+	public synthetic fun getLink ()Lcom/ditchoom/io/datagram/DatagramLink;
+	public fun getLink ()Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink;
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun getNews ()Lcom/ditchoom/io/testkit/datagram/LinkNews;
+	public fun getRoom ()Lcom/ditchoom/io/testkit/datagram/RoomControl;
+	public fun peerTook ()I
+}
+
+public abstract interface class com/ditchoom/io/testkit/datagram/MemoryLinkLife {
+}
+
+public final class com/ditchoom/io/testkit/datagram/MemoryLinkLife$Closed : com/ditchoom/io/testkit/datagram/MemoryLinkLife {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/MemoryLinkLife$Closed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/datagram/MemoryLinkLife$Open : com/ditchoom/io/testkit/datagram/MemoryLinkLife {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/MemoryLinkLife$Open;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/testkit/datagram/RoomControl {
+}
+
+public final class com/ditchoom/io/testkit/datagram/RoomControl$Controlled : com/ditchoom/io/testkit/datagram/RoomControl {
+	public fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getResume ()Lkotlin/jvm/functions/Function0;
+	public final fun getStop ()Lkotlin/jvm/functions/Function0;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/datagram/RoomControl$Uncontrolled : com/ditchoom/io/testkit/datagram/RoomControl {
+	public static final field INSTANCE Lcom/ditchoom/io/testkit/datagram/RoomControl$Uncontrolled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/testkit/datagram/TooLargeOnTheWay : java/lang/Enum {

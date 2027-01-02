@@ -32,7 +32,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** How an engine makes the [ByteLink] over one end of a TCP connection. */
@@ -166,8 +165,16 @@ abstract class TcpByteLinkContract(
             pair.accepted.read { skip() }.mustSucceed()
             pair.accepted.abort()
             writing.await()
-            assertIs<End.PeerReset>(told.said.single())
+            val end = told.said.single()
+            assertTrue(mayTellPeerResetAs(end), "the write ended with $end")
         }
+
+    /**
+     * How a write that met the peer's reset may be told. Only a reset; but a host whose system answers a send after the reset has
+     * arrived with a different error than the one of the reset itself (Windows: `WSAECONNABORTED`, "aborted by the software in your
+     * host machine", for a send that follows the peer's `WSAECONNRESET`) says what the system said.
+     */
+    protected open fun mayTellPeerResetAs(end: End): Boolean = end is End.PeerReset
 
     /** Each write told: a portion that went is forgotten, one that ended the link is kept. */
     private class ToldWrites : LinkWrites {

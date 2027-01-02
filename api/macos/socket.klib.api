@@ -19,6 +19,44 @@ open annotation class com.ditchoom.transport/InternalSocketApi : kotlin/Annotati
     constructor <init>() // com.ditchoom.transport/InternalSocketApi.<init>|<init>(){}[0]
 }
 
+final enum class com.ditchoom.transport.datagram/BufferMemory : kotlin/Enum<com.ditchoom.transport.datagram/BufferMemory> { // com.ditchoom.transport.datagram/BufferMemory|null[0]
+    enum entry AnyBuffer // com.ditchoom.transport.datagram/BufferMemory.AnyBuffer|null[0]
+    enum entry NativeOnly // com.ditchoom.transport.datagram/BufferMemory.NativeOnly|null[0]
+
+    final val entries // com.ditchoom.transport.datagram/BufferMemory.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport.datagram/BufferMemory> // com.ditchoom.transport.datagram/BufferMemory.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport.datagram/BufferMemory // com.ditchoom.transport.datagram/BufferMemory.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport.datagram/BufferMemory> // com.ditchoom.transport.datagram/BufferMemory.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.transport.datagram/EcnPreference : kotlin/Enum<com.ditchoom.transport.datagram/EcnPreference> { // com.ditchoom.transport.datagram/EcnPreference|null[0]
+    enum entry Ce // com.ditchoom.transport.datagram/EcnPreference.Ce|null[0]
+    enum entry Ect0 // com.ditchoom.transport.datagram/EcnPreference.Ect0|null[0]
+    enum entry Ect1 // com.ditchoom.transport.datagram/EcnPreference.Ect1|null[0]
+    enum entry NotEct // com.ditchoom.transport.datagram/EcnPreference.NotEct|null[0]
+    enum entry OsDefault // com.ditchoom.transport.datagram/EcnPreference.OsDefault|null[0]
+
+    final val codepoint // com.ditchoom.transport.datagram/EcnPreference.codepoint|{}codepoint[0]
+        final fun <get-codepoint>(): kotlin/Int // com.ditchoom.transport.datagram/EcnPreference.codepoint.<get-codepoint>|<get-codepoint>(){}[0]
+    final val entries // com.ditchoom.transport.datagram/EcnPreference.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport.datagram/EcnPreference> // com.ditchoom.transport.datagram/EcnPreference.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport.datagram/EcnPreference // com.ditchoom.transport.datagram/EcnPreference.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport.datagram/EcnPreference> // com.ditchoom.transport.datagram/EcnPreference.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.transport.datagram/Support : kotlin/Enum<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/Support|null[0]
+    enum entry Absent // com.ditchoom.transport.datagram/Support.Absent|null[0]
+    enum entry Present // com.ditchoom.transport.datagram/Support.Present|null[0]
+
+    final val entries // com.ditchoom.transport.datagram/Support.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport.datagram/Support> // com.ditchoom.transport.datagram/Support.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport.datagram/Support // com.ditchoom.transport.datagram/Support.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport.datagram/Support> // com.ditchoom.transport.datagram/Support.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.transport.tls/ChainRole : kotlin/Enum<com.ditchoom.transport.tls/ChainRole> { // com.ditchoom.transport.tls/ChainRole|null[0]
     enum entry Client // com.ditchoom.transport.tls/ChainRole.Client|null[0]
     enum entry Server // com.ditchoom.transport.tls/ChainRole.Server|null[0]
@@ -329,6 +367,52 @@ abstract fun interface com.ditchoom.transport/RedialHints { // com.ditchoom.tran
     }
 }
 
+abstract interface com.ditchoom.transport.datagram/AnyPeerDatagramChannel : com.ditchoom.io.datagram/Datagrams.AnyPeer { // com.ditchoom.transport.datagram/AnyPeerDatagramChannel|null[0]
+    abstract val capabilities // com.ditchoom.transport.datagram/AnyPeerDatagramChannel.capabilities|{}capabilities[0]
+        abstract fun <get-capabilities>(): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.transport.datagram/AnyPeerDatagramChannel.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
+    abstract val localAddress // com.ditchoom.transport.datagram/AnyPeerDatagramChannel.localAddress|{}localAddress[0]
+        abstract fun <get-localAddress>(): com.ditchoom.address/SocketAddress // com.ditchoom.transport.datagram/AnyPeerDatagramChannel.localAddress.<get-localAddress>|<get-localAddress>(){}[0]
+
+    abstract fun send(com.ditchoom.address/SocketAddress, com.ditchoom.buffer/ReadBuffer, com.ditchoom.transport.datagram/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/AnyPeerDatagramChannel.send|send(com.ditchoom.address.SocketAddress;com.ditchoom.buffer.ReadBuffer;com.ditchoom.transport.datagram.DatagramSendOptions){}[0]
+    open fun send(com.ditchoom.address/SocketAddress, com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/AnyPeerDatagramChannel.send|send(com.ditchoom.address.SocketAddress;com.ditchoom.buffer.ReadBuffer){}[0]
+}
+
+abstract interface com.ditchoom.transport.datagram/DropsWhatIsCut { // com.ditchoom.transport.datagram/DropsWhatIsCut|null[0]
+    abstract val cut // com.ditchoom.transport.datagram/DropsWhatIsCut.cut|{}cut[0]
+        abstract fun <get-cut>(): com.ditchoom.transport.datagram/CutDatagrams // com.ditchoom.transport.datagram/DropsWhatIsCut.cut.<get-cut>|<get-cut>(){}[0]
+}
+
+abstract interface com.ditchoom.transport.datagram/OnePeerDatagramChannel : com.ditchoom.io.datagram/Datagrams.OnePeer { // com.ditchoom.transport.datagram/OnePeerDatagramChannel|null[0]
+    abstract val capabilities // com.ditchoom.transport.datagram/OnePeerDatagramChannel.capabilities|{}capabilities[0]
+        abstract fun <get-capabilities>(): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.transport.datagram/OnePeerDatagramChannel.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
+    abstract val localAddress // com.ditchoom.transport.datagram/OnePeerDatagramChannel.localAddress|{}localAddress[0]
+        abstract fun <get-localAddress>(): com.ditchoom.io.datagram/LocalAddress // com.ditchoom.transport.datagram/OnePeerDatagramChannel.localAddress.<get-localAddress>|<get-localAddress>(){}[0]
+
+    abstract fun send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.transport.datagram/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/OnePeerDatagramChannel.send|send(com.ditchoom.buffer.ReadBuffer;com.ditchoom.transport.datagram.DatagramSendOptions){}[0]
+    open fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/OnePeerDatagramChannel.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
+}
+
+abstract interface com.ditchoom.transport.datagram/OwnedChannel { // com.ditchoom.transport.datagram/OwnedChannel|null[0]
+    abstract val owned // com.ditchoom.transport.datagram/OwnedChannel.owned|{}owned[0]
+        abstract fun <get-owned>(): com.ditchoom.transport.datagram/OwnedUdp // com.ditchoom.transport.datagram/OwnedChannel.owned.<get-owned>|<get-owned>(){}[0]
+}
+
+abstract interface com.ditchoom.transport.datagram/TellsWhenGone { // com.ditchoom.transport.datagram/TellsWhenGone|null[0]
+    abstract val gone // com.ditchoom.transport.datagram/TellsWhenGone.gone|{}gone[0]
+        abstract fun <get-gone>(): com.ditchoom.transport.datagram/SocketGone // com.ditchoom.transport.datagram/TellsWhenGone.gone.<get-gone>|<get-gone>(){}[0]
+}
+
+abstract interface com.ditchoom.transport.datagram/UdpBody { // com.ditchoom.transport.datagram/UdpBody|null[0]
+    open val isGone // com.ditchoom.transport.datagram/UdpBody.isGone|{}isGone[0]
+        open fun <get-isGone>(): kotlin/Boolean // com.ditchoom.transport.datagram/UdpBody.isGone.<get-isGone>|<get-isGone>(){}[0]
+
+    abstract fun closeSockets(): com.ditchoom.outcome/Failure? // com.ditchoom.transport.datagram/UdpBody.closeSockets|closeSockets(){}[0]
+    abstract fun discardQueued() // com.ditchoom.transport.datagram/UdpBody.discardQueued|discardQueued(){}[0]
+    abstract fun flushQueued(): com.ditchoom.transport.datagram/Flush // com.ditchoom.transport.datagram/UdpBody.flushQueued|flushQueued(){}[0]
+    abstract fun queuedNow(): kotlin.collections/List<com.ditchoom.transport.datagram/PeerNotSent> // com.ditchoom.transport.datagram/UdpBody.queuedNow|queuedNow(){}[0]
+    open suspend fun awaitGone() // com.ditchoom.transport.datagram/UdpBody.awaitGone|awaitGone(){}[0]
+}
+
 abstract interface com.ditchoom.transport/AttemptLog { // com.ditchoom.transport/AttemptLog|null[0]
     abstract fun ended(kotlin/Any?, com.ditchoom.transport/AttemptResult) // com.ditchoom.transport/AttemptLog.ended|ended(kotlin.Any?;com.ditchoom.transport.AttemptResult){}[0]
     abstract fun started(kotlin/Any?) // com.ditchoom.transport/AttemptLog.started|started(kotlin.Any?){}[0]
@@ -462,6 +546,179 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.transport/Seating { // com.d
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Seating.Refused.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Seating.Refused.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Seating.Refused.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.datagram/ChannelOn { // com.ditchoom.transport.datagram/ChannelOn|null[0]
+    final class Chosen : com.ditchoom.transport.datagram/ChannelOn { // com.ditchoom.transport.datagram/ChannelOn.Chosen|null[0]
+        constructor <init>(com.ditchoom.transport/OnNetwork) // com.ditchoom.transport.datagram/ChannelOn.Chosen.<init>|<init>(com.ditchoom.transport.OnNetwork){}[0]
+
+        final val network // com.ditchoom.transport.datagram/ChannelOn.Chosen.network|{}network[0]
+            final fun <get-network>(): com.ditchoom.transport/OnNetwork // com.ditchoom.transport.datagram/ChannelOn.Chosen.network.<get-network>|<get-network>(){}[0]
+    }
+
+    final object NoChoice : com.ditchoom.transport.datagram/ChannelOn { // com.ditchoom.transport.datagram/ChannelOn.NoChoice|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/ChannelOn.NoChoice.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/ChannelOn.NoChoice.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/ChannelOn.NoChoice.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.datagram/DatagramsNotOpened : com.ditchoom.outcome/Failure { // com.ditchoom.transport.datagram/DatagramsNotOpened|null[0]
+    final class OwnerEnded : com.ditchoom.transport.datagram/DatagramsNotOpened { // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded|null[0]
+        constructor <init>(com.ditchoom.transport/ScopeEnded) // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded.<init>|<init>(com.ditchoom.transport.ScopeEnded){}[0]
+
+        final val ended // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded.ended|{}ended[0]
+            final fun <get-ended>(): com.ditchoom.transport/ScopeEnded // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded.ended.<get-ended>|<get-ended>(){}[0]
+        final val kind // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramsNotOpened.OwnerEnded.toString|toString(){}[0]
+    }
+
+    final class WaitNotServed : com.ditchoom.transport.datagram/DatagramsNotOpened { // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed|null[0]
+        constructor <init>(com.ditchoom.io.datagram/LinkWaits) // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed.<init>|<init>(com.ditchoom.io.datagram.LinkWaits){}[0]
+
+        final val kind // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed.kind.<get-kind>|<get-kind>(){}[0]
+        final val waits // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed.waits|{}waits[0]
+            final fun <get-waits>(): com.ditchoom.io.datagram/LinkWaits // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed.waits.<get-waits>|<get-waits>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramsNotOpened.WaitNotServed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.datagram/Dscp { // com.ditchoom.transport.datagram/Dscp|null[0]
+    final class Code : com.ditchoom.transport.datagram/Dscp { // com.ditchoom.transport.datagram/Dscp.Code|null[0]
+        final val value // com.ditchoom.transport.datagram/Dscp.Code.value|{}value[0]
+            final fun <get-value>(): kotlin/Int // com.ditchoom.transport.datagram/Dscp.Code.value.<get-value>|<get-value>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/Dscp.Code.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/Dscp.Code.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/Dscp.Code.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.transport.datagram/Dscp.Code.Made|null[0]
+            final class Ok : com.ditchoom.transport.datagram/Dscp.Code.Made { // com.ditchoom.transport.datagram/Dscp.Code.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.transport.datagram/Dscp.Code) // com.ditchoom.transport.datagram/Dscp.Code.Made.Ok.<init>|<init>(com.ditchoom.transport.datagram.Dscp.Code){}[0]
+
+                final val dscp // com.ditchoom.transport.datagram/Dscp.Code.Made.Ok.dscp|{}dscp[0]
+                    final fun <get-dscp>(): com.ditchoom.transport.datagram/Dscp.Code // com.ditchoom.transport.datagram/Dscp.Code.Made.Ok.dscp.<get-dscp>|<get-dscp>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/Dscp.Code.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/Dscp.Code.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport.datagram/Dscp.Code.Made.Ok.toString|toString(){}[0]
+            }
+
+            final class OutOfRange : com.ditchoom.transport.datagram/Dscp.Code.Made { // com.ditchoom.transport.datagram/Dscp.Code.Made.OutOfRange|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.transport.datagram/Dscp.Code.Made.OutOfRange.<init>|<init>(kotlin.Int){}[0]
+
+                final val given // com.ditchoom.transport.datagram/Dscp.Code.Made.OutOfRange.given|{}given[0]
+                    final fun <get-given>(): kotlin/Int // com.ditchoom.transport.datagram/Dscp.Code.Made.OutOfRange.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/Dscp.Code.Made.OutOfRange.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/Dscp.Code.Made.OutOfRange.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport.datagram/Dscp.Code.Made.OutOfRange.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.transport.datagram/Dscp.Code.Companion|null[0]
+            final fun of(kotlin/Int): com.ditchoom.transport.datagram/Dscp.Code.Made // com.ditchoom.transport.datagram/Dscp.Code.Companion.of|of(kotlin.Int){}[0]
+        }
+    }
+
+    final object OsDefault : com.ditchoom.transport.datagram/Dscp { // com.ditchoom.transport.datagram/Dscp.OsDefault|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/Dscp.OsDefault.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/Dscp.OsDefault.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/Dscp.OsDefault.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.datagram/Flush { // com.ditchoom.transport.datagram/Flush|null[0]
+    final class Stuck : com.ditchoom.transport.datagram/Flush { // com.ditchoom.transport.datagram/Flush.Stuck|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.transport.datagram/Flush.Stuck.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val failure // com.ditchoom.transport.datagram/Flush.Stuck.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.transport.datagram/Flush.Stuck.failure.<get-failure>|<get-failure>(){}[0]
+    }
+
+    final object Drained : com.ditchoom.transport.datagram/Flush { // com.ditchoom.transport.datagram/Flush.Drained|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/Flush.Drained.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/Flush.Drained.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/Flush.Drained.toString|toString(){}[0]
+    }
+
+    final object Waiting : com.ditchoom.transport.datagram/Flush { // com.ditchoom.transport.datagram/Flush.Waiting|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/Flush.Waiting.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/Flush.Waiting.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/Flush.Waiting.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.datagram/HopLimitPreference { // com.ditchoom.transport.datagram/HopLimitPreference|null[0]
+    final class Hops : com.ditchoom.transport.datagram/HopLimitPreference { // com.ditchoom.transport.datagram/HopLimitPreference.Hops|null[0]
+        final val value // com.ditchoom.transport.datagram/HopLimitPreference.Hops.value|{}value[0]
+            final fun <get-value>(): kotlin/Int // com.ditchoom.transport.datagram/HopLimitPreference.Hops.value.<get-value>|<get-value>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/HopLimitPreference.Hops.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/HopLimitPreference.Hops.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/HopLimitPreference.Hops.toString|toString(){}[0]
+
+        sealed interface Made { // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made|null[0]
+            final class Ok : com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made { // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.Ok|null[0]
+                constructor <init>(com.ditchoom.transport.datagram/HopLimitPreference.Hops) // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.Ok.<init>|<init>(com.ditchoom.transport.datagram.HopLimitPreference.Hops){}[0]
+
+                final val hops // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.Ok.hops|{}hops[0]
+                    final fun <get-hops>(): com.ditchoom.transport.datagram/HopLimitPreference.Hops // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.Ok.hops.<get-hops>|<get-hops>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.Ok.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.Ok.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.Ok.toString|toString(){}[0]
+            }
+
+            final class OutOfRange : com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made { // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.OutOfRange|null[0]
+                constructor <init>(kotlin/Int) // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.OutOfRange.<init>|<init>(kotlin.Int){}[0]
+
+                final val given // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.OutOfRange.given|{}given[0]
+                    final fun <get-given>(): kotlin/Int // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.OutOfRange.given.<get-given>|<get-given>(){}[0]
+
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.OutOfRange.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.OutOfRange.hashCode|hashCode(){}[0]
+                final fun toString(): kotlin/String // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made.OutOfRange.toString|toString(){}[0]
+            }
+        }
+
+        final object Companion { // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Companion|null[0]
+            final fun of(kotlin/Int): com.ditchoom.transport.datagram/HopLimitPreference.Hops.Made // com.ditchoom.transport.datagram/HopLimitPreference.Hops.Companion.of|of(kotlin.Int){}[0]
+        }
+    }
+
+    final object OsDefault : com.ditchoom.transport.datagram/HopLimitPreference { // com.ditchoom.transport.datagram/HopLimitPreference.OsDefault|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/HopLimitPreference.OsDefault.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/HopLimitPreference.OsDefault.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/HopLimitPreference.OsDefault.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.datagram/SourceAddress { // com.ditchoom.transport.datagram/SourceAddress|null[0]
+    final class From : com.ditchoom.transport.datagram/SourceAddress { // com.ditchoom.transport.datagram/SourceAddress.From|null[0]
+        constructor <init>(com.ditchoom.address/SocketAddress) // com.ditchoom.transport.datagram/SourceAddress.From.<init>|<init>(com.ditchoom.address.SocketAddress){}[0]
+
+        final val address // com.ditchoom.transport.datagram/SourceAddress.From.address|{}address[0]
+            final fun <get-address>(): com.ditchoom.address/SocketAddress // com.ditchoom.transport.datagram/SourceAddress.From.address.<get-address>|<get-address>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/SourceAddress.From.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/SourceAddress.From.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/SourceAddress.From.toString|toString(){}[0]
+    }
+
+    final object Os : com.ditchoom.transport.datagram/SourceAddress { // com.ditchoom.transport.datagram/SourceAddress.Os|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/SourceAddress.Os.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/SourceAddress.Os.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/SourceAddress.Os.toString|toString(){}[0]
     }
 }
 
@@ -4684,6 +4941,204 @@ final class <#A: kotlin/Any> com.ditchoom.transport/LastSaid { // com.ditchoom.t
     final fun whenSaid(kotlin/Function1<#A, kotlin/Unit>) // com.ditchoom.transport/LastSaid.whenSaid|whenSaid(kotlin.Function1<1:0,kotlin.Unit>){}[0]
 }
 
+final class com.ditchoom.transport.datagram/BesideWhich : com.ditchoom.sansio/Described { // com.ditchoom.transport.datagram/BesideWhich|null[0]
+    constructor <init>(com.ditchoom.transport/ConnectionNetwork, com.ditchoom.transport/VpnSeen) // com.ditchoom.transport.datagram/BesideWhich.<init>|<init>(com.ditchoom.transport.ConnectionNetwork;com.ditchoom.transport.VpnSeen){}[0]
+
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport.datagram/BesideWhich.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.transport.datagram/ChannelBody : com.ditchoom.transport.datagram/UdpBody { // com.ditchoom.transport.datagram/ChannelBody|null[0]
+    constructor <init>(com.ditchoom.io.datagram/Datagrams, com.ditchoom.transport.datagram/ChannelOn) // com.ditchoom.transport.datagram/ChannelBody.<init>|<init>(com.ditchoom.io.datagram.Datagrams;com.ditchoom.transport.datagram.ChannelOn){}[0]
+
+    final val isGone // com.ditchoom.transport.datagram/ChannelBody.isGone|{}isGone[0]
+        final fun <get-isGone>(): kotlin/Boolean // com.ditchoom.transport.datagram/ChannelBody.isGone.<get-isGone>|<get-isGone>(){}[0]
+
+    final fun closeSockets(): com.ditchoom.outcome/Failure? // com.ditchoom.transport.datagram/ChannelBody.closeSockets|closeSockets(){}[0]
+    final fun discardQueued() // com.ditchoom.transport.datagram/ChannelBody.discardQueued|discardQueued(){}[0]
+    final fun flushQueued(): com.ditchoom.transport.datagram/Flush // com.ditchoom.transport.datagram/ChannelBody.flushQueued|flushQueued(){}[0]
+    final fun queuedNow(): kotlin.collections/List<com.ditchoom.transport.datagram/PeerNotSent> // com.ditchoom.transport.datagram/ChannelBody.queuedNow|queuedNow(){}[0]
+    final suspend fun awaitGone() // com.ditchoom.transport.datagram/ChannelBody.awaitGone|awaitGone(){}[0]
+}
+
+final class com.ditchoom.transport.datagram/CutDatagrams { // com.ditchoom.transport.datagram/CutDatagrams|null[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.transport.datagram/CutDatagrams.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+    final val count // com.ditchoom.transport.datagram/CutDatagrams.count|{}count[0]
+        final fun <get-count>(): kotlin/Long // com.ditchoom.transport.datagram/CutDatagrams.count.<get-count>|<get-count>(){}[0]
+
+    final fun drop() // com.ditchoom.transport.datagram/CutDatagrams.drop|drop(){}[0]
+    final fun tellRest() // com.ditchoom.transport.datagram/CutDatagrams.tellRest|tellRest(){}[0]
+    final fun tellTo(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/Clock) // com.ditchoom.transport.datagram/CutDatagrams.tellTo|tellTo(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.Clock){}[0]
+}
+
+final class com.ditchoom.transport.datagram/DatagramCapabilities { // com.ditchoom.transport.datagram/DatagramCapabilities|null[0]
+    final fun <#A1: kotlin/Any> get(com.ditchoom.transport.datagram/DatagramCapability<#A1>): #A1 // com.ditchoom.transport.datagram/DatagramCapabilities.get|get(com.ditchoom.transport.datagram.DatagramCapability<0:0>){0§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Any> with(com.ditchoom.transport.datagram/DatagramCapability<#A1>, #A1): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.transport.datagram/DatagramCapabilities.with|with(com.ditchoom.transport.datagram.DatagramCapability<0:0>;0:0){0§<kotlin.Any>}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapabilities.toString|toString(){}[0]
+
+    final class Builder { // com.ditchoom.transport.datagram/DatagramCapabilities.Builder|null[0]
+        final fun <#A2: kotlin/Any> set(com.ditchoom.transport.datagram/DatagramCapability<#A2>, #A2) // com.ditchoom.transport.datagram/DatagramCapabilities.Builder.set|set(com.ditchoom.transport.datagram.DatagramCapability<0:0>;0:0){0§<kotlin.Any>}[0]
+        final fun present(com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support>) // com.ditchoom.transport.datagram/DatagramCapabilities.Builder.present|present(com.ditchoom.transport.datagram.DatagramCapability<com.ditchoom.transport.datagram.Support>){}[0]
+    }
+
+    final object Companion { // com.ditchoom.transport.datagram/DatagramCapabilities.Companion|null[0]
+        final val None // com.ditchoom.transport.datagram/DatagramCapabilities.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.transport.datagram/DatagramCapabilities.Companion.None.<get-None>|<get-None>(){}[0]
+
+        final fun invoke(kotlin/Function1<com.ditchoom.transport.datagram/DatagramCapabilities.Builder, kotlin/Unit>): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.transport.datagram/DatagramCapabilities.Companion.invoke|invoke(kotlin.Function1<com.ditchoom.transport.datagram.DatagramCapabilities.Builder,kotlin.Unit>){}[0]
+    }
+}
+
+final class com.ditchoom.transport.datagram/DatagramSendOptions { // com.ditchoom.transport.datagram/DatagramSendOptions|null[0]
+    final val dscp // com.ditchoom.transport.datagram/DatagramSendOptions.dscp|{}dscp[0]
+        final fun <get-dscp>(): com.ditchoom.transport.datagram/Dscp // com.ditchoom.transport.datagram/DatagramSendOptions.dscp.<get-dscp>|<get-dscp>(){}[0]
+    final val ecn // com.ditchoom.transport.datagram/DatagramSendOptions.ecn|{}ecn[0]
+        final fun <get-ecn>(): com.ditchoom.transport.datagram/EcnPreference // com.ditchoom.transport.datagram/DatagramSendOptions.ecn.<get-ecn>|<get-ecn>(){}[0]
+    final val fragmentation // com.ditchoom.transport.datagram/DatagramSendOptions.fragmentation|{}fragmentation[0]
+        final fun <get-fragmentation>(): com.ditchoom.io.datagram/Fragmentation // com.ditchoom.transport.datagram/DatagramSendOptions.fragmentation.<get-fragmentation>|<get-fragmentation>(){}[0]
+    final val hopLimit // com.ditchoom.transport.datagram/DatagramSendOptions.hopLimit|{}hopLimit[0]
+        final fun <get-hopLimit>(): com.ditchoom.transport.datagram/HopLimitPreference // com.ditchoom.transport.datagram/DatagramSendOptions.hopLimit.<get-hopLimit>|<get-hopLimit>(){}[0]
+    final val source // com.ditchoom.transport.datagram/DatagramSendOptions.source|{}source[0]
+        final fun <get-source>(): com.ditchoom.transport.datagram/SourceAddress // com.ditchoom.transport.datagram/DatagramSendOptions.source.<get-source>|<get-source>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramSendOptions.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramSendOptions.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramSendOptions.toString|toString(){}[0]
+    final fun withDscp(com.ditchoom.transport.datagram/Dscp): com.ditchoom.transport.datagram/DatagramSendOptions // com.ditchoom.transport.datagram/DatagramSendOptions.withDscp|withDscp(com.ditchoom.transport.datagram.Dscp){}[0]
+    final fun withEcn(com.ditchoom.transport.datagram/EcnPreference): com.ditchoom.transport.datagram/DatagramSendOptions // com.ditchoom.transport.datagram/DatagramSendOptions.withEcn|withEcn(com.ditchoom.transport.datagram.EcnPreference){}[0]
+    final fun withFragmentation(com.ditchoom.io.datagram/Fragmentation): com.ditchoom.transport.datagram/DatagramSendOptions // com.ditchoom.transport.datagram/DatagramSendOptions.withFragmentation|withFragmentation(com.ditchoom.io.datagram.Fragmentation){}[0]
+    final fun withHopLimit(com.ditchoom.transport.datagram/HopLimitPreference): com.ditchoom.transport.datagram/DatagramSendOptions // com.ditchoom.transport.datagram/DatagramSendOptions.withHopLimit|withHopLimit(com.ditchoom.transport.datagram.HopLimitPreference){}[0]
+    final fun withSource(com.ditchoom.transport.datagram/SourceAddress): com.ditchoom.transport.datagram/DatagramSendOptions // com.ditchoom.transport.datagram/DatagramSendOptions.withSource|withSource(com.ditchoom.transport.datagram.SourceAddress){}[0]
+
+    final object Companion { // com.ditchoom.transport.datagram/DatagramSendOptions.Companion|null[0]
+        final val Default // com.ditchoom.transport.datagram/DatagramSendOptions.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.transport.datagram/DatagramSendOptions // com.ditchoom.transport.datagram/DatagramSendOptions.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+}
+
+final class com.ditchoom.transport.datagram/LinkRefused : com.ditchoom.outcome/Failure { // com.ditchoom.transport.datagram/LinkRefused|null[0]
+    constructor <init>(com.ditchoom.io.datagram/DatagramRefusal) // com.ditchoom.transport.datagram/LinkRefused.<init>|<init>(com.ditchoom.io.datagram.DatagramRefusal){}[0]
+
+    final val kind // com.ditchoom.transport.datagram/LinkRefused.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.transport.datagram/LinkRefused.kind.<get-kind>|<get-kind>(){}[0]
+    final val refusal // com.ditchoom.transport.datagram/LinkRefused.refusal|{}refusal[0]
+        final fun <get-refusal>(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.transport.datagram/LinkRefused.refusal.<get-refusal>|<get-refusal>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.transport.datagram/LinkRefused.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport.datagram/LinkUnfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.transport.datagram/LinkUnfinished|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/UnfinishedWhy, kotlin/Int, kotlin.collections/List<com.ditchoom.transport.datagram/PeerNotSent>) // com.ditchoom.transport.datagram/LinkUnfinished.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.UnfinishedWhy;kotlin.Int;kotlin.collections.List<com.ditchoom.transport.datagram.PeerNotSent>){}[0]
+
+    final val at // com.ditchoom.transport.datagram/LinkUnfinished.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport.datagram/LinkUnfinished.at.<get-at>|<get-at>(){}[0]
+    final val notSent // com.ditchoom.transport.datagram/LinkUnfinished.notSent|{}notSent[0]
+        final fun <get-notSent>(): kotlin/Int // com.ditchoom.transport.datagram/LinkUnfinished.notSent.<get-notSent>|<get-notSent>(){}[0]
+    final val perPeer // com.ditchoom.transport.datagram/LinkUnfinished.perPeer|{}perPeer[0]
+        final fun <get-perPeer>(): kotlin.collections/List<com.ditchoom.transport.datagram/PeerNotSent> // com.ditchoom.transport.datagram/LinkUnfinished.perPeer.<get-perPeer>|<get-perPeer>(){}[0]
+    final val why // com.ditchoom.transport.datagram/LinkUnfinished.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.transport.datagram/LinkUnfinished.why.<get-why>|<get-why>(){}[0]
+
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport.datagram/LinkUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/LinkUnfinished.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/LinkUnfinished.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.datagram/LinkUnfinished.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport.datagram/OwnedAnyPeer : com.ditchoom.transport.datagram/AnyPeerDatagramChannel, com.ditchoom.transport.datagram/OwnedChannel { // com.ditchoom.transport.datagram/OwnedAnyPeer|null[0]
+    constructor <init>(com.ditchoom.transport.datagram/AnyPeerDatagramChannel, com.ditchoom.transport.datagram/OwnedUdp, com.ditchoom.transport.datagram/ChannelOn) // com.ditchoom.transport.datagram/OwnedAnyPeer.<init>|<init>(com.ditchoom.transport.datagram.AnyPeerDatagramChannel;com.ditchoom.transport.datagram.OwnedUdp;com.ditchoom.transport.datagram.ChannelOn){}[0]
+
+    final val capabilities // com.ditchoom.transport.datagram/OwnedAnyPeer.capabilities|{}capabilities[0]
+        final fun <get-capabilities>(): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.transport.datagram/OwnedAnyPeer.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
+    final val delivery // com.ditchoom.transport.datagram/OwnedAnyPeer.delivery|{}delivery[0]
+        final fun <get-delivery>(): com.ditchoom.io.datagram/DatagramDelivery // com.ditchoom.transport.datagram/OwnedAnyPeer.delivery.<get-delivery>|<get-delivery>(){}[0]
+    final val inARow // com.ditchoom.transport.datagram/OwnedAnyPeer.inARow|{}inARow[0]
+        final fun <get-inARow>(): com.ditchoom.io.chunk/InlineRun // com.ditchoom.transport.datagram/OwnedAnyPeer.inARow.<get-inARow>|<get-inARow>(){}[0]
+    final val isOpen // com.ditchoom.transport.datagram/OwnedAnyPeer.isOpen|{}isOpen[0]
+        final fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.transport.datagram/OwnedAnyPeer.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    final val localAddress // com.ditchoom.transport.datagram/OwnedAnyPeer.localAddress|{}localAddress[0]
+        final fun <get-localAddress>(): com.ditchoom.address/SocketAddress // com.ditchoom.transport.datagram/OwnedAnyPeer.localAddress.<get-localAddress>|<get-localAddress>(){}[0]
+    final val maxPayload // com.ditchoom.transport.datagram/OwnedAnyPeer.maxPayload|{}maxPayload[0]
+        final fun <get-maxPayload>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport.datagram/OwnedAnyPeer.maxPayload.<get-maxPayload>|<get-maxPayload>(){}[0]
+    final val owned // com.ditchoom.transport.datagram/OwnedAnyPeer.owned|{}owned[0]
+        final fun <get-owned>(): com.ditchoom.transport.datagram/OwnedUdp // com.ditchoom.transport.datagram/OwnedAnyPeer.owned.<get-owned>|<get-owned>(){}[0]
+
+    final fun close() // com.ditchoom.transport.datagram/OwnedAnyPeer.close|close(){}[0]
+    final fun send(com.ditchoom.address/SocketAddress, com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/OwnedAnyPeer.send|send(com.ditchoom.address.SocketAddress;com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun send(com.ditchoom.address/SocketAddress, com.ditchoom.buffer/ReadBuffer, com.ditchoom.transport.datagram/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/OwnedAnyPeer.send|send(com.ditchoom.address.SocketAddress;com.ditchoom.buffer.ReadBuffer;com.ditchoom.transport.datagram.DatagramSendOptions){}[0]
+    final suspend fun receiveStep(com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.transport.datagram/OwnedAnyPeer.receiveStep|receiveStep(com.ditchoom.io.datagram.DatagramHandler){}[0]
+}
+
+final class com.ditchoom.transport.datagram/OwnedOnePeer : com.ditchoom.transport.datagram/OnePeerDatagramChannel, com.ditchoom.transport.datagram/OwnedChannel { // com.ditchoom.transport.datagram/OwnedOnePeer|null[0]
+    constructor <init>(com.ditchoom.transport.datagram/OnePeerDatagramChannel, com.ditchoom.transport.datagram/OwnedUdp, com.ditchoom.transport.datagram/ChannelOn) // com.ditchoom.transport.datagram/OwnedOnePeer.<init>|<init>(com.ditchoom.transport.datagram.OnePeerDatagramChannel;com.ditchoom.transport.datagram.OwnedUdp;com.ditchoom.transport.datagram.ChannelOn){}[0]
+
+    final val capabilities // com.ditchoom.transport.datagram/OwnedOnePeer.capabilities|{}capabilities[0]
+        final fun <get-capabilities>(): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.transport.datagram/OwnedOnePeer.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
+    final val delivery // com.ditchoom.transport.datagram/OwnedOnePeer.delivery|{}delivery[0]
+        final fun <get-delivery>(): com.ditchoom.io.datagram/DatagramDelivery // com.ditchoom.transport.datagram/OwnedOnePeer.delivery.<get-delivery>|<get-delivery>(){}[0]
+    final val inARow // com.ditchoom.transport.datagram/OwnedOnePeer.inARow|{}inARow[0]
+        final fun <get-inARow>(): com.ditchoom.io.chunk/InlineRun // com.ditchoom.transport.datagram/OwnedOnePeer.inARow.<get-inARow>|<get-inARow>(){}[0]
+    final val isOpen // com.ditchoom.transport.datagram/OwnedOnePeer.isOpen|{}isOpen[0]
+        final fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.transport.datagram/OwnedOnePeer.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    final val localAddress // com.ditchoom.transport.datagram/OwnedOnePeer.localAddress|{}localAddress[0]
+        final fun <get-localAddress>(): com.ditchoom.io.datagram/LocalAddress // com.ditchoom.transport.datagram/OwnedOnePeer.localAddress.<get-localAddress>|<get-localAddress>(){}[0]
+    final val maxPayload // com.ditchoom.transport.datagram/OwnedOnePeer.maxPayload|{}maxPayload[0]
+        final fun <get-maxPayload>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport.datagram/OwnedOnePeer.maxPayload.<get-maxPayload>|<get-maxPayload>(){}[0]
+    final val owned // com.ditchoom.transport.datagram/OwnedOnePeer.owned|{}owned[0]
+        final fun <get-owned>(): com.ditchoom.transport.datagram/OwnedUdp // com.ditchoom.transport.datagram/OwnedOnePeer.owned.<get-owned>|<get-owned>(){}[0]
+    final val peer // com.ditchoom.transport.datagram/OwnedOnePeer.peer|{}peer[0]
+        final fun <get-peer>(): com.ditchoom.address/SocketAddress // com.ditchoom.transport.datagram/OwnedOnePeer.peer.<get-peer>|<get-peer>(){}[0]
+
+    final fun close() // com.ditchoom.transport.datagram/OwnedOnePeer.close|close(){}[0]
+    final fun send(com.ditchoom.buffer/ReadBuffer): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/OwnedOnePeer.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.transport.datagram/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/OwnedOnePeer.send|send(com.ditchoom.buffer.ReadBuffer;com.ditchoom.transport.datagram.DatagramSendOptions){}[0]
+    final suspend fun receiveStep(com.ditchoom.io.datagram/DatagramHandler): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.transport.datagram/OwnedOnePeer.receiveStep|receiveStep(com.ditchoom.io.datagram.DatagramHandler){}[0]
+}
+
+final class com.ditchoom.transport.datagram/OwnedUdp : com.ditchoom.transport/Owned { // com.ditchoom.transport.datagram/OwnedUdp|null[0]
+    constructor <init>(com.ditchoom.transport.datagram/UdpBody, com.ditchoom.sansio/Where.Link, com.ditchoom.transport/OnThrow, com.ditchoom.sansio/Clock) // com.ditchoom.transport.datagram/OwnedUdp.<init>|<init>(com.ditchoom.transport.datagram.UdpBody;com.ditchoom.sansio.Where.Link;com.ditchoom.transport.OnThrow;com.ditchoom.sansio.Clock){}[0]
+
+    final val at // com.ditchoom.transport.datagram/OwnedUdp.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport.datagram/OwnedUdp.at.<get-at>|<get-at>(){}[0]
+    final val isEnded // com.ditchoom.transport.datagram/OwnedUdp.isEnded|{}isEnded[0]
+        final fun <get-isEnded>(): kotlin/Boolean // com.ditchoom.transport.datagram/OwnedUdp.isEnded.<get-isEnded>|<get-isEnded>(){}[0]
+    final val onThrow // com.ditchoom.transport.datagram/OwnedUdp.onThrow|{}onThrow[0]
+        final fun <get-onThrow>(): com.ditchoom.transport/OnThrow // com.ditchoom.transport.datagram/OwnedUdp.onThrow.<get-onThrow>|<get-onThrow>(){}[0]
+
+    final fun afterSend(com.ditchoom.io.datagram/DatagramSend): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.transport.datagram/OwnedUdp.afterSend|afterSend(com.ditchoom.io.datagram.DatagramSend){}[0]
+    final fun closeNow() // com.ditchoom.transport.datagram/OwnedUdp.closeNow|closeNow(){}[0]
+    final fun enter(): kotlin/Boolean // com.ditchoom.transport.datagram/OwnedUdp.enter|enter(){}[0]
+    final fun exit() // com.ditchoom.transport.datagram/OwnedUdp.exit|exit(){}[0]
+    final fun placedOn(com.ditchoom.transport/ConnectionScope, com.ditchoom.transport/Placed) // com.ditchoom.transport.datagram/OwnedUdp.placedOn|placedOn(com.ditchoom.transport.ConnectionScope;com.ditchoom.transport.Placed){}[0]
+    final fun sent() // com.ditchoom.transport.datagram/OwnedUdp.sent|sent(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.datagram/OwnedUdp.toString|toString(){}[0]
+    final suspend fun closeAlone(com.ditchoom.transport/Shutdown): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport.datagram/OwnedUdp.closeAlone|closeAlone(com.ditchoom.transport.Shutdown){}[0]
+    final suspend fun endGracefully(com.ditchoom.sansio/ScopeEnd, kotlin.time/Duration): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport.datagram/OwnedUdp.endGracefully|endGracefully(com.ditchoom.sansio.ScopeEnd;kotlin.time.Duration){}[0]
+    final suspend fun endImmediately(com.ditchoom.sansio/ScopeEnd, com.ditchoom.sansio/UnfinishedWhy): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport.datagram/OwnedUdp.endImmediately|endImmediately(com.ditchoom.sansio.ScopeEnd;com.ditchoom.sansio.UnfinishedWhy){}[0]
+    final suspend fun threw() // com.ditchoom.transport.datagram/OwnedUdp.threw|threw(){}[0]
+}
+
+final class com.ditchoom.transport.datagram/PeerNotSent { // com.ditchoom.transport.datagram/PeerNotSent|null[0]
+    constructor <init>(com.ditchoom.io.datagram/PeerKey, kotlin/Int) // com.ditchoom.transport.datagram/PeerNotSent.<init>|<init>(com.ditchoom.io.datagram.PeerKey;kotlin.Int){}[0]
+
+    final val notSent // com.ditchoom.transport.datagram/PeerNotSent.notSent|{}notSent[0]
+        final fun <get-notSent>(): kotlin/Int // com.ditchoom.transport.datagram/PeerNotSent.notSent.<get-notSent>|<get-notSent>(){}[0]
+    final val peer // com.ditchoom.transport.datagram/PeerNotSent.peer|{}peer[0]
+        final fun <get-peer>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.transport.datagram/PeerNotSent.peer.<get-peer>|<get-peer>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.transport.datagram/PeerNotSent.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport.datagram/SocketGone { // com.ditchoom.transport.datagram/SocketGone|null[0]
+    constructor <init>() // com.ditchoom.transport.datagram/SocketGone.<init>|<init>(){}[0]
+
+    final val isGone // com.ditchoom.transport.datagram/SocketGone.isGone|{}isGone[0]
+        final fun <get-isGone>(): kotlin/Boolean // com.ditchoom.transport.datagram/SocketGone.isGone.<get-isGone>|<get-isGone>(){}[0]
+
+    final fun tell() // com.ditchoom.transport.datagram/SocketGone.tell|tell(){}[0]
+    final suspend fun await() // com.ditchoom.transport.datagram/SocketGone.await|await(){}[0]
+}
+
 final class com.ditchoom.transport.tls/ApplicationProtocol { // com.ditchoom.transport.tls/ApplicationProtocol|null[0]
     constructor <init>(kotlin/String) // com.ditchoom.transport.tls/ApplicationProtocol.<init>|<init>(kotlin.String){}[0]
 
@@ -5862,6 +6317,16 @@ final value class com.ditchoom.transport/WaitKind { // com.ditchoom.transport/Wa
     }
 }
 
+open class com.ditchoom.transport.datagram/LinkBody : com.ditchoom.transport.datagram/UdpBody { // com.ditchoom.transport.datagram/LinkBody|null[0]
+    constructor <init>(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.io.datagram/DatagramOutbox, com.ditchoom.io.datagram/DatagramInbox) // com.ditchoom.transport.datagram/LinkBody.<init>|<init>(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.io.datagram.DatagramOutbox;com.ditchoom.io.datagram.DatagramInbox){}[0]
+
+    open fun closeSockets(): com.ditchoom.outcome/Failure? // com.ditchoom.transport.datagram/LinkBody.closeSockets|closeSockets(){}[0]
+    open fun discardQueued() // com.ditchoom.transport.datagram/LinkBody.discardQueued|discardQueued(){}[0]
+    open fun flushQueued(): com.ditchoom.transport.datagram/Flush // com.ditchoom.transport.datagram/LinkBody.flushQueued|flushQueued(){}[0]
+    open fun freeInbox() // com.ditchoom.transport.datagram/LinkBody.freeInbox|freeInbox(){}[0]
+    open fun queuedNow(): kotlin.collections/List<com.ditchoom.transport.datagram/PeerNotSent> // com.ditchoom.transport.datagram/LinkBody.queuedNow|queuedNow(){}[0]
+}
+
 open class com.ditchoom.transport/BufferSeat : com.ditchoom.buffer/BufferFactory, com.ditchoom.transport/BoundaryCopies { // com.ditchoom.transport/BufferSeat|null[0]
     final val over // com.ditchoom.transport/BufferSeat.over|{}over[0]
         final fun <get-over>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/BufferSeat.over.<get-over>|<get-over>(){}[0]
@@ -5933,6 +6398,73 @@ open class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, co
     open fun wrote(kotlin/Long) // com.ditchoom.transport/SocketReads.wrote|wrote(kotlin.Long){}[0]
 }
 
+sealed class <#A: kotlin/Any> com.ditchoom.transport.datagram/DatagramCapability { // com.ditchoom.transport.datagram/DatagramCapability|null[0]
+    final val absent // com.ditchoom.transport.datagram/DatagramCapability.absent|{}absent[0]
+        final fun <get-absent>(): #A // com.ditchoom.transport.datagram/DatagramCapability.absent.<get-absent>|<get-absent>(){}[0]
+    final val name // com.ditchoom.transport.datagram/DatagramCapability.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.name.<get-name>|<get-name>(){}[0]
+
+    final object DontFragment : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.DontFragment|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.DontFragment.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.DontFragment.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.DontFragment.toString|toString(){}[0]
+    }
+
+    final object DscpSend : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.DscpSend|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.DscpSend.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.DscpSend.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.DscpSend.toString|toString(){}[0]
+    }
+
+    final object EcnReceive : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.EcnReceive|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.EcnReceive.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.EcnReceive.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.EcnReceive.toString|toString(){}[0]
+    }
+
+    final object EcnSend : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.EcnSend|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.EcnSend.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.EcnSend.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.EcnSend.toString|toString(){}[0]
+    }
+
+    final object HopLimitReceive : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.HopLimitReceive|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.HopLimitReceive.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.HopLimitReceive.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.HopLimitReceive.toString|toString(){}[0]
+    }
+
+    final object HopLimitSend : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.HopLimitSend|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.HopLimitSend.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.HopLimitSend.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.HopLimitSend.toString|toString(){}[0]
+    }
+
+    final object LocalAddressReceive : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.LocalAddressReceive|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.LocalAddressReceive.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.LocalAddressReceive.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.LocalAddressReceive.toString|toString(){}[0]
+    }
+
+    final object Multicast : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.Multicast|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.Multicast.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.Multicast.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.Multicast.toString|toString(){}[0]
+    }
+
+    final object SendBuffers : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/BufferMemory> { // com.ditchoom.transport.datagram/DatagramCapability.SendBuffers|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.SendBuffers.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.SendBuffers.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.SendBuffers.toString|toString(){}[0]
+    }
+
+    final object SourceAddressSelect : com.ditchoom.transport.datagram/DatagramCapability<com.ditchoom.transport.datagram/Support> { // com.ditchoom.transport.datagram/DatagramCapability.SourceAddressSelect|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.datagram/DatagramCapability.SourceAddressSelect.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.datagram/DatagramCapability.SourceAddressSelect.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.datagram/DatagramCapability.SourceAddressSelect.toString|toString(){}[0]
+    }
+}
+
 final object com.ditchoom.transport/Buffers : com.ditchoom.sansio/Layer<com.ditchoom.transport/BufferObserved> // com.ditchoom.transport/Buffers|null[0]
 
 final object com.ditchoom.transport/LinkNames { // com.ditchoom.transport/LinkNames|null[0]
@@ -5985,6 +6517,7 @@ final fun (com.ditchoom.io/ByteIn).com.ditchoom.transport/byteStream(com.ditchoo
 final fun (com.ditchoom.io/ScopedReads).com.ditchoom.transport/askedClose(com.ditchoom.sansio/CloseWaits, com.ditchoom.sansio/CloseAsker = ...) // com.ditchoom.transport/askedClose|askedClose@com.ditchoom.io.ScopedReads(com.ditchoom.sansio.CloseWaits;com.ditchoom.sansio.CloseAsker){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.transport/asReadException(kotlin.time/Duration): com.ditchoom.transport/TransportException // com.ditchoom.transport/asReadException|asReadException@com.ditchoom.outcome.Failure(kotlin.time.Duration){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.transport/asWriteException(kotlin.time/Duration): com.ditchoom.transport/TransportException // com.ditchoom.transport/asWriteException|asWriteException@com.ditchoom.outcome.Failure(kotlin.time.Duration){}[0]
+final fun (com.ditchoom.sansio/Clock).com.ditchoom.transport.datagram/limitOf(com.ditchoom.transport/Shutdown): com.ditchoom.sansio/Nanos // com.ditchoom.transport.datagram/limitOf|limitOf@com.ditchoom.sansio.Clock(com.ditchoom.transport.Shutdown){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport.tls/Tls) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.tls.Tls){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/AttemptResult) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.AttemptResult){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/ConnectPhase) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.ConnectPhase){}[0]
@@ -5994,6 +6527,7 @@ final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/Str
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/PhaseKind) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.PhaseKind){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/TransportFailure) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.TransportFailure){}[0]
 final fun (com.ditchoom.sansio/ScopeEnd).com.ditchoom.transport/isDrain(): kotlin/Boolean // com.ditchoom.transport/isDrain|isDrain@com.ditchoom.sansio.ScopeEnd(){}[0]
+final fun (com.ditchoom.transport.datagram/ChannelOn).com.ditchoom.transport.datagram/told(com.ditchoom.io.datagram/ReceiveStep): com.ditchoom.io.datagram/ReceiveStep // com.ditchoom.transport.datagram/told|told@com.ditchoom.transport.datagram.ChannelOn(com.ditchoom.io.datagram.ReceiveStep){}[0]
 final fun (com.ditchoom.transport/HeardAlert).com.ditchoom.transport/fault(com.ditchoom.transport/TlsIoPhase, com.ditchoom.transport/PeerProof = ..., kotlin/Function0<com.ditchoom.transport/TlsFault>): com.ditchoom.transport/TlsFault // com.ditchoom.transport/fault|fault@com.ditchoom.transport.HeardAlert(com.ditchoom.transport.TlsIoPhase;com.ditchoom.transport.PeerProof;kotlin.Function0<com.ditchoom.transport.TlsFault>){}[0]
 final fun (com.ditchoom.transport/TlsAlert).com.ditchoom.transport/evidenceFrom(com.ditchoom.transport/PeerProof): com.ditchoom.transport/RefusalEvidence // com.ditchoom.transport/evidenceFrom|evidenceFrom@com.ditchoom.transport.TlsAlert(com.ditchoom.transport.PeerProof){}[0]
 final fun (com.ditchoom.transport/TlsAlert).com.ditchoom.transport/sentByPeer(com.ditchoom.transport/TlsIoPhase, com.ditchoom.transport/PeerProof = ...): com.ditchoom.transport/TlsFault // com.ditchoom.transport/sentByPeer|sentByPeer@com.ditchoom.transport.TlsAlert(com.ditchoom.transport.TlsIoPhase;com.ditchoom.transport.PeerProof){}[0]
@@ -6027,15 +6561,23 @@ final fun com.ditchoom.transport/udpDialEnd(kotlin/Throwable, com.ditchoom.addre
 final fun com.ditchoom.transport/wayOver(com.ditchoom.transport/NetworkHere, com.ditchoom.transport/BesideDefault.May): com.ditchoom.transport/DialRoute.Over // com.ditchoom.transport/wayOver|wayOver(com.ditchoom.transport.NetworkHere;com.ditchoom.transport.BesideDefault.May){}[0]
 final inline fun (com.ditchoom.address/AllowedNetworks).com.ditchoom.transport/routeAmong(com.ditchoom.address/Dialed, com.ditchoom.address/AroundVpn, kotlin/Function0<com.ditchoom.transport/NetworksHere>): com.ditchoom.transport/RouteAnswer // com.ditchoom.transport/routeAmong|routeAmong@com.ditchoom.address.AllowedNetworks(com.ditchoom.address.Dialed;com.ditchoom.address.AroundVpn;kotlin.Function0<com.ditchoom.transport.NetworksHere>){}[0]
 final inline fun <#A: kotlin/Any?> com.ditchoom.transport/handled(kotlin/Function1<kotlin/Throwable, #A>, kotlin/Function0<kotlin/Unit> = ..., kotlin/Function0<#A>): #A // com.ditchoom.transport/handled|handled(kotlin.Function1<kotlin.Throwable,0:0>;kotlin.Function0<kotlin.Unit>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+final suspend fun (com.ditchoom.io.datagram/Datagrams).com.ditchoom.transport.datagram/close(com.ditchoom.transport/Shutdown): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport.datagram/close|close@com.ditchoom.io.datagram.Datagrams(com.ditchoom.transport.Shutdown){}[0]
 final suspend fun (com.ditchoom.io/ScopedSends).com.ditchoom.transport/closeGracefully(com.ditchoom.io/ScopedReads, com.ditchoom.io/Deadline, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/closeGracefully|closeGracefully@com.ditchoom.io.ScopedSends(com.ditchoom.io.ScopedReads;com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+final suspend fun (com.ditchoom.sansio/Clock).com.ditchoom.transport.datagram/awaitOrUntil(com.ditchoom.sansio/Nanos, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport.datagram/awaitOrUntil|awaitOrUntil@com.ditchoom.sansio.Clock(com.ditchoom.sansio.Nanos;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.transport.datagram/admitted(com.ditchoom.transport.datagram/OwnedUdp): kotlin/Boolean // com.ditchoom.transport.datagram/admitted|admitted@com.ditchoom.transport.ConnectionScope(com.ditchoom.transport.datagram.OwnedUdp){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.transport.datagram/openDatagrams(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.io.datagram/PeerKey = ..., com.ditchoom.io.datagram/DatagramSlots = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.transport.datagram/OnePeerDatagramChannel, com.ditchoom.transport.datagram/DatagramsNotOpened> // com.ditchoom.transport.datagram/openDatagrams|openDatagrams@com.ditchoom.transport.ConnectionScope(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramSlots;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
 final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/candidatesFor(com.ditchoom.address/Host): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/candidatesFor|candidatesFor@com.ditchoom.transport.NameResolution(com.ditchoom.address.Host){}[0]
 final suspend fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/admit(com.ditchoom.address/SocketAddress, com.ditchoom.address/Dial, com.ditchoom.transport/DialTransport) // com.ditchoom.transport/admit|admit@com.ditchoom.transport.TransportConfig(com.ditchoom.address.SocketAddress;com.ditchoom.address.Dial;com.ditchoom.transport.DialTransport){}[0]
 final suspend fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/admitWithin(com.ditchoom.address/SocketAddress, com.ditchoom.address/Dial, com.ditchoom.transport/DialTransport) // com.ditchoom.transport/admitWithin|admitWithin@com.ditchoom.transport.TransportConfig(com.ditchoom.address.SocketAddress;com.ditchoom.address.Dial;com.ditchoom.transport.DialTransport){}[0]
 final suspend fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/endpointsOf(com.ditchoom.address/Dial, com.ditchoom.transport/NameBound = ...): kotlin.collections/List<com.ditchoom.address/SocketAddress> // com.ditchoom.transport/endpointsOf|endpointsOf@com.ditchoom.transport.TransportConfig(com.ditchoom.address.Dial;com.ditchoom.transport.NameBound){}[0]
 final suspend fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/networkInTime(com.ditchoom.address/Dialed, com.ditchoom.address/AroundVpn): com.ditchoom.transport/NetworkTaken // com.ditchoom.transport/networkInTime|networkInTime@com.ditchoom.transport.TransportConfig(com.ditchoom.address.Dialed;com.ditchoom.address.AroundVpn){}[0]
 final suspend fun (kotlinx.coroutines/CoroutineScope).com.ditchoom.transport/servingApart(kotlin.coroutines/SuspendFunction0<kotlin/Unit>, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/servingApart|servingApart@kotlinx.coroutines.CoroutineScope(kotlin.coroutines.SuspendFunction0<kotlin.Unit>;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+final suspend fun <#A: com.ditchoom.io.datagram/Datagrams> (com.ditchoom.transport/ConnectionScope).com.ditchoom.transport.datagram/holdingChannel(#A, com.ditchoom.transport/OnThrow, com.ditchoom.transport/TransportConfig, com.ditchoom.transport.datagram/ChannelOn, kotlin/String = ..., kotlin/Function1<#A, com.ditchoom.transport.datagram/UdpBody> = ..., kotlin/Function2<#A, com.ditchoom.transport.datagram/OwnedUdp, #A>): com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport/ScopeEnded> // com.ditchoom.transport.datagram/holdingChannel|holdingChannel@com.ditchoom.transport.ConnectionScope(0:0;com.ditchoom.transport.OnThrow;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.datagram.ChannelOn;kotlin.String;kotlin.Function1<0:0,com.ditchoom.transport.datagram.UdpBody>;kotlin.Function2<0:0,com.ditchoom.transport.datagram.OwnedUdp,0:0>){0§<com.ditchoom.io.datagram.Datagrams>}[0]
+final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.transport.datagram/OwnedUdp).com.ditchoom.transport.datagram/runBlock(#A, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.transport.datagram/runBlock|runBlock@com.ditchoom.transport.datagram.OwnedUdp(0:0;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/connectRace(kotlin.collections/List<#A>, kotlin/Function1<#A, com.ditchoom.address/Dialed>, com.ditchoom.transport/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.transport/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.transport/connectRace|connectRace(kotlin.collections.List<0:0>;kotlin.Function1<0:0,com.ditchoom.address.Dialed>;com.ditchoom.transport.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.transport.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.transport.datagram/openDatagrams(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.io.datagram/PeerKey = ..., com.ditchoom.io.datagram/DatagramSlots = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport.datagram/OnePeerDatagramChannel, #A>): com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport.datagram/DatagramsNotOpened> // com.ditchoom.transport.datagram/openDatagrams|openDatagrams@com.ditchoom.transport.ConnectionScope(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramSlots;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.datagram.OnePeerDatagramChannel,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.transport/connectionScope(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.transport/Shutdown = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/ConnectionScope, #A>): #A // com.ditchoom.transport/connectionScope|connectionScope@com.ditchoom.transport.ConnectionScope(com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.transport.Shutdown;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.ConnectionScope,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.transport.datagram/openDatagrams(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.io.datagram/PeerKey = ..., com.ditchoom.io.datagram/DatagramSlots = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport.datagram/OnePeerDatagramChannel, #A>): com.ditchoom.outcome/Outcome<#A, com.ditchoom.transport.datagram/DatagramsNotOpened> // com.ditchoom.transport.datagram/openDatagrams|openDatagrams(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramSlots;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.datagram.OnePeerDatagramChannel,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.transport/asThisDeviceSays(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.transport/asThisDeviceSays|asThisDeviceSays(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.transport/connectionScope(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.transport/Shutdown = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/ConnectionScope, #A>): #A // com.ditchoom.transport/connectionScope|connectionScope(com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.transport.Shutdown;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.ConnectionScope,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.transport/lookedUpAsThisDeviceSays(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.transport/lookedUpAsThisDeviceSays|lookedUpAsThisDeviceSays(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]

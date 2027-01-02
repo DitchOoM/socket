@@ -17,6 +17,7 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
 import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.linux.socket_recvmsg_now
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi

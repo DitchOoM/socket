@@ -13,13 +13,11 @@ import com.ditchoom.io.datagram.DatagramOutbox
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.GrantedSocketBuffers
-import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.kind
 import com.ditchoom.io.datagram.receive
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.InternalOutcomeApi
@@ -39,6 +37,12 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.datagram.LinkBody
+import com.ditchoom.transport.datagram.LinkUnfinished
+import com.ditchoom.transport.datagram.OwnedUdp
+import com.ditchoom.transport.datagram.admitted
+import com.ditchoom.transport.datagram.close
+import com.ditchoom.transport.datagram.runBlock
 import com.ditchoom.transport.mayBind
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
@@ -74,15 +78,6 @@ internal class LinkNotOpened(
     override val kind: FailureKind get() = refusal.kind
 
     override fun toString(): String = "Failure/LinkNotOpened($refusal)"
-}
-
-/** Why a link's close or flush failed: the socket refused for [refusal]. */
-internal class LinkRefused(
-    val refusal: DatagramRefusal,
-) : Failure {
-    override val kind: FailureKind get() = refusal.kind
-
-    override fun toString(): String = "Failure/LinkRefused($refusal)"
 }
 
 /** What [DatagramLinkHandle.queue] did. */
@@ -176,51 +171,6 @@ internal class DatagramLinkHandle internal constructor(
      * The link leaves its owner. Safe to call twice.
      */
     suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport = owned.closeAlone(how)
-}
-
-/** What a link is, to its owner: the queue is the outbox, the sockets are the link's. */
-internal class LinkBody(
-    private val link: DatagramLink,
-    private val outbox: DatagramOutbox,
-    private val inbox: DatagramInbox,
-) : UdpBody {
-    override fun flushQueued(): Flush {
-        if (outbox.count == 0) return Flush.Drained
-        return when (val sent = link.send(outbox)) {
-            is SendResult.Took -> {
-                outbox.consume(sent.count)
-                if (outbox.count == 0) Flush.Drained else Flush.Waiting
-            }
-            is SendResult.Refused -> Flush.Stuck(LinkRefused(sent.refusal))
-        }
-    }
-
-    override fun queuedNow(): List<PeerNotSent> {
-        if (outbox.count == 0) return emptyList()
-        val byPeer = LinkedHashMap<PeerKey, Int>()
-        for (i in 0 until outbox.count) {
-            val peer = outbox.target(i)
-            byPeer[peer] = (byPeer[peer] ?: 0) + 1
-        }
-        return byPeer.map { (peer, count) -> PeerNotSent(peer, count) }
-    }
-
-    override fun discardQueued() = outbox.clear()
-
-    override fun closeSockets(): Failure? {
-        val failure: Failure? =
-            try {
-                when (val closed = link.close()) {
-                    LinkClosed.Closed -> null
-                    is LinkClosed.Failed -> LinkRefused(closed.refusal)
-                }
-            } catch (t: Throwable) {
-                End.Threw(t)
-            }
-        outbox.free()
-        inbox.free()
-        return failure
-    }
 }
 
 /**

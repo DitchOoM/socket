@@ -43,6 +43,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.beside
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.transport.wayOver
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

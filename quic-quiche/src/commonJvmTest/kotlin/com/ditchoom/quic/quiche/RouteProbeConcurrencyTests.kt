@@ -24,11 +24,11 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.describe
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramSendOptions
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MAX_UDP_DATAGRAM_SIZE
-import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException

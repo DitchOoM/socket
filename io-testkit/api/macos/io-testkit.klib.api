@@ -224,6 +224,32 @@ abstract interface com.ditchoom.io.testkit.contract/DatagramsRig { // com.ditcho
     open suspend fun awaitRoom() // com.ditchoom.io.testkit.contract/DatagramsRig.awaitRoom|awaitRoom(){}[0]
 }
 
+abstract interface com.ditchoom.io.testkit.datagram/DatagramLinkRig { // com.ditchoom.io.testkit.datagram/DatagramLinkRig|null[0]
+    abstract val link // com.ditchoom.io.testkit.datagram/DatagramLinkRig.link|{}link[0]
+        abstract fun <get-link>(): com.ditchoom.io.datagram/DatagramLink // com.ditchoom.io.testkit.datagram/DatagramLinkRig.link.<get-link>|<get-link>(){}[0]
+    abstract val news // com.ditchoom.io.testkit.datagram/DatagramLinkRig.news|{}news[0]
+        abstract fun <get-news>(): com.ditchoom.io.testkit.datagram/LinkNews // com.ditchoom.io.testkit.datagram/DatagramLinkRig.news.<get-news>|<get-news>(){}[0]
+    open val closeWakesItself // com.ditchoom.io.testkit.datagram/DatagramLinkRig.closeWakesItself|{}closeWakesItself[0]
+        open fun <get-closeWakesItself>(): kotlin/Boolean // com.ditchoom.io.testkit.datagram/DatagramLinkRig.closeWakesItself.<get-closeWakesItself>|<get-closeWakesItself>(){}[0]
+    open val memory // com.ditchoom.io.testkit.datagram/DatagramLinkRig.memory|{}memory[0]
+        open fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.testkit.datagram/DatagramLinkRig.memory.<get-memory>|<get-memory>(){}[0]
+    open val room // com.ditchoom.io.testkit.datagram/DatagramLinkRig.room|{}room[0]
+        open fun <get-room>(): com.ditchoom.io.testkit.datagram/RoomControl // com.ditchoom.io.testkit.datagram/DatagramLinkRig.room.<get-room>|<get-room>(){}[0]
+
+    abstract fun arrive(kotlin/Int) // com.ditchoom.io.testkit.datagram/DatagramLinkRig.arrive|arrive(kotlin.Int){}[0]
+    abstract fun peerTook(): kotlin/Int // com.ditchoom.io.testkit.datagram/DatagramLinkRig.peerTook|peerTook(){}[0]
+    open fun dispose() // com.ditchoom.io.testkit.datagram/DatagramLinkRig.dispose|dispose(){}[0]
+}
+
+abstract interface com.ditchoom.io.testkit.datagram/LinkNews { // com.ditchoom.io.testkit.datagram/LinkNews|null[0]
+    abstract fun told(): kotlin/Int // com.ditchoom.io.testkit.datagram/LinkNews.told|told(){}[0]
+    abstract suspend fun after(kotlin/Int, kotlin.time/Duration): kotlin/Boolean // com.ditchoom.io.testkit.datagram/LinkNews.after|after(kotlin.Int;kotlin.time.Duration){}[0]
+
+    final object Companion { // com.ditchoom.io.testkit.datagram/LinkNews.Companion|null[0]
+        final fun of(com.ditchoom.io.datagram/DatagramLink): com.ditchoom.io.testkit.datagram/LinkNews // com.ditchoom.io.testkit.datagram/LinkNews.Companion.of|of(com.ditchoom.io.datagram.DatagramLink){}[0]
+    }
+}
+
 abstract interface com.ditchoom.io.testkit.echo/EchoStream { // com.ditchoom.io.testkit.echo/EchoStream|null[0]
     abstract suspend fun read(kotlin.time/Duration): com.ditchoom.io.testkit.echo/StreamReply // com.ditchoom.io.testkit.echo/EchoStream.read|read(kotlin.time.Duration){}[0]
     abstract suspend fun write(kotlin/String, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.io.testkit.echo/EchoStream.write|write(kotlin.String;kotlin.time.Duration){}[0]
@@ -355,6 +381,41 @@ sealed interface com.ditchoom.io.testkit.datagram/Fate { // com.ditchoom.io.test
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.datagram/Fate.Lost.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.datagram/Fate.Lost.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.testkit.datagram/Fate.Lost.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.datagram/MemoryLinkLife { // com.ditchoom.io.testkit.datagram/MemoryLinkLife|null[0]
+    final object Closed : com.ditchoom.io.testkit.datagram/MemoryLinkLife { // com.ditchoom.io.testkit.datagram/MemoryLinkLife.Closed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.datagram/MemoryLinkLife.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.datagram/MemoryLinkLife.Closed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.datagram/MemoryLinkLife.Closed.toString|toString(){}[0]
+    }
+
+    final object Open : com.ditchoom.io.testkit.datagram/MemoryLinkLife { // com.ditchoom.io.testkit.datagram/MemoryLinkLife.Open|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.datagram/MemoryLinkLife.Open.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.datagram/MemoryLinkLife.Open.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.datagram/MemoryLinkLife.Open.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.testkit.datagram/RoomControl { // com.ditchoom.io.testkit.datagram/RoomControl|null[0]
+    final class Controlled : com.ditchoom.io.testkit.datagram/RoomControl { // com.ditchoom.io.testkit.datagram/RoomControl.Controlled|null[0]
+        constructor <init>(kotlin/Function0<kotlin/Unit>, kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.testkit.datagram/RoomControl.Controlled.<init>|<init>(kotlin.Function0<kotlin.Unit>;kotlin.Function0<kotlin.Unit>){}[0]
+
+        final val resume // com.ditchoom.io.testkit.datagram/RoomControl.Controlled.resume|{}resume[0]
+            final fun <get-resume>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.io.testkit.datagram/RoomControl.Controlled.resume.<get-resume>|<get-resume>(){}[0]
+        final val stop // com.ditchoom.io.testkit.datagram/RoomControl.Controlled.stop|{}stop[0]
+            final fun <get-stop>(): kotlin/Function0<kotlin/Unit> // com.ditchoom.io.testkit.datagram/RoomControl.Controlled.stop.<get-stop>|<get-stop>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.datagram/RoomControl.Controlled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.datagram/RoomControl.Controlled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.datagram/RoomControl.Controlled.toString|toString(){}[0]
+    }
+
+    final object Uncontrolled : com.ditchoom.io.testkit.datagram/RoomControl { // com.ditchoom.io.testkit.datagram/RoomControl.Uncontrolled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.testkit.datagram/RoomControl.Uncontrolled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.testkit.datagram/RoomControl.Uncontrolled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.testkit.datagram/RoomControl.Uncontrolled.toString|toString(){}[0]
     }
 }
 
@@ -2091,6 +2152,48 @@ abstract class com.ditchoom.io.testkit.contract/LossyChannelContract { // com.di
     final fun theChannelsLabelIsTheOneItWasOpenedWith(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.contract/LossyChannelContract.theChannelsLabelIsTheOneItWasOpenedWith|theChannelsLabelIsTheOneItWasOpenedWith(){}[0]
 }
 
+abstract class com.ditchoom.io.testkit.datagram/DatagramLinkContract { // com.ditchoom.io.testkit.datagram/DatagramLinkContract|null[0]
+    constructor <init>() // com.ditchoom.io.testkit.datagram/DatagramLinkContract.<init>|<init>(){}[0]
+
+    abstract suspend fun rig(): com.ditchoom.io.testkit.datagram/DatagramLinkRig // com.ditchoom.io.testkit.datagram/DatagramLinkContract.rig|rig(){}[0]
+
+    // Targets: [apple]
+    final fun aCloseWakesWhatWaits() // com.ditchoom.io.testkit.datagram/DatagramLinkContract.aCloseWakesWhatWaits|aCloseWakesWhatWaits(){}[0]
+
+    // Targets: [apple]
+    final fun aWakeComesBeforeWhileAndAfterWeAsk() // com.ditchoom.io.testkit.datagram/DatagramLinkContract.aWakeComesBeforeWhileAndAfterWeAsk|aWakeComesBeforeWhileAndAfterWeAsk(){}[0]
+
+    // Targets: [apple]
+    final fun anArrivalLargerThanTheSlotIsDroppedAndCounted() // com.ditchoom.io.testkit.datagram/DatagramLinkContract.anArrivalLargerThanTheSlotIsDroppedAndCounted|anArrivalLargerThanTheSlotIsDroppedAndCounted(){}[0]
+
+    // Targets: [apple]
+    final fun nothingIsTouchedAfterTheClose() // com.ditchoom.io.testkit.datagram/DatagramLinkContract.nothingIsTouchedAfterTheClose|nothingIsTouchedAfterTheClose(){}[0]
+
+    // Targets: [apple]
+    final fun roomComesAgainAfterNoRoom() // com.ditchoom.io.testkit.datagram/DatagramLinkContract.roomComesAgainAfterNoRoom|roomComesAgainAfterNoRoom(){}[0]
+
+    // Targets: [apple]
+    final fun theEndIsToldOnce() // com.ditchoom.io.testkit.datagram/DatagramLinkContract.theEndIsToldOnce|theEndIsToldOnce(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aCloseWakesWhatWaits(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.datagram/DatagramLinkContract.aCloseWakesWhatWaits|aCloseWakesWhatWaits(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aWakeComesBeforeWhileAndAfterWeAsk(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.datagram/DatagramLinkContract.aWakeComesBeforeWhileAndAfterWeAsk|aWakeComesBeforeWhileAndAfterWeAsk(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anArrivalLargerThanTheSlotIsDroppedAndCounted(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.datagram/DatagramLinkContract.anArrivalLargerThanTheSlotIsDroppedAndCounted|anArrivalLargerThanTheSlotIsDroppedAndCounted(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun nothingIsTouchedAfterTheClose(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.datagram/DatagramLinkContract.nothingIsTouchedAfterTheClose|nothingIsTouchedAfterTheClose(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun roomComesAgainAfterNoRoom(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.datagram/DatagramLinkContract.roomComesAgainAfterNoRoom|roomComesAgainAfterNoRoom(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theEndIsToldOnce(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit.datagram/DatagramLinkContract.theEndIsToldOnce|theEndIsToldOnce(){}[0]
+}
+
 abstract class com.ditchoom.io.testkit.edge/KindOfMemory { // com.ditchoom.io.testkit.edge/KindOfMemory|null[0]
     abstract val factory // com.ditchoom.io.testkit.edge/KindOfMemory.factory|{}factory[0]
         abstract fun <get-factory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.testkit.edge/KindOfMemory.factory.<get-factory>|<get-factory>(){}[0]
@@ -2762,6 +2865,58 @@ final class com.ditchoom.io.testkit.datagram/ImpairedLink : com.ditchoom.io.data
     final fun send(com.ditchoom.io.datagram/SendRecords): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.testkit.datagram/ImpairedLink.send|send(com.ditchoom.io.datagram.SendRecords){}[0]
 }
 
+final class com.ditchoom.io.testkit.datagram/MemoryDatagramLink : com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.testkit.datagram/MemoryDatagramLink|null[0]
+    final val life // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.life|{}life[0]
+        final fun <get-life>(): com.ditchoom.io.testkit.datagram/MemoryLinkLife // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.life.<get-life>|<get-life>(){}[0]
+    final val roomWake // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.roomWake|{}roomWake[0]
+        final fun <get-roomWake>(): com.ditchoom.io.datagram/RoomWake // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.roomWake.<get-roomWake>|<get-roomWake>(){}[0]
+    final val waits // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.waits|{}waits[0]
+        final fun <get-waits>(): com.ditchoom.io.datagram/LinkWaits // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.waits.<get-waits>|<get-waits>(){}[0]
+
+    final var sendWait // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.sendWait|{}sendWait[0]
+        final fun <get-sendWait>(): com.ditchoom.io.datagram/SendWait // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.sendWait.<get-sendWait>|<get-sendWait>(){}[0]
+
+    final fun arrive(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.arrive|arrive(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun close(): com.ditchoom.io.datagram/LinkClosed // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.close|close(){}[0]
+    final fun maxPayload(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey){}[0]
+    final fun receive(com.ditchoom.io.datagram/ReceiveRecords): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.receive|receive(com.ditchoom.io.datagram.ReceiveRecords){}[0]
+    final fun send(com.ditchoom.io.datagram/SendRecords): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.send|send(com.ditchoom.io.datagram.SendRecords){}[0]
+    final fun sentByUs(): kotlin/Int // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.sentByUs|sentByUs(){}[0]
+    final fun takeSent(): kotlin/Int // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.takeSent|takeSent(){}[0]
+    final fun waiting(): kotlin/Int // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.waiting|waiting(){}[0]
+
+    final enum class Fault : kotlin/Enum<com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault> { // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault|null[0]
+        enum entry ForgetsRoom // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault.ForgetsRoom|null[0]
+        enum entry ForgetsToWake // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault.ForgetsToWake|null[0]
+        enum entry None // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault.None|null[0]
+        enum entry TouchesAfterClose // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault.TouchesAfterClose|null[0]
+
+        final val entries // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault> // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault> // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault.values|values#static(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Companion|null[0]
+        final fun pair(kotlin/Int = ..., kotlin/Int = ..., com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault = ..., com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault = ..., com.ditchoom.io.datagram/PeerKey = ..., com.ditchoom.io.datagram/PeerKey = ...): kotlin/Pair<com.ditchoom.io.testkit.datagram/MemoryDatagramLink, com.ditchoom.io.testkit.datagram/MemoryDatagramLink> // com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Companion.pair|pair(kotlin.Int;kotlin.Int;com.ditchoom.io.testkit.datagram.MemoryDatagramLink.Fault;com.ditchoom.io.testkit.datagram.MemoryDatagramLink.Fault;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey){}[0]
+    }
+}
+
+final class com.ditchoom.io.testkit.datagram/MemoryDatagramRig : com.ditchoom.io.testkit.datagram/DatagramLinkRig { // com.ditchoom.io.testkit.datagram/MemoryDatagramRig|null[0]
+    constructor <init>(com.ditchoom.io.testkit.datagram/MemoryDatagramLink.Fault = ..., kotlin/Int = ...) // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.<init>|<init>(com.ditchoom.io.testkit.datagram.MemoryDatagramLink.Fault;kotlin.Int){}[0]
+
+    final val link // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.link|{}link[0]
+        final fun <get-link>(): com.ditchoom.io.testkit.datagram/MemoryDatagramLink // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.link.<get-link>|<get-link>(){}[0]
+    final val news // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.news|{}news[0]
+        final fun <get-news>(): com.ditchoom.io.testkit.datagram/LinkNews // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.news.<get-news>|<get-news>(){}[0]
+    final val room // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.room|{}room[0]
+        final fun <get-room>(): com.ditchoom.io.testkit.datagram/RoomControl // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.room.<get-room>|<get-room>(){}[0]
+
+    final fun arrive(kotlin/Int) // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.arrive|arrive(kotlin.Int){}[0]
+    final fun peerTook(): kotlin/Int // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.peerTook|peerTook(){}[0]
+}
+
 final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink|null[0]
     final val capability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability|{}capability[0]
         final fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability.<get-capability>|<get-capability>(){}[0]
@@ -3399,6 +3554,16 @@ final class com.ditchoom.io.testkit/MemoryStreamHost : com.ditchoom.io/BidiStrea
     final suspend fun acceptUniEachEarly(kotlin.coroutines/SuspendFunction1<com.ditchoom.io/Arrival<com.ditchoom.io.testkit/MemoryReceiveStream>, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io.testkit/MemoryStreamHost.acceptUniEachEarly|acceptUniEachEarly(kotlin.coroutines.SuspendFunction1<com.ditchoom.io.Arrival<com.ditchoom.io.testkit.MemoryReceiveStream>,kotlin.Unit>){}[0]
     final suspend fun open(com.ditchoom.io/Deadline): com.ditchoom.outcome/Outcome<com.ditchoom.io.testkit/MemoryStream, com.ditchoom.io/StreamNotOpened> // com.ditchoom.io.testkit/MemoryStreamHost.open|open(com.ditchoom.io.Deadline){}[0]
     final suspend fun openUni(com.ditchoom.io/Deadline): com.ditchoom.outcome/Outcome<com.ditchoom.io.testkit/MemorySendStream, com.ditchoom.io/StreamNotOpened> // com.ditchoom.io.testkit/MemoryStreamHost.openUni|openUni(com.ditchoom.io.Deadline){}[0]
+}
+
+final object com.ditchoom.io.testkit.datagram/DatagramLinkRules { // com.ditchoom.io.testkit.datagram/DatagramLinkRules|null[0]
+    final fun drain(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.io.datagram/DatagramInbox): kotlin.collections/List<kotlin/Int> // com.ditchoom.io.testkit.datagram/DatagramLinkRules.drain|drain(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.io.datagram.DatagramInbox){}[0]
+    final suspend fun anArrivalLargerThanTheSlot(com.ditchoom.io.testkit.datagram/DatagramLinkRig) // com.ditchoom.io.testkit.datagram/DatagramLinkRules.anArrivalLargerThanTheSlot|anArrivalLargerThanTheSlot(com.ditchoom.io.testkit.datagram.DatagramLinkRig){}[0]
+    final suspend fun closeWakesWhatWaits(com.ditchoom.io.testkit.datagram/DatagramLinkRig) // com.ditchoom.io.testkit.datagram/DatagramLinkRules.closeWakesWhatWaits|closeWakesWhatWaits(com.ditchoom.io.testkit.datagram.DatagramLinkRig){}[0]
+    final suspend fun nothingIsTouchedAfterClose(com.ditchoom.io.testkit.datagram/DatagramLinkRig) // com.ditchoom.io.testkit.datagram/DatagramLinkRules.nothingIsTouchedAfterClose|nothingIsTouchedAfterClose(com.ditchoom.io.testkit.datagram.DatagramLinkRig){}[0]
+    final suspend fun roomAgain(com.ditchoom.io.testkit.datagram/DatagramLinkRig) // com.ditchoom.io.testkit.datagram/DatagramLinkRules.roomAgain|roomAgain(com.ditchoom.io.testkit.datagram.DatagramLinkRig){}[0]
+    final suspend fun theEndIsToldOnce(com.ditchoom.io.testkit.datagram/DatagramLinkRig) // com.ditchoom.io.testkit.datagram/DatagramLinkRules.theEndIsToldOnce|theEndIsToldOnce(com.ditchoom.io.testkit.datagram.DatagramLinkRig){}[0]
+    final suspend fun wakes(com.ditchoom.io.testkit.datagram/DatagramLinkRig) // com.ditchoom.io.testkit.datagram/DatagramLinkRules.wakes|wakes(com.ditchoom.io.testkit.datagram.DatagramLinkRig){}[0]
 }
 
 final object com.ditchoom.io.testkit.echo/EchoCorruption { // com.ditchoom.io.testkit.echo/EchoCorruption|null[0]

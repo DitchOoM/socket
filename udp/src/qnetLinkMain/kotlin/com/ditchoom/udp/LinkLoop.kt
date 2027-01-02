@@ -45,6 +45,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CompletableJob
 import com.ditchoom.io.loop.Nanos as LoopNanos
 

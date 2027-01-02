@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.transport.datagram.DatagramCapability
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import javax.management.ObjectName
@@ -98,9 +99,9 @@ class DatagramCapabilityClassInitTest {
     private companion object {
         const val MAKER = "makes-the-capabilities"
         const val READER = "reads-a-key"
-        const val PARENT = "com.ditchoom.udp.DatagramCapability"
-        const val KEY = "com.ditchoom.udp.DatagramCapability\$Multicast"
-        const val ANOTHER_KEY = "com.ditchoom.udp.DatagramCapability\$EcnReceive"
-        const val CAPABILITIES = "com.ditchoom.udp.DatagramCapabilities"
+        const val PARENT = "com.ditchoom.transport.datagram.DatagramCapability"
+        const val KEY = "com.ditchoom.transport.datagram.DatagramCapability\$Multicast"
+        const val ANOTHER_KEY = "com.ditchoom.transport.datagram.DatagramCapability\$EcnReceive"
+        const val CAPABILITIES = "com.ditchoom.transport.datagram.DatagramCapabilities"
     }
 }

@@ -193,7 +193,12 @@ object SoakClient {
                         )
                         Stats.add("cli.${side.kind}.longLost")
                     }
-                    runCatching { deadlined("${side.kind} long close", 15.seconds) { c.close() } }
+                    runCatching {
+                        deadlined(
+                            "${side.kind} long close",
+                            15.seconds,
+                        ) { c.close(com.ditchoom.transport.Shutdown.DEFAULT_WITHIN) }
+                    }
                     if (!stopLong) delay(1000)
                 }
             }

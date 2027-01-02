@@ -11,6 +11,8 @@ import com.ditchoom.io.datagram.LinkFragmentation
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.datagram.close
+import com.ditchoom.transport.datagram.told
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.SocketOption

@@ -8,7 +8,7 @@ CloseAsked quic,sans-io the QUIC fact that a connection was asked to close (:qui
 Delivery outcome,testkit how far a peer has a message (:outcome), and which delivery a fault plan applies to (:testkit)
 Deviation io-testkit,sans-io-testkit what a protocol does instead of its rule in a wait scenario (:io-testkit), and the gap a conformance row pins (:sans-io-testkit)
 Dropped quic,sans-io a datagram or message dropped for a reason (:quic), and a count of observer events lost to a full lane (:sans-io)
-Dscp io,udp the codepoint 0..63 (:io), and the send-side request that either leaves the OS marking or stamps one (:udp)
+Dscp (root),io the codepoint 0..63 (:io), and the send-side request that either leaves the OS marking or stamps one (root)
 Evidence io-testkit,outcome,trace the bytes a failure carries (:outcome), how a finding is known (:io-testkit), and whether ended connections hand on their recording (:trace)
 Fate io-testkit,sans-io what became of an operation the lane met (:sans-io), and what a datagram test link did with a send (:io-testkit)
 Gone io,quic a taker found the value taken or dropped (:io), and the send reason that nothing more goes this way (:quic)

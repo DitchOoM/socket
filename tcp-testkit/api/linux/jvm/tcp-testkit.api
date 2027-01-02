@@ -73,6 +73,7 @@ public final class com/ditchoom/tcp/testkit/contract/RealEngineRig : com/ditchoo
 	public fun getUnreadBytes-6dmygjs ()J
 	public fun peerStopsTaking (Lcom/ditchoom/tcp/testkit/contract/TcpPair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun run (Lkotlin/jvm/functions/Function3;)V
+	public fun untilTheQueueIsFull (Lkotlinx/coroutines/Job;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun untilWritesAreStuck (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -95,6 +96,7 @@ public abstract class com/ditchoom/tcp/testkit/contract/TcpBidiStreamContract : 
 	public final fun aWriteWhoseBoundPassedBehindAnotherSendsNothingAndTheConnectionGoesOn ()V
 	public final fun anAcceptedSideThatEndedItsDirectionStillReadsWhatTheClientWritesAfterwards ()V
 	protected fun getLongMessage-6dmygjs ()J
+	protected fun mayTellPeerResetAs (Lcom/ditchoom/outcome/End;)Z
 }
 
 public abstract class com/ditchoom/tcp/testkit/contract/TcpByteLinkContract : com/ditchoom/io/testkit/ByteLinkContract {
@@ -105,6 +107,7 @@ public abstract class com/ditchoom/tcp/testkit/contract/TcpByteLinkContract : co
 	protected fun getCopiesAllowed ()I
 	protected fun lateRig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected fun mayAnswer (Lcom/ditchoom/io/LetGo;)Z
+	protected fun mayTellPeerResetAs (Lcom/ditchoom/outcome/End;)Z
 	protected fun rig (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -126,11 +129,13 @@ public abstract interface class com/ditchoom/tcp/testkit/contract/TcpCloseRig {
 	public fun getUnreadBytes-6dmygjs ()J
 	public abstract fun peerStopsTaking (Lcom/ditchoom/tcp/testkit/contract/TcpPair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun run (Lkotlin/jvm/functions/Function3;)V
+	public fun untilTheQueueIsFull (Lkotlinx/coroutines/Job;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun untilWritesAreStuck (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/testkit/contract/TcpCloseRig$DefaultImpls {
 	public static fun getUnreadBytes-6dmygjs (Lcom/ditchoom/tcp/testkit/contract/TcpCloseRig;)J
+	public static fun untilTheQueueIsFull (Lcom/ditchoom/tcp/testkit/contract/TcpCloseRig;Lkotlinx/coroutines/Job;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/tcp/testkit/contract/TcpLinks {

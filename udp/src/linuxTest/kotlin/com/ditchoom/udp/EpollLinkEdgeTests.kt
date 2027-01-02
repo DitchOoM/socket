@@ -18,6 +18,7 @@ import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.sansio.Put
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.closedir
 import platform.posix.opendir

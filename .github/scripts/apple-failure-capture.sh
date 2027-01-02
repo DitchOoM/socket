@@ -379,11 +379,14 @@ ring_pid_loop() { # <ringdir> <pid> <mode>
 # line says how long it took (a probe cut off after RING_MACHINE_HOLD s says so). Nothing here needs root, takes a task port
 # or suspends a process.
 machine_probe() {
-  local pr sw la
+  local pr sw la top
   pr=$(sysctl -n kern.memorystatus_vm_pressure_level 2>&1 | tr -d '\n')
   sw=$(sysctl -n vm.swapusage 2>&1 | awk '{print $6}')
   la=$(sysctl -n vm.loadavg 2>&1 | tr -d '{}' | awk '{print $1 "," $2 "," $3}')
-  printf 'pressure=%s swapused=%s load=%s ' "$pr" "$sw" "$la"
+  # Who the load is: the three processes using most CPU at this moment, as cpu%:command. A load average of 300 beside a test process
+  # that sleeps says the machine was busy with something else, and only this line says with what.
+  top=$(ps -Ao pcpu=,comm= -r 2>/dev/null | head -3 | awk '{ cpu = $1; $1 = ""; sub(/^ +/, ""); n = split($0, a, "/"); printf "%s%s:%s", (NR > 1 ? "," : ""), cpu, a[n] }')
+  printf 'pressure=%s swapused=%s load=%s top=%s ' "$pr" "$sw" "$la" "${top:-none}"
   vm_stat 2>&1 | awk '
     /^Pages free/ {f = $3} /^Pages inactive/ {i = $3} /^Pages occupied by compressor/ {c = $5}
     /^Decompressions/ {d = $2} /^Pageins/ {pi = $2} /^Pageouts/ {po = $2} /^Swapins/ {si = $2} /^Swapouts/ {so = $2}

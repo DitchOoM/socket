@@ -16,14 +16,24 @@
 
 # Downloads this run's artifact <name> into the workspace. Retried: a finished artifact can answer
 # 404/5xx for a moment, and one failed download must not fail a lane that has an emulator booted.
+# Each try is bounded: run 53234574791 (API 29) had one that never answered, and the lane stood in it for
+# 18 minutes until the step's own limit, where the usual time is 7 s. Each try gets a directory of its own,
+# because `gh run download` refuses to overwrite what a try that was cut left behind.
 lane_inputs_download() { # <artifact name> <directory>
-  local name="$1" dir="${2:-.}" attempt
+  local name="$1" dir="${2:-.}" limit="${LANE_INPUTS_TRY_S:-90}" attempt code fresh
   for attempt in 1 2 3; do
-    if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$dir"; then
+    fresh=$(mktemp -d)
+    code=0
+    timeout --kill-after=5 "$limit" gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$fresh" || code=$?
+    if [ "$code" = 0 ]; then
+      mkdir -p "$dir"
+      cp -a "$fresh/." "$dir/"
+      rm -rf "$fresh"
       return 0
     fi
-    echo "::warning::download of $name failed (attempt $attempt of 3)"
-    sleep $((attempt * 5))
+    rm -rf "$fresh"
+    echo "::warning::download of $name failed (attempt $attempt of 3): exit $code; 124 or 137 means no answer within ${limit}s"
+    sleep $((attempt * ${LANE_INPUTS_PAUSE_S:-5}))
   done
   echo "::error::could not download the artifact $name of this run"
   return 1

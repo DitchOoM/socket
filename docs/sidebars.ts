@@ -62,6 +62,7 @@ const sidebars: SidebarsConfig = {
         'guides/building-a-protocol',
         'guides/protocols-and-engines',
         'guides/udp',
+        'guides/your-own-packet-link',
         'guides/files',
         'guides/testing-with-a-fake-socket',
         'guides/every-order',

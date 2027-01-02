@@ -1,0 +1,14 @@
+# type: what is true of every packet channel left :udp for the root module (move-packages.py --public dd.1, datagram-door-packages.tsv). Also the targets of the older rows that named the :udp place.
+type	com.ditchoom.udp.AnyPeerDatagramChannel	com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+type	com.ditchoom.udp.BufferMemory	com.ditchoom.transport.datagram.BufferMemory
+type	com.ditchoom.udp.DatagramCapabilities	com.ditchoom.transport.datagram.DatagramCapabilities
+type	com.ditchoom.udp.DatagramCapability	com.ditchoom.transport.datagram.DatagramCapability
+type	com.ditchoom.udp.DatagramSendOptions	com.ditchoom.transport.datagram.DatagramSendOptions
+type	com.ditchoom.udp.Dscp	com.ditchoom.transport.datagram.Dscp
+type	com.ditchoom.udp.EcnPreference	com.ditchoom.transport.datagram.EcnPreference
+type	com.ditchoom.udp.HopLimitPreference	com.ditchoom.transport.datagram.HopLimitPreference
+type	com.ditchoom.udp.OnePeerDatagramChannel	com.ditchoom.transport.datagram.OnePeerDatagramChannel
+type	com.ditchoom.udp.SourceAddress	com.ditchoom.transport.datagram.SourceAddress
+type	com.ditchoom.udp.Support	com.ditchoom.transport.datagram.Support
+member	com.ditchoom.udp.close	com.ditchoom.transport.datagram.close
+member	com.ditchoom.udp.close	com.ditchoom.transport.datagram.close (Datagrams.close(how))

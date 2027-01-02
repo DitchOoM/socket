@@ -1,10 +1,13 @@
+@file:MustUseReturnValues
+@file:Suppress("ktlint:standard:backing-property-naming")
 @file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
-package com.ditchoom.udp
+package com.ditchoom.transport.datagram
 
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
@@ -17,6 +20,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.after
 import com.ditchoom.sansio.group
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.Placed
@@ -33,14 +37,14 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.concurrent.atomics.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Datagrams queued for one peer that never left: safe to send again. */
-internal class PeerNotSent(
+@InternalSocketApi
+class PeerNotSent(
     val peer: PeerKey,
     val notSent: Int,
 ) {
@@ -56,8 +60,9 @@ internal class PeerNotSent(
  * for (u in report.unfinished) if (u is LinkUnfinished) u.perPeer.forEach { resend(it.peer, it.notSent) }
  * ```
  */
-@ConsistentCopyVisibility
-internal data class LinkUnfinished internal constructor(
+@InternalSocketApi
+@Value
+class LinkUnfinished(
     override val at: Where.Link,
     override val why: UnfinishedWhy,
     /** Datagrams queued and not sent, over every peer. */
@@ -73,7 +78,8 @@ internal data class LinkUnfinished internal constructor(
 }
 
 /** What one attempt to send what a link has queued did. */
-internal sealed interface Flush {
+@InternalSocketApi
+sealed interface Flush {
     /** Nothing is queued any more. */
     data object Drained : Flush
 
@@ -91,7 +97,8 @@ internal sealed interface Flush {
  * suspends until the system took the datagram) and the sockets it holds. Ownership is built once, in [OwnedUdp], over this seam: the
  * link and every `UdpSocket` channel form sit on it, so graceful, immediate, the report and the owner's groups are one thing.
  */
-internal interface UdpBody {
+@InternalSocketApi
+interface UdpBody {
     /** Sends what is queued, as much as the system takes now. */
     fun flushQueued(): Flush
 
@@ -113,8 +120,9 @@ internal interface UdpBody {
 
 /**
  * One datagram socket (a link, or a `UdpSocket` channel) as its owner holds it. Every end may come twice or at once (the app
- * may close it while the owner ends it): the first end that gets in does the work, a later one answers
- * [ShutdownReport.Clean.Confirmed] (it adds nothing to the first one's report).
+ * may close it while the owner ends it): the first end that gets in does the work, a later one tells
+ * that first end's report again (it adds nothing, and claims nothing the first did not). The owner counts each socket once: through [ConnectionScope.leave]
+ * when the socket's own end came before the owner took it, else through the end the owner asked.
  *
  * May it say Confirmed? Only when no datagram ever went to the system through it: UDP has no acknowledgement, so a datagram handed
  * over is never seen arriving and the end says HandedOver of one; a socket that sent nothing says Confirmed. The graceful end sends what is queued and then closes; the immediate end drops the queue and closes, and says how
@@ -125,17 +133,41 @@ internal interface UdpBody {
  * A suspending end also waits until the system has the socket back ([UdpBody.awaitGone]), so its port can be bound again, and never
  * longer than its limit: a handler of the app's that does not return holds the socket, and is not waited for beyond that.
  */
-internal class OwnedUdp(
+@InternalSocketApi
+class OwnedUdp(
     private val body: UdpBody,
     override val at: Where.Link,
     override val onThrow: OnThrow,
     private val clock: Clock,
 ) : Owned {
-    private val lane = AtomicInt(IDLE)
+    private val lane = AtomicReference<Lane>(Lane.Idle)
 
     /** Whether a datagram was ever handed to the system through this socket: then its end can never say Confirmed, for nobody sees it arrive. */
     private val sentAny = AtomicBoolean(false)
     private val held = AtomicReference<Held?>(null)
+
+    /** Where the socket is in its life, in one word: [Ended] keeps the report of the end that came first. */
+    private sealed interface Lane {
+        object Idle : Lane
+
+        object Busy : Lane
+
+        /** An end is running: its own, for the one that [takeLane] answers this. */
+        object Ending : Lane, Taken
+
+        class Ended(
+            val report: ShutdownReport,
+        ) : Lane,
+            Taken
+
+        companion object {
+            /** The usual end of a socket that sent nothing: shared, so that keeping the report of the first end costs it no word. */
+            val EndedConfirmed = Ended(ShutdownReport.Clean.Confirmed)
+        }
+    }
+
+    /** What [takeLane] answers: the lane is the caller's to end ([Lane.Ending]), or another end came first and left its report ([Lane.Ended]). */
+    private sealed interface Taken
 
     private class Held(
         val owner: ConnectionScope,
@@ -161,14 +193,14 @@ internal class OwnedUdp(
     }
 
     /** Whether it ended: every call of the app's is refused then. */
-    val isEnded: Boolean get() = lane.load() == ENDED
+    val isEnded: Boolean get() = lane.load() is Lane.Ended
 
     /** The app's call begins: false when the end is under way or done (the call is refused). One thread at a time is the link's contract. */
-    fun enter(): Boolean = lane.compareAndSet(IDLE, BUSY)
+    fun enter(): Boolean = lane.compareAndSet(Lane.Idle, Lane.Busy)
 
     /** The app's call that [enter] let in is over. */
     fun exit() {
-        lane.compareAndSet(BUSY, IDLE).let { }
+        lane.compareAndSet(Lane.Busy, Lane.Idle).let { }
     }
 
     override suspend fun endGracefully(
@@ -192,7 +224,10 @@ internal class OwnedUdp(
      * follows counts what is still queued.
      */
     private suspend fun gracefully(): ShutdownReport {
-        if (!takeLane()) return ShutdownReport.Clean.Confirmed
+        when (val taken = takeLane()) {
+            is Lane.Ended -> return taken.report
+            Lane.Ending -> Unit
+        }
         var done = false
         if (body.queuedNow().isNotEmpty()) sentAny.store(true)
         try {
@@ -209,36 +244,35 @@ internal class OwnedUdp(
             done = true
             return finish(UnfinishedWhy.Immediate)
         } finally {
-            if (!done) lane.store(IDLE)
+            if (!done) lane.store(Lane.Idle)
         }
     }
 
     /** Drops what is queued and closes now. Waits only for a call of the app's that is running. */
-    private suspend fun immediately(why: UnfinishedWhy): ShutdownReport {
-        if (!takeLane()) return ShutdownReport.Clean.Confirmed
-        return finish(why)
-    }
+    private suspend fun immediately(why: UnfinishedWhy): ShutdownReport =
+        when (val taken = takeLane()) {
+            is Lane.Ended -> taken.report
+            Lane.Ending -> finish(why)
+        }
 
     /**
-     * Takes the right to end it: false when it ended already (a second end). Another end running at once, or an app call, is waited for
-     * (both are short: nothing here blocks).
+     * Takes the right to end it, or answers the end that came first: a second end tells that one's report and adds nothing. Another end running at once, or an app call, is waited for (both are short: nothing here blocks).
      */
-    private suspend fun takeLane(): Boolean {
+    private suspend fun takeLane(): Taken {
         while (true) {
-            when (lane.load()) {
-                ENDED -> return false
-                IDLE -> if (lane.compareAndSet(IDLE, ENDING)) return true
+            when (val now = lane.load()) {
+                is Lane.Ended -> return now
+                Lane.Idle -> if (lane.compareAndSet(Lane.Idle, Lane.Ending)) return Lane.Ending
                 else -> yield()
             }
         }
     }
 
-    /** Counts what is queued, drops it, closes, leaves the owner. The lane is [ENDING] on entry and [ENDED] on exit. */
+    /** Counts what is queued, drops it, closes, leaves the owner. The lane is [Lane.Ending] on entry and [Lane.Ended], holding the report, on exit. */
     private fun finish(why: UnfinishedWhy): ShutdownReport {
         val queued = body.queuedNow()
         body.discardQueued()
         val closeFailed = body.closeSockets()
-        lane.store(ENDED)
         val end =
             when {
                 queued.isNotEmpty() -> shutdownReportOf(LinkUnfinished(at, why, queued.sumOf { it.notSent }, queued))
@@ -247,13 +281,16 @@ internal class OwnedUdp(
                 sentAny.load() -> handedOver()
                 else -> ShutdownReport.Clean.Confirmed
             }
+        lane.store(if (end === ShutdownReport.Clean.Confirmed) Lane.EndedConfirmed else Lane.Ended(end))
         held.load()?.let { it.owner.leave(it.place, end) }
         return end
     }
 
     /** The channel's own `close()`: ends it at once and leaves the owner. Nothing when an end is already running or done. */
     fun closeNow() {
-        if (lane.compareAndSet(IDLE, ENDING)) finish(UnfinishedWhy.Immediate)
+        if (!lane.compareAndSet(Lane.Idle, Lane.Ending)) return
+        // Told to the owner; this call has nobody to tell.
+        val _ = finish(UnfinishedWhy.Immediate)
     }
 
     /**
@@ -321,18 +358,14 @@ internal class OwnedUdp(
     override fun toString(): String = "OwnedUdp($at)"
 
     private companion object {
-        const val IDLE = 0
-        const val BUSY = 1
-        const val ENDING = 2
-        const val ENDED = 3
-
         /** How long a send the system would not take waits before the end tries again, on the owner's clock. */
         val BLOCKED_RETRY: Duration = 1.milliseconds
     }
 }
 
 /** When a close that waits, [how], stops waiting: an immediate one waits as long as a graceful one does by default. */
-internal fun Clock.limitOf(how: Shutdown): Nanos {
+@InternalSocketApi
+fun Clock.limitOf(how: Shutdown): Nanos {
     val within =
         when (how) {
             is Shutdown.Graceful -> how.within
@@ -346,7 +379,8 @@ internal fun Clock.limitOf(how: Shutdown): Nanos {
  * clock's sleep would be virtual, and over at once. On no other dispatcher either: a caller may block every thread there is of the default one
  * in this very wait. So both run on, for a few instructions, where they are resumed: on the thread that let go and on the timer's.
  */
-internal suspend fun Clock.awaitOrUntil(
+@InternalSocketApi
+suspend fun Clock.awaitOrUntil(
     limit: Nanos,
     gone: suspend () -> Unit,
 ) = withContext(Dispatchers.Unconfined) {
@@ -364,7 +398,8 @@ internal suspend fun Clock.awaitOrUntil(
  * Takes [owned] onto this owner after it was opened: its place, which it leaves when it ends; null when the owner began to end since
  * the open's first check, and then [owned] was ended at once and nothing waits for it.
  */
-internal suspend fun ConnectionScope.admitted(owned: OwnedUdp): Boolean {
+@InternalSocketApi
+suspend fun ConnectionScope.admitted(owned: OwnedUdp): Boolean {
     val place = admit(owned)
     if (place == null) {
         refuse(owned)

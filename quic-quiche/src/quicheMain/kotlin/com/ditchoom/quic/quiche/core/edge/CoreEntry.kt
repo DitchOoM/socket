@@ -42,6 +42,7 @@ import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.admit
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.FirstRoute
@@ -49,7 +50,6 @@ import com.ditchoom.transport.network.intoVpn
 import com.ditchoom.transport.network.networkMonitor
 import com.ditchoom.transport.routeAmong
 import com.ditchoom.transport.toward
-import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -297,11 +297,11 @@ internal suspend fun <C : QuicConnection> serveOverLent(
 }
 
 /** The quiche binding, loaded on the lane within what is left of [deadline]; it holds nothing to release. */
-private suspend fun quicheApiWithin(deadline: ConnectDeadline): LaneAnswer<QuicheApi> =
+internal suspend fun quicheApiWithin(deadline: ConnectDeadline): LaneAnswer<QuicheApi> =
     OnSetupLane.within(deadline.until, release = {}) { quicheApi }
 
 /** Whether a connected attempt reached its caller. */
-private enum class Handed { No, Yes }
+internal enum class Handed { No, Yes }
 
 /** Serves at [at] on the core; a serve whose options cannot be honoured is refused before any socket opens. */
 internal suspend fun <C : QuicConnection> serveOnTheCore(

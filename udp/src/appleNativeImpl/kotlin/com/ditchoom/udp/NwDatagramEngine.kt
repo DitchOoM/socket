@@ -15,6 +15,8 @@ import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.datagram.close
+import com.ditchoom.transport.datagram.told
 import com.ditchoom.udp.nw.nw_udp_create
 import com.ditchoom.udp.nw.nw_udp_create_dont_fragment
 import com.ditchoom.udp.nw.nw_udp_create_dont_fragment_requiring

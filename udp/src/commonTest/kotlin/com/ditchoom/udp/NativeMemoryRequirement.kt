@@ -11,13 +11,16 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.BufferMemory
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.withTimeout
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * the [com.ditchoom.udp.DatagramCapability.SendBuffers] capability must describe what the
+ * the [com.ditchoom.transport.datagram.DatagramCapability.SendBuffers] capability must describe what the
  * send path actually does (buffer #328).
  *
  * The flag exists so a consumer that allocates its own outbound datagrams — webrtc builds every STUN

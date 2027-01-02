@@ -28,8 +28,8 @@ import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.transport.tls.CertificateCheck
-import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch

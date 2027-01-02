@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.quic.quiche.OwnedStream
 import kotlin.time.Duration
 
 /** What a scoped [read] of a [OwnedStream] saw, with the buffer already released: the block's value, the FIN, or a reset. */

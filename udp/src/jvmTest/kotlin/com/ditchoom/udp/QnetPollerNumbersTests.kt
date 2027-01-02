@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.PollerAnswer
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.transport.datagram.close
 import java.util.function.IntSupplier
 import kotlin.test.Test
 import kotlin.test.assertEquals

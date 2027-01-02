@@ -10,7 +10,6 @@ import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3FrameCodec
-import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.client.FieldSectionLimit
 import com.ditchoom.http.h3.client.validatePeerSettings
 import com.ditchoom.io.Deadline

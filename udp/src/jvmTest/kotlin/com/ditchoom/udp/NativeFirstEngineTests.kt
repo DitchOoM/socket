@@ -23,6 +23,7 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.QnetHost

@@ -15,7 +15,6 @@ import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.socklen_t
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
-import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.HandshakeRefused

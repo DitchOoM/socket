@@ -34,6 +34,9 @@ import com.ditchoom.transport.ScopeState
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.connectionScope
+import com.ditchoom.transport.datagram.LinkUnfinished
+import com.ditchoom.transport.datagram.close
+import com.ditchoom.transport.datagram.runBlock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -167,7 +170,7 @@ class LinkOwnerTests {
         }
 
     @Test
-    fun anEndTheAppAsksTwiceOrAtTheSameTimeAsTheOwnersAnswersCleanTheSecondTime() =
+    fun anEndTheAppAsksTwiceOrAtTheSameTimeAsTheOwnersTellsTheFirstOnesReportAgain() =
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
@@ -176,8 +179,8 @@ class LinkOwnerTests {
             assertEquals(Queued.Taken, a.queue(end(2), payload("x")))
             val first = assertIs<ShutdownReport.Incomplete>(a.close(Shutdown.Immediate))
             assertEquals(1, assertIs<LinkUnfinished>(first.unfinished.single()).notSent)
-            assertSame(ShutdownReport.Clean.Confirmed, a.close(Shutdown.Immediate), "a second end: nothing more to say")
-            assertSame(ShutdownReport.Clean.Confirmed, a.close(Shutdown.Graceful()))
+            assertSame(first, a.close(Shutdown.Immediate), "a second end: the first one's report again, no claim of its own")
+            assertSame(first, a.close(Shutdown.Graceful()))
             assertSame(
                 ShutdownReport.Clean.Confirmed,
                 owner.shutdown(),

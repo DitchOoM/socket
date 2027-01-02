@@ -4329,6 +4329,497 @@ public final class com/ditchoom/transport/Waited$Of : com/ditchoom/transport/Wai
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/transport/datagram/AnyPeerDatagramChannel : com/ditchoom/io/datagram/Datagrams$AnyPeer {
+	public abstract fun getCapabilities ()Lcom/ditchoom/transport/datagram/DatagramCapabilities;
+	public abstract fun getLocalAddress ()Lcom/ditchoom/address/SocketAddress;
+	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public abstract fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/datagram/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public final class com/ditchoom/transport/datagram/AnyPeerDatagramChannel$DefaultImpls {
+	public static fun send (Lcom/ditchoom/transport/datagram/AnyPeerDatagramChannel;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public final class com/ditchoom/transport/datagram/BesideWhich : com/ditchoom/sansio/Described {
+	public fun <init> (Lcom/ditchoom/transport/ConnectionNetwork;Lcom/ditchoom/transport/VpnSeen;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/transport/datagram/BufferMemory : java/lang/Enum {
+	public static final field AnyBuffer Lcom/ditchoom/transport/datagram/BufferMemory;
+	public static final field NativeOnly Lcom/ditchoom/transport/datagram/BufferMemory;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/datagram/BufferMemory;
+	public static fun values ()[Lcom/ditchoom/transport/datagram/BufferMemory;
+}
+
+public final class com/ditchoom/transport/datagram/ChannelBody : com/ditchoom/transport/datagram/UdpBody {
+	public fun <init> (Lcom/ditchoom/io/datagram/Datagrams;Lcom/ditchoom/transport/datagram/ChannelOn;)V
+	public fun awaitGone (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun closeSockets ()Lcom/ditchoom/outcome/Failure;
+	public fun discardQueued ()V
+	public fun flushQueued ()Lcom/ditchoom/transport/datagram/Flush;
+	public fun isGone ()Z
+	public fun queuedNow ()Ljava/util/List;
+}
+
+public final class com/ditchoom/transport/datagram/ChannelHoldingKt {
+	public static final fun close (Lcom/ditchoom/io/datagram/Datagrams;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun holdingChannel (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/io/datagram/Datagrams;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/datagram/ChannelOn;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun holdingChannel$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/io/datagram/Datagrams;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/datagram/ChannelOn;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun told (Lcom/ditchoom/transport/datagram/ChannelOn;Lcom/ditchoom/io/datagram/ReceiveStep;)Lcom/ditchoom/io/datagram/ReceiveStep;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/ChannelOn {
+}
+
+public final class com/ditchoom/transport/datagram/ChannelOn$Chosen : com/ditchoom/transport/datagram/ChannelOn {
+	public fun <init> (Lcom/ditchoom/transport/OnNetwork;)V
+	public final fun getNetwork ()Lcom/ditchoom/transport/OnNetwork;
+}
+
+public final class com/ditchoom/transport/datagram/ChannelOn$NoChoice : com/ditchoom/transport/datagram/ChannelOn {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/ChannelOn$NoChoice;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/CutDatagrams {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun drop ()V
+	public final fun getCount ()J
+	public final fun tellRest ()V
+	public final fun tellTo (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Clock;)V
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapabilities {
+	public static final field Companion Lcom/ditchoom/transport/datagram/DatagramCapabilities$Companion;
+	public final fun get (Lcom/ditchoom/transport/datagram/DatagramCapability;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+	public final fun with (Lcom/ditchoom/transport/datagram/DatagramCapability;Ljava/lang/Object;)Lcom/ditchoom/transport/datagram/DatagramCapabilities;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapabilities$Builder {
+	public final fun present (Lcom/ditchoom/transport/datagram/DatagramCapability;)V
+	public final fun set (Lcom/ditchoom/transport/datagram/DatagramCapability;Ljava/lang/Object;)V
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapabilities$Companion {
+	public final fun getNone ()Lcom/ditchoom/transport/datagram/DatagramCapabilities;
+	public final fun invoke (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/transport/datagram/DatagramCapabilities;
+}
+
+public abstract class com/ditchoom/transport/datagram/DatagramCapability {
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/Object;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAbsent ()Ljava/lang/Object;
+	public final fun getName ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$DontFragment : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$DontFragment;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$DscpSend : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$DscpSend;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$EcnReceive : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$EcnReceive;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$EcnSend : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$EcnSend;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$HopLimitReceive : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$HopLimitReceive;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$HopLimitSend : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$HopLimitSend;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$LocalAddressReceive : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$LocalAddressReceive;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$Multicast : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$Multicast;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$SendBuffers : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$SendBuffers;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramCapability$SourceAddressSelect : com/ditchoom/transport/datagram/DatagramCapability {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/DatagramCapability$SourceAddressSelect;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramSendOptions {
+	public static final field Companion Lcom/ditchoom/transport/datagram/DatagramSendOptions$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDscp ()Lcom/ditchoom/transport/datagram/Dscp;
+	public final fun getEcn ()Lcom/ditchoom/transport/datagram/EcnPreference;
+	public final fun getFragmentation ()Lcom/ditchoom/io/datagram/Fragmentation;
+	public final fun getHopLimit ()Lcom/ditchoom/transport/datagram/HopLimitPreference;
+	public final fun getSource ()Lcom/ditchoom/transport/datagram/SourceAddress;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withDscp (Lcom/ditchoom/transport/datagram/Dscp;)Lcom/ditchoom/transport/datagram/DatagramSendOptions;
+	public final fun withEcn (Lcom/ditchoom/transport/datagram/EcnPreference;)Lcom/ditchoom/transport/datagram/DatagramSendOptions;
+	public final fun withFragmentation (Lcom/ditchoom/io/datagram/Fragmentation;)Lcom/ditchoom/transport/datagram/DatagramSendOptions;
+	public final fun withHopLimit (Lcom/ditchoom/transport/datagram/HopLimitPreference;)Lcom/ditchoom/transport/datagram/DatagramSendOptions;
+	public final fun withSource (Lcom/ditchoom/transport/datagram/SourceAddress;)Lcom/ditchoom/transport/datagram/DatagramSendOptions;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramSendOptions$Companion {
+	public final fun getDefault ()Lcom/ditchoom/transport/datagram/DatagramSendOptions;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/DatagramsNotOpened : com/ditchoom/outcome/Failure {
+}
+
+public final class com/ditchoom/transport/datagram/DatagramsNotOpened$OwnerEnded : com/ditchoom/transport/datagram/DatagramsNotOpened {
+	public fun <init> (Lcom/ditchoom/transport/ScopeEnded;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnded ()Lcom/ditchoom/transport/ScopeEnded;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/DatagramsNotOpened$WaitNotServed : com/ditchoom/transport/datagram/DatagramsNotOpened {
+	public fun <init> (Lcom/ditchoom/io/datagram/LinkWaits;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getWaits ()Lcom/ditchoom/io/datagram/LinkWaits;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/DropsWhatIsCut {
+	public abstract fun getCut ()Lcom/ditchoom/transport/datagram/CutDatagrams;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/Dscp {
+}
+
+public final class com/ditchoom/transport/datagram/Dscp$Code : com/ditchoom/transport/datagram/Dscp {
+	public static final field Companion Lcom/ditchoom/transport/datagram/Dscp$Code$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/Dscp$Code$Companion {
+	public final fun of (I)Lcom/ditchoom/transport/datagram/Dscp$Code$Made;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/Dscp$Code$Made {
+}
+
+public final class com/ditchoom/transport/datagram/Dscp$Code$Made$Ok : com/ditchoom/transport/datagram/Dscp$Code$Made {
+	public fun <init> (Lcom/ditchoom/transport/datagram/Dscp$Code;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDscp ()Lcom/ditchoom/transport/datagram/Dscp$Code;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/Dscp$Code$Made$OutOfRange : com/ditchoom/transport/datagram/Dscp$Code$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/Dscp$OsDefault : com/ditchoom/transport/datagram/Dscp {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/Dscp$OsDefault;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/EcnPreference : java/lang/Enum {
+	public static final field Ce Lcom/ditchoom/transport/datagram/EcnPreference;
+	public static final field Ect0 Lcom/ditchoom/transport/datagram/EcnPreference;
+	public static final field Ect1 Lcom/ditchoom/transport/datagram/EcnPreference;
+	public static final field NotEct Lcom/ditchoom/transport/datagram/EcnPreference;
+	public static final field OsDefault Lcom/ditchoom/transport/datagram/EcnPreference;
+	public final fun getCodepoint ()I
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/datagram/EcnPreference;
+	public static fun values ()[Lcom/ditchoom/transport/datagram/EcnPreference;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/Flush {
+}
+
+public final class com/ditchoom/transport/datagram/Flush$Drained : com/ditchoom/transport/datagram/Flush {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/Flush$Drained;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/Flush$Stuck : com/ditchoom/transport/datagram/Flush {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+}
+
+public final class com/ditchoom/transport/datagram/Flush$Waiting : com/ditchoom/transport/datagram/Flush {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/Flush$Waiting;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/HopLimitPreference {
+}
+
+public final class com/ditchoom/transport/datagram/HopLimitPreference$Hops : com/ditchoom/transport/datagram/HopLimitPreference {
+	public static final field Companion Lcom/ditchoom/transport/datagram/HopLimitPreference$Hops$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/HopLimitPreference$Hops$Companion {
+	public final fun of (I)Lcom/ditchoom/transport/datagram/HopLimitPreference$Hops$Made;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/HopLimitPreference$Hops$Made {
+}
+
+public final class com/ditchoom/transport/datagram/HopLimitPreference$Hops$Made$Ok : com/ditchoom/transport/datagram/HopLimitPreference$Hops$Made {
+	public fun <init> (Lcom/ditchoom/transport/datagram/HopLimitPreference$Hops;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHops ()Lcom/ditchoom/transport/datagram/HopLimitPreference$Hops;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/HopLimitPreference$Hops$Made$OutOfRange : com/ditchoom/transport/datagram/HopLimitPreference$Hops$Made {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGiven ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/HopLimitPreference$OsDefault : com/ditchoom/transport/datagram/HopLimitPreference {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/HopLimitPreference$OsDefault;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public class com/ditchoom/transport/datagram/LinkBody : com/ditchoom/transport/datagram/UdpBody {
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/DatagramOutbox;Lcom/ditchoom/io/datagram/DatagramInbox;)V
+	public fun awaitGone (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun closeSockets ()Lcom/ditchoom/outcome/Failure;
+	public fun discardQueued ()V
+	public fun flushQueued ()Lcom/ditchoom/transport/datagram/Flush;
+	protected fun freeInbox ()V
+	public fun isGone ()Z
+	public fun queuedNow ()Ljava/util/List;
+}
+
+public final class com/ditchoom/transport/datagram/LinkOwnedKt {
+	public static final fun admitted (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/transport/datagram/OwnedUdp;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun awaitOrUntil-1lqvQ-I (Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun limitOf (Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/transport/Shutdown;)J
+}
+
+public final class com/ditchoom/transport/datagram/LinkRefused : com/ditchoom/outcome/Failure {
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/LinkUnfinished : com/ditchoom/sansio/Unfinished {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/UnfinishedWhy;ILjava/util/List;)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun getNotSent ()I
+	public final fun getPerPeer ()Ljava/util/List;
+	public fun getWhy ()Lcom/ditchoom/sansio/UnfinishedWhy;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/OnePeerDatagramChannel : com/ditchoom/io/datagram/Datagrams$OnePeer {
+	public abstract fun getCapabilities ()Lcom/ditchoom/transport/datagram/DatagramCapabilities;
+	public abstract fun getLocalAddress-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public abstract fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/datagram/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public final class com/ditchoom/transport/datagram/OnePeerDatagramChannel$DefaultImpls {
+	public static fun send (Lcom/ditchoom/transport/datagram/OnePeerDatagramChannel;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public final class com/ditchoom/transport/datagram/OpenDatagramsKt {
+	public static final fun openDatagrams (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramSlots;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openDatagrams (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramSlots;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openDatagrams (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramSlots;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun openDatagrams$default (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramSlots;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun openDatagrams$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramSlots;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun openDatagrams$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramSlots;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/datagram/OwnedAnyPeer : com/ditchoom/transport/datagram/AnyPeerDatagramChannel, com/ditchoom/transport/datagram/OwnedChannel {
+	public fun <init> (Lcom/ditchoom/transport/datagram/AnyPeerDatagramChannel;Lcom/ditchoom/transport/datagram/OwnedUdp;Lcom/ditchoom/transport/datagram/ChannelOn;)V
+	public fun close ()V
+	public fun getCapabilities ()Lcom/ditchoom/transport/datagram/DatagramCapabilities;
+	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
+	public fun getInARow ()Lcom/ditchoom/io/chunk/InlineRun;
+	public fun getLocalAddress ()Lcom/ditchoom/address/SocketAddress;
+	public fun getMaxPayload-6dmygjs ()J
+	public fun getOwned ()Lcom/ditchoom/transport/datagram/OwnedUdp;
+	public fun isOpen ()Z
+	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public fun send (Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/datagram/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public final class com/ditchoom/transport/datagram/OwnedBlocksKt {
+	public static final fun runBlock (Lcom/ditchoom/transport/datagram/OwnedUdp;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/OwnedChannel {
+	public abstract fun getOwned ()Lcom/ditchoom/transport/datagram/OwnedUdp;
+}
+
+public final class com/ditchoom/transport/datagram/OwnedOnePeer : com/ditchoom/transport/datagram/OnePeerDatagramChannel, com/ditchoom/transport/datagram/OwnedChannel {
+	public fun <init> (Lcom/ditchoom/transport/datagram/OnePeerDatagramChannel;Lcom/ditchoom/transport/datagram/OwnedUdp;Lcom/ditchoom/transport/datagram/ChannelOn;)V
+	public fun close ()V
+	public fun getCapabilities ()Lcom/ditchoom/transport/datagram/DatagramCapabilities;
+	public fun getDelivery ()Lcom/ditchoom/io/datagram/DatagramDelivery;
+	public fun getInARow ()Lcom/ditchoom/io/chunk/InlineRun;
+	public fun getLocalAddress-5zMYXCk ()Lcom/ditchoom/address/SocketAddress;
+	public fun getMaxPayload-6dmygjs ()J
+	public fun getOwned ()Lcom/ditchoom/transport/datagram/OwnedUdp;
+	public fun getPeer ()Lcom/ditchoom/address/SocketAddress;
+	public fun isOpen ()Z
+	public fun receiveStep (Lcom/ditchoom/io/datagram/DatagramHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public fun send (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/datagram/DatagramSendOptions;)Lcom/ditchoom/io/datagram/DatagramSend;
+}
+
+public final class com/ditchoom/transport/datagram/OwnedUdp : com/ditchoom/transport/Owned {
+	public fun <init> (Lcom/ditchoom/transport/datagram/UdpBody;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/sansio/Clock;)V
+	public final fun afterSend (Lcom/ditchoom/io/datagram/DatagramSend;)Lcom/ditchoom/io/datagram/DatagramSend;
+	public final fun closeAlone (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun closeNow ()V
+	public fun endAfterThrow (Lcom/ditchoom/sansio/ScopeEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun endGracefully-8Mi8wO0 (Lcom/ditchoom/sansio/ScopeEnd;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun endImmediately (Lcom/ditchoom/sansio/ScopeEnd;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun enter ()Z
+	public final fun exit ()V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public fun getOnThrow ()Lcom/ditchoom/transport/OnThrow;
+	public final fun isEnded ()Z
+	public final fun placedOn (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/transport/Placed;)V
+	public final fun sent ()V
+	public final fun threw (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/PeerNotSent {
+	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;I)V
+	public final fun getNotSent ()I
+	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/SocketGone {
+	public fun <init> ()V
+	public final fun await (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun isGone ()Z
+	public final fun tell ()V
+}
+
+public abstract interface class com/ditchoom/transport/datagram/SourceAddress {
+}
+
+public final class com/ditchoom/transport/datagram/SourceAddress$From : com/ditchoom/transport/datagram/SourceAddress {
+	public fun <init> (Lcom/ditchoom/address/SocketAddress;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lcom/ditchoom/address/SocketAddress;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/SourceAddress$Os : com/ditchoom/transport/datagram/SourceAddress {
+	public static final field INSTANCE Lcom/ditchoom/transport/datagram/SourceAddress$Os;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/datagram/Support : java/lang/Enum {
+	public static final field Absent Lcom/ditchoom/transport/datagram/Support;
+	public static final field Present Lcom/ditchoom/transport/datagram/Support;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/datagram/Support;
+	public static fun values ()[Lcom/ditchoom/transport/datagram/Support;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/TellsWhenGone {
+	public abstract fun getGone ()Lcom/ditchoom/transport/datagram/SocketGone;
+}
+
+public abstract interface class com/ditchoom/transport/datagram/UdpBody {
+	public fun awaitGone (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun closeSockets ()Lcom/ditchoom/outcome/Failure;
+	public abstract fun discardQueued ()V
+	public abstract fun flushQueued ()Lcom/ditchoom/transport/datagram/Flush;
+	public fun isGone ()Z
+	public abstract fun queuedNow ()Ljava/util/List;
+}
+
+public final class com/ditchoom/transport/datagram/UdpBody$DefaultImpls {
+	public static fun awaitGone (Lcom/ditchoom/transport/datagram/UdpBody;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun isGone (Lcom/ditchoom/transport/datagram/UdpBody;)Z
+}
+
 public final class com/ditchoom/transport/tls/ApplicationProtocol {
 	public static final field Companion Lcom/ditchoom/transport/tls/ApplicationProtocol$Companion;
 	public static final field MAX_OCTETS I

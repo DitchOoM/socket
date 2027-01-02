@@ -28,7 +28,6 @@ import com.ditchoom.http.client.raw
 import com.ditchoom.http.h2.H2Code
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2StreamCode
-import com.ditchoom.http.h2.client.Http2NotOpened
 import com.ditchoom.io.readEach
 import com.ditchoom.io.retainAll
 import com.ditchoom.io.write

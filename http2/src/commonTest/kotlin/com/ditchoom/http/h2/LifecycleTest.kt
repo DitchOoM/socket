@@ -287,6 +287,22 @@ class LifecycleTest {
     }
 
     @Test
+    fun aResponseHeadProvesOnlyTheHeadSoARequestWhoseContentWasStillGoingOutIsOwedUnlessTheServerStoppedIt() {
+        // Stream 1 is answered with a 200 head while its content goes on (owed: the head proves only the head); stream 3 with a 413 (the server stopped the content).
+        val rig = Rig(hello = settings(0x4 to 2L) + settingsAck)
+        rig.frames()
+        rig.open(request(Method.Post, "/", "host" to "h"), Scripted(listOf("abcdef")), name = "ok")
+        rig.open(request(Method.Post, "/", "host" to "h"), Scripted(listOf("abcdef")), name = "refused")
+        rig.frames()
+        rig.feed(headers(1, 0, status200))
+        // HPACK: a literal :status (name index 8) of 413, not indexed.
+        rig.feed(headers(3, 0, bytes(0x08, 0x03, 0x34, 0x31, 0x33)))
+        val owed = rig.client.unfinished()
+        val only = assertIs<RequestUnfinished.SentNoAck>(owed.single(), "$owed")
+        assertEquals(1L, only.id, "the 200 did not stop its content; the 413 did")
+    }
+
+    @Test
     fun aStreamWhoseHeadWasNeverWrittenIsNotSent() {
         val rig = Rig(room = 0, hello = ByteArray(0))
         rig.open(get, name = "a")

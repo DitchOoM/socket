@@ -28,10 +28,10 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.DatagramCapability
-import com.ditchoom.udp.DatagramSendOptions
-import com.ditchoom.udp.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 
 /**
  * A UDP tunnel through a proxy (RFC 9298), as a connected UDP channel: what is sent leaves the proxy as a UDP packet to [target], and what

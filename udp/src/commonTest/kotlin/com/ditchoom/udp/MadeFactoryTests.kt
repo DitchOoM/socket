@@ -5,6 +5,8 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.Dscp
+import com.ditchoom.transport.datagram.HopLimitPreference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

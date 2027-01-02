@@ -4,6 +4,7 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.quic.EarlyQuicConnection
 import com.ditchoom.quic.MigrationSupport
 import com.ditchoom.quic.QuicClientOptions
@@ -18,7 +19,7 @@ import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import kotlin.time.Duration
 
 /**
@@ -69,7 +70,7 @@ object Quiche : QuicEngine {
         options: QuicClientOptions,
         transport: TransportConfig,
         timeout: Duration,
-    ): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, transport, timeout)
+    ): QuicConnect<QuicConnection> = coreConnectOver(QuicOver.Channel(channel), peer, identity, options, transport, timeout)
 
     @ExperimentalDatagramApi
     suspend fun serveOver(
@@ -77,7 +78,7 @@ object Quiche : QuicEngine {
         tls: QuicTlsConfig,
         options: QuicServerOptions,
         transport: TransportConfig,
-    ): QuicServe<QuicListener<QuicConnection>> = coreServeOver(channel, tls, options, transport)
+    ): QuicServe<QuicListener<QuicConnection>> = coreServeOver(QuicOver.Channel(channel), tls, options, transport)
 
     /** [serveOver], accepting 0-RTT ([com.ditchoom.quic.EarlyData.Accepted]). */
     @ExperimentalDatagramApi
@@ -86,7 +87,42 @@ object Quiche : QuicEngine {
         tls: QuicTlsConfig,
         options: QuicServerOptions,
         transport: TransportConfig,
-    ): QuicServe<QuicListener<EarlyQuicConnection>> = coreServeEarlyOver(channel, tls, options, transport)
+    ): QuicServe<QuicListener<EarlyQuicConnection>> = coreServeEarlyOver(QuicOver.Channel(channel), tls, options, transport)
+
+    /**
+     * Connects to [peer] over [link], which the caller made and keeps: the loop reads and writes it itself, with no copy between. [local] is the
+     * address QUIC names this end by. The link's [waits][DatagramLink.waits] must be [com.ditchoom.io.datagram.LinkWaits.Callbacks].
+     */
+    @ExperimentalDatagramApi
+    suspend fun connectOver(
+        link: DatagramLink,
+        local: SocketAddress,
+        peer: SocketAddress,
+        identity: Host,
+        options: QuicClientOptions,
+        transport: TransportConfig,
+        timeout: Duration,
+    ): QuicConnect<QuicConnection> = coreConnectOver(QuicOver.Link(link, local), peer, identity, options, transport, timeout)
+
+    /** [serveOver] of a channel, as [connectOver] of a link. */
+    @ExperimentalDatagramApi
+    suspend fun serveOver(
+        link: DatagramLink,
+        local: SocketAddress,
+        tls: QuicTlsConfig,
+        options: QuicServerOptions,
+        transport: TransportConfig,
+    ): QuicServe<QuicListener<QuicConnection>> = coreServeOver(QuicOver.Link(link, local), tls, options, transport)
+
+    /** [serveOver] of a link, accepting 0-RTT. */
+    @ExperimentalDatagramApi
+    suspend fun serveEarlyOver(
+        link: DatagramLink,
+        local: SocketAddress,
+        tls: QuicTlsConfig,
+        options: QuicServerOptions,
+        transport: TransportConfig,
+    ): QuicServe<QuicListener<EarlyQuicConnection>> = coreServeEarlyOver(QuicOver.Link(link, local), tls, options, transport)
 
     /**
      * Suspends until the memory of the recordings that gather by [writes] is back with its factory

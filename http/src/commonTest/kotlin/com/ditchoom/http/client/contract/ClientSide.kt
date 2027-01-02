@@ -24,6 +24,8 @@ import com.ditchoom.sansio.TransferTotal
 /** What an app does with one [CallScript] through the public client, and what it can say of it. */
 internal class ClientSide(
     private val http: HttpClient,
+    /** Told once the head of the answer was heard, for a server that cuts the connection and must not do it before. */
+    private val headHeard: kotlinx.coroutines.CompletableDeferred<Unit> = kotlinx.coroutines.CompletableDeferred(Unit),
 ) {
     private val body = StringBuilder()
     private var trailers = emptyList<Pair<String, String>>()
@@ -43,6 +45,7 @@ internal class ClientSide(
                 )
             }
         return http.send(request) {
+            headHeard.complete(Unit)
             this@ClientSide.body.clear()
             body.readEach { this@ClientSide.body.append(readString()) }
             val after = trailers()

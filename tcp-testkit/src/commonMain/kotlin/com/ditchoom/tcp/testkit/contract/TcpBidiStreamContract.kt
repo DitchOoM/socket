@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -104,16 +105,21 @@ abstract class TcpBidiStreamContract(
                 // A part of it came, and the rest waits for a reader that does not come.
                 pair.accepted.read { skip() }.mustSucceed()
                 pair.accepted.abort()
-                assertIs<End.PeerReset>(writing.await().failureOrFail(), "$shape")
+                val first = assertIs<End>(writing.await().failureOrFail(), "$shape")
+                assertTrue(mayTellPeerResetAs(first), "$shape: the write ended with $first")
                 assertIs<End>(pair.client.write { writeText("more") }.failureOrFail(), "$shape: a write after it")
-                assertIs<End.PeerReset>(assertIs<TcpConnectionLife.Ended>(pair.client.life(), "$shape").end, "$shape")
+                assertEquals<End>(first, assertIs<TcpConnectionLife.Ended>(pair.client.life(), "$shape").end, "$shape")
                 pair.client.abort()
-                assertIs<End.PeerReset>(
+                assertEquals<End>(
+                    first,
                     assertIs<TcpConnectionLife.Ended>(pair.client.life(), "$shape").end,
                     "$shape: the first cause stays",
                 )
             }
         }
+
+    /** How a write that met the peer's reset may be told, as [TcpByteLinkContract.mayTellPeerResetAs]. */
+    protected open fun mayTellPeerResetAs(end: End): Boolean = end is End.PeerReset
 
     @Test
     fun aWriteAfterOurCloseAnswersThatWeClosed() = writesAfterOurEnd { client.close(Duration.INFINITE) }

@@ -7,7 +7,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.testkit.buffer
 import com.ditchoom.io.testkit.isPeerReset
-import com.ditchoom.tcp.sim.OwnedStream
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure

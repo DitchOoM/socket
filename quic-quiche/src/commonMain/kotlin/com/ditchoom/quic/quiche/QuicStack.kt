@@ -17,7 +17,6 @@ import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlin.time.Duration
 
 // The QUIC stack of this platform: its core. On a platform
@@ -68,7 +67,7 @@ internal expect suspend fun <R> coreServe(
 /** [connectQuic] over a channel the caller lent, on this platform's core. */
 @OptIn(ExperimentalDatagramApi::class)
 internal expect suspend fun coreConnectOver(
-    channel: AnyPeerDatagramChannel,
+    over: QuicOver,
     peer: SocketAddress,
     identity: Host,
     options: QuicClientOptions,
@@ -79,7 +78,7 @@ internal expect suspend fun coreConnectOver(
 /** [serveQuic] over a channel the caller lent, on this platform's core. */
 @OptIn(ExperimentalDatagramApi::class)
 internal expect suspend fun coreServeOver(
-    channel: AnyPeerDatagramChannel,
+    over: QuicOver,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
@@ -88,7 +87,7 @@ internal expect suspend fun coreServeOver(
 /** [coreServeOver], accepting 0-RTT. */
 @OptIn(ExperimentalDatagramApi::class)
 internal expect suspend fun coreServeEarlyOver(
-    channel: AnyPeerDatagramChannel,
+    over: QuicOver,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,

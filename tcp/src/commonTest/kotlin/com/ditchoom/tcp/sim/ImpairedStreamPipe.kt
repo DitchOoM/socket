@@ -8,7 +8,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.tcp.sim.OwnedStream
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.Fault
 import com.ditchoom.testkit.fault.FaultSchedule

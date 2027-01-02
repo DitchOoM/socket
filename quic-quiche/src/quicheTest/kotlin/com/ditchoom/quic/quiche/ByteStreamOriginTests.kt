@@ -13,7 +13,6 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig

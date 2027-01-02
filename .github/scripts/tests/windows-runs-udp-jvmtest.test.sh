@@ -14,7 +14,7 @@ print("\n".join(l for l in (m.group(1) if m else "").split("\n") if not l.lstrip
 PY
 )"
 grep -qF 'run: ./gradlew ${{ matrix.tasks }} --continue' <<<"$job"; check "the Windows test step runs its leg's tasks" $?
-# Every leg is two jobs in the full run, the plain leg in the quick one too: together they run what the one call ran, :quic-quiche's finalizers named or left out by name.
+# Every leg is four jobs (rest, tcp, gates, quic) in the full run, the plain leg in the quick one too: together they run what the one call ran, each task once, :quic-quiche's finalizers named or left out by name.
 said="$(python3 -I - "$wf" "${SETTINGS_FILE:-$here/../../../settings.gradle.kts}" "$here/../../.." <<'PY'
 import json, os, re, sys
 t = open(sys.argv[1]).read()
@@ -45,21 +45,24 @@ m = re.search(r"include: \$\{\{ fromJSON\(needs\.mode\.outputs\.mode == 'quick' 
 gates = {":quic-quiche:" + g for g in ("coreAllocationTest", "jvmAllocationC1Test", "timingSensitiveTest")}
 want = {":jvmTest"} | {name for m, name in tested.items() if m not in LEFT_OUT} | gates
 for name, legs in (("quick", json.loads(m[1])), ("full", json.loads(m[2]))):
-    # Every leg (the plain one, the JFR ring, the JDK 21 one) is two jobs; together they run what one call ran, :quic-quiche's
-    # finalizers named in one job and left out by name in the other.
+    # Every leg (the plain one, the JFR ring, the JDK 21 one) is four jobs; together they run what one call ran, each task once:
+    # :quic-quiche's finalizers named in `gates` and left out by name in `quic`, :tcp's tests in `tcp` alone.
     groups = {}
     for l in legs: groups.setdefault((l["jfr"], l["launcher"]), []).append(l)
     for key, group in groups.items():
         ran = []
+        if sorted(l["part"] for l in group) != ["gates", "quic", "rest", "tcp"]: bad.append(f"{name} {key}: the parts are " + " ".join(sorted(l["part"] for l in group)))
         for l in group:
             w = l["tasks"].split()
             x = {w[i + 1] for i, a in enumerate(w) if a == "-x"}
             ran += [a for i, a in enumerate(w) if a != "-x" and (i == 0 or w[i - 1] != "-x")]
             if ":quic-quiche:jvmTest" in w and not gates <= x: bad.append(f"{name} {key}: the quic job would run the gates again")
-        if sorted(ran) != sorted(want): bad.append(f"{name} {key}: " + " ".join(sorted(set(ran) ^ want)))
+        if sorted(ran) != sorted(want):
+            twice = sorted({a for a in ran if ran.count(a) > 1}); missing = sorted(want - set(ran)); extra = sorted(set(ran) - want)
+            bad.append(f"{name} {key}: left out {missing}, in two parts {twice}, not a test task of this job {extra}")
 print("; ".join(bad) or "ok")
 PY
-)"; [ "$said" = ok ]; check "every leg's two jobs run each module's JVM tests once, or the module is left out by name ($said)" $?
+)"; [ "$said" = ok ]; check "every leg's four jobs run each module's JVM tests once, or the module is left out by name ($said)" $?
 grep -E '^\s+run: \./gradlew :compileTestKotlinJvm .*:udp:compileTestKotlinJvm ' <<<"$job" >/dev/null; check "the compile step builds :udp's tests while the DLL is built" $?
 grep -q "continue-on-error: true" <<<"$job"; check "the job stays continue-on-error" $?
 echo "passed=$pass failed=$fail"

@@ -19,6 +19,7 @@ import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformCode
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.datagram.close
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

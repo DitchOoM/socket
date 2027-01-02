@@ -16,6 +16,15 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.BufferMemory
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.EcnPreference
+import com.ditchoom.transport.datagram.HopLimitPreference
+import com.ditchoom.transport.datagram.SourceAddress
+import com.ditchoom.transport.datagram.Support
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

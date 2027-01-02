@@ -656,18 +656,32 @@ jobs:
             prCache: "ios-sim"
             prCacheSave: "1"
           # The HTTP and WebTransport modules, one module's tests at a time as in the shard above, which leaves them out by name: 12 of its 20 test
-          # minutes on run 51145232980. A module added later lands in "iOS simulator". ios-shards.test.sh holds the two lists against each other.
+          # minutes on run 51145232980. They are TWO shards, the modules split by the time each took in the one shard of run 53197012557 (its test
+          # step ran 17 minutes, 30 s of each module's on top of the tests): `http` and `http3` with `http-testkit` took about 520 s, the other
+          # eight about 560 s. A module added later lands in "iOS simulator". The second shard shares the first's store lane and saves nothing
+          # (noStoreSave), as the quiche slices do, and reads no QUIC library (the task graph says so, apple-natives-where-needed.test.sh), so it does not wait for the natives job. ios-shards.test.sh holds the lists against each other.
           - name: "iOS simulator (http)"
             storeLane: "apple-ios-sim-http"
             requireAllTests: ""
-            tasks: ":http:iosSimulatorArm64Test :http1:iosSimulatorArm64Test :websocket:iosSimulatorArm64Test :http2:iosSimulatorArm64Test :http3:iosSimulatorArm64Test :http-core:iosSimulatorArm64Test :http-json:iosSimulatorArm64Test :http-testkit:iosSimulatorArm64Test :http-tunnel:iosSimulatorArm64Test :http2-testkit:iosSimulatorArm64Test :webtransport:iosSimulatorArm64Test"
+            tasks: ":http:iosSimulatorArm64Test :http3:iosSimulatorArm64Test :http-testkit:iosSimulatorArm64Test"
             ring: "sample"
-            linkFirst: ":http:linkDebugTestIosSimulatorArm64 :http1:linkDebugTestIosSimulatorArm64 :websocket:linkDebugTestIosSimulatorArm64 :http2:linkDebugTestIosSimulatorArm64 :http3:linkDebugTestIosSimulatorArm64 :http-core:linkDebugTestIosSimulatorArm64 :http-json:linkDebugTestIosSimulatorArm64 :http-testkit:linkDebugTestIosSimulatorArm64 :http-tunnel:linkDebugTestIosSimulatorArm64 :http2-testkit:linkDebugTestIosSimulatorArm64 :webtransport:linkDebugTestIosSimulatorArm64"
+            linkFirst: ":http:linkDebugTestIosSimulatorArm64 :http3:linkDebugTestIosSimulatorArm64 :http-testkit:linkDebugTestIosSimulatorArm64"
             natives: "later"
             libs: "ios-simulator-arm64"
             testArgs: "--max-workers=1 --continue"
             bootSimulator: "1"
             prCache: "ios-sim"
+          - name: "iOS simulator (http 2)"
+            storeLane: "apple-ios-sim-http"
+            requireAllTests: ""
+            tasks: ":http1:iosSimulatorArm64Test :websocket:iosSimulatorArm64Test :http2:iosSimulatorArm64Test :http-core:iosSimulatorArm64Test :http-json:iosSimulatorArm64Test :http-tunnel:iosSimulatorArm64Test :http2-testkit:iosSimulatorArm64Test :webtransport:iosSimulatorArm64Test"
+            ring: "sample"
+            linkFirst: ":http1:linkDebugTestIosSimulatorArm64 :websocket:linkDebugTestIosSimulatorArm64 :http2:linkDebugTestIosSimulatorArm64 :http-core:linkDebugTestIosSimulatorArm64 :http-json:linkDebugTestIosSimulatorArm64 :http-tunnel:linkDebugTestIosSimulatorArm64 :http2-testkit:linkDebugTestIosSimulatorArm64 :webtransport:linkDebugTestIosSimulatorArm64"
+            natives: "none"
+            testArgs: "--max-workers=1 --continue"
+            bootSimulator: "1"
+            prCache: "ios-sim"
+            noStoreSave: "1"
           # ktlint lints the Apple source sets, which only a macOS build declares. It reads checked-in
           # sources only (see the root build's lint-source wiring), so it compiles nothing.
           - name: "ktlint"

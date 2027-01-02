@@ -9,6 +9,7 @@ import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.transport.datagram.close
 
 /**
  * What a loop waits with, made by [open] when the loop's thread calls [make]: it may load a library and it opens descriptors, which no caller of

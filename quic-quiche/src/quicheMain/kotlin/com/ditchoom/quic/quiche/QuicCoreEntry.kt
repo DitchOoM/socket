@@ -34,9 +34,11 @@ import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.edge.Serves
 import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
 import com.ditchoom.quic.quiche.core.edge.connectOverLent
+import com.ditchoom.quic.quiche.core.edge.connectOverLink
 import com.ditchoom.quic.quiche.core.edge.publicEnd
 import com.ditchoom.quic.quiche.core.edge.serveOnTheCore
 import com.ditchoom.quic.quiche.core.edge.serveOverLent
+import com.ditchoom.quic.quiche.core.edge.serveOverLink
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.trust.PeerCertificate
@@ -46,9 +48,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.transport.deviceNetwork
 import com.ditchoom.transport.stagedIfManaged
-import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
 
@@ -337,4 +339,68 @@ internal suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnect
             is SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.Network.SocketFailed(refusal.fault))
             SocketOpenRefusal.NotARefusal -> throw thrown
         }
+    }
+
+/** [connectQuicOnCore] over what the caller gave: a channel it lent, or a link it made. */
+@OptIn(ExperimentalDatagramApi::class)
+internal suspend fun connectQuicOnCore(
+    over: QuicOver,
+    peer: SocketAddress,
+    identity: Host,
+    options: QuicClientOptions,
+    timeout: Duration,
+    clocks: Clocks,
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
+): QuicConnect<QuicConnection> =
+    when (over) {
+        is QuicOver.Channel -> connectQuicOnCore(over.channel, peer, identity, options, timeout, clocks, transport, memory)
+        is QuicOver.Link ->
+            answered {
+                connectOverLink(
+                    over.link,
+                    over.local,
+                    peer,
+                    identity,
+                    options,
+                    ConnectDeadline.after(timeout, clocks),
+                    memory.stagedIfManaged(),
+                    loops = Loops.Shared,
+                    transport = transport,
+                )
+            }
+    }
+
+/** [serveQuicOnCore] over what the caller gave. */
+@OptIn(ExperimentalDatagramApi::class)
+internal suspend fun serveQuicOnCore(
+    over: QuicOver,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
+): QuicServe<QuicListener<QuicConnection>> =
+    when (over) {
+        is QuicOver.Channel -> serveQuicOnCore(over.channel, tls, options, transport, memory)
+        is QuicOver.Link ->
+            servedOrWhyNot {
+                serveOverLink(Serves.Confirmed, over.link, over.local, tls, options, memory.stagedIfManaged(), transport)
+            }
+    }
+
+/** [serveEarlyQuicOnCore] over what the caller gave. */
+@OptIn(ExperimentalDatagramApi::class)
+internal suspend fun serveEarlyQuicOnCore(
+    over: QuicOver,
+    tls: QuicTlsConfig,
+    options: QuicServerOptions,
+    transport: TransportConfig = TransportConfig.Default,
+    memory: BufferFactory = transport.quicBufferFactory(),
+): QuicServe<QuicListener<EarlyQuicConnection>> =
+    when (over) {
+        is QuicOver.Channel -> serveEarlyQuicOnCore(over.channel, tls, options, transport, memory)
+        is QuicOver.Link ->
+            servedOrWhyNot {
+                serveOverLink(Serves.Early, over.link, over.local, tls, options, memory.stagedIfManaged(), transport)
+            }
     }

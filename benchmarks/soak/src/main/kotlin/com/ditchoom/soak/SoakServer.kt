@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:backing-property-naming")
+
 @file:OptIn(com.ditchoom.quic.InternalQuicApi::class)
 
 package com.ditchoom.soak
@@ -31,6 +33,7 @@ import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.CertificateCheck
@@ -55,7 +58,9 @@ private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 class TcpEnder(
     private val c: TcpConnection,
 ) : Ender {
-    override suspend fun close() = c.close()
+    override suspend fun close() {
+        val _ = c.close(Shutdown.DEFAULT_WITHIN)
+    }
 
     override fun abort() = c.abort()
 }

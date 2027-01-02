@@ -31,6 +31,7 @@ import com.ditchoom.testshared.onAPortNoSystemHandsOut
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestResult
@@ -640,7 +641,13 @@ internal abstract class SharedLoopContract {
                             }
                         }
                 }
-            val loops = SharedLinkLoops(engine, clock, factory, makeWaiting = { counted }, startThread = { _, body -> bodies += body })
+            val loops =
+                SharedLinkLoops(engine, clock, factory, makeWaiting = { counted }, startThread = {
+                    _,
+                    body,
+                    ->
+                    bodies += body
+                }, settlesOn = { it() })
             val told = ArrayList<LoopEnd>()
             loops.host(NumberedEcho(1)) { told += it }
             loops.close()

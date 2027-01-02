@@ -8,6 +8,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.runBlocking
 import platform.posix.EADDRINUSE
 import platform.posix.EADDRNOTAVAIL

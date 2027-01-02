@@ -25,6 +25,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.assertEquals
 import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -77,14 +78,33 @@ suspend fun everyRunComesBack(
             owner.shutdown(end)
         }
         // A loop gives its runs back in a turn of its own after the end was answered: a bound no machine's speed comes near.
-        withTimeoutOrNull(10.seconds) { while (moreThan(before).isNotEmpty()) delay(5.milliseconds) }
-        val left = moreThan(before)
+        val left = settled(10.seconds, { moreThan(before) }) { it.isEmpty() }
         if (left.isNotEmpty()) {
             fail(
                 "$name, ${end::class.simpleName}: runs out by size expected:<{}> but was:<$left>; ${whyStillOut(owner, before)}",
             )
         }
     }
+}
+
+/**
+ * The pool's answer the wait ended on: sampled until [done] says so or [within] is over, and that sample is the verdict. A second sample
+ * taken after the wait would judge a run some loop borrowed for a moment (a read that found nothing, a drain's last look) after the
+ * first sample had found everything back, and call a borrow that returns in milliseconds a run that is lost.
+ */
+internal suspend fun settled(
+    within: Duration,
+    sample: () -> Map<Int, Int>,
+    done: (Map<Int, Int>) -> Boolean,
+): Map<Int, Int> {
+    var last = sample()
+    withTimeoutOrNull(within) {
+        while (!done(last)) {
+            delay(5.milliseconds)
+            last = sample()
+        }
+    }
+    return last
 }
 
 /**
@@ -133,8 +153,7 @@ suspend fun noRunIsLostPerConnection(
             } finally {
                 owner.shutdown(end)
             }
-            withTimeoutOrNull(2.seconds) { while (moreThan(before).any { it.value >= each }) delay(5.milliseconds) }
-            grown = moreThan(before).filterValues { it >= each }
+            grown = settled(2.seconds, { moreThan(before).filterValues { it >= each } }) { it.isEmpty() }
             if (grown.isEmpty()) break
         }
         assertEquals(emptyMap(), grown, "$name, ${end::class.simpleName}: runs more after every one of $ROUNDS rounds of $each connections")

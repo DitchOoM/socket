@@ -62,7 +62,7 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.admitWithin
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.udp.bindUdp
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope

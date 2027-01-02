@@ -261,7 +261,11 @@ abstract class ServerEndRows internal constructor(
     fun aDrainWhoseRequestsEndInTimeIsClean() =
         runTest {
             val run = begun(takes = 5.seconds)
-            assertEquals(ShutdownReport.Clean.Confirmed, run.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
+            // Its answers were written and nobody here saw them arrive: one connection for each client says HandedOver, never Confirmed.
+            assertEquals(
+                clients.size,
+                assertIs<ShutdownReport.Clean.HandedOver>(run.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds))).connections,
+            )
             assertEquals(5_000L, currentTime, "it ends with the last answer")
             run.answered()
         }
@@ -272,7 +276,11 @@ abstract class ServerEndRows internal constructor(
         runTest {
             val run = begun(takes = 1.seconds, goesOn = 1.minutes)
             run.answered()
-            assertEquals(ShutdownReport.Clean.Confirmed, run.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds)))
+            // Its answers were written and nobody here saw them arrive: one connection for each client says HandedOver, never Confirmed.
+            assertEquals(
+                clients.size,
+                assertIs<ShutdownReport.Clean.HandedOver>(run.server.drain(Duration.ZERO, Shutdown.Graceful(7.seconds))).connections,
+            )
         }
 
     /** The limit of the owner's end is the connection's own limit too, and both pass in the same step: what was cut there is in the report. */

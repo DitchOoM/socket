@@ -5,7 +5,7 @@ package com.ditchoom.quic.quiche.link
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 import com.ditchoom.udp.ClaimSources
 import com.ditchoom.udp.Cover
 import com.ditchoom.udp.DatagramClaim

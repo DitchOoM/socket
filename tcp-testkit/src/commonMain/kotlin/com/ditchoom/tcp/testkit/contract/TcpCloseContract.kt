@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.tcp.testkit.contract
 
 import com.ditchoom.buffer.ReadBuffer
@@ -19,6 +21,9 @@ import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.yield
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -147,13 +152,15 @@ abstract class TcpCloseContract(
     private suspend fun kotlinx.coroutines.CoroutineScope.owedToAPeerThatNeverReads(pair: TcpPair): kotlinx.coroutines.Job {
         rig.peerStopsTaking(pair)
         val count = (rig.unreadBytes.inWholeBytes / SMALL.toLong()).toInt()
+        val queued = AtomicLong(0L)
         val queueing =
             async(start = CoroutineStart.UNDISPATCHED) {
                 for (n in 0 until count) {
                     if (pair.client.queue(n, Blob(SMALL), Deadline.UntilClosed).fold({ false }, { true })) break
+                    queued.incrementAndFetch()
                 }
             }
-        rig.untilWritesAreStuck()
+        rig.untilTheQueueIsFull(queueing) { queued.load() }
         return queueing
     }
 

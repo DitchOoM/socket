@@ -37,6 +37,7 @@ import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.beside
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assume.assumeTrue

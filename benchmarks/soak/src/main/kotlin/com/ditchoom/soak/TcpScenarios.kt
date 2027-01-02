@@ -14,6 +14,7 @@ import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -153,7 +154,7 @@ class TcpSide(
     }
 
     private suspend fun TcpConnection.end(how: String = "close") {
-        deadlined("$kind $how", 15.seconds) { close() }
+        deadlined("$kind $how", 15.seconds) { close(Shutdown.DEFAULT_WITHIN) }
     }
 
     private fun maxLen() = if (ThreadLocalRandom.current().nextInt(20) == 0) MAX_LEN else 64 * 1024
@@ -380,7 +381,7 @@ class TcpSide(
             val job =
                 launch {
                     val c = dial()
-                    if (c != null) withContext(NonCancellable) { c.close() }
+                    if (c != null) withContext(NonCancellable) { c.close(Shutdown.DEFAULT_WITHIN) }
                 }
             delay(ThreadLocalRandom.current().nextLong(0, 30))
             deadlined("$kind cancelled connect", 10.seconds) { job.cancelAndJoin() }

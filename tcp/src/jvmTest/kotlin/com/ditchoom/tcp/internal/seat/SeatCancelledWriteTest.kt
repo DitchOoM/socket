@@ -308,4 +308,29 @@ class SeatCancelledWriteTest {
             assertEquals(2, assertIs<Went.Part>(asks.went(), "part of the message is out: the caller must end the link").bytes)
             assertTrue("link closed" in events, "the link stayed open under half a message: $events")
         }
+
+    /**
+     * Windows, run 53225495529: the bound of a write passed with all but two bytes out, and the socket became writable in the same turn of the
+     * loop. The sweep ended the link for the part that was out, and the gather then went on and wrote the last bytes to the ended link: the
+     * caller was told the message was whole (no timeout), the link was reset under it, and the next write found it closed.
+     * Forced: the socket takes 2 bytes, the deadline passes (the loop's sweep ends the link), and the socket would take the rest.
+     */
+    @Test
+    fun aLinkEndedForAPartOutWritesNoMoreOfItAndItsCallerIsToldPart() =
+        kotlinx.coroutines.test.runTest {
+            val events = ConcurrentLinkedQueue<String>()
+            val (socket, gathers, writer) = parkedSeat(listOf(2, 100), events)
+            val asks = WhatWent()
+            val write =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    kotlin.runCatching { kotlinx.coroutines.withTimeout(10) { writer.write(text("abcd"), asks) } }
+                }
+            advanceTimeBy(11)
+            runCurrent()
+            assertTrue(write.isCompleted)
+            gathers.resume()
+            assertTrue("link closed" in events, "the link stayed open under half a message: $events")
+            assertEquals("ab", socket.wire.toString(), "the gather wrote to a link that was ended")
+            assertEquals(2, assertIs<Went.Part>(asks.went(), "the caller must hear that a part is out").bytes)
+        }
 }

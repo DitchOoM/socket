@@ -4,8 +4,11 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.testkit.contract.ContractFactory
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestResult
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /** What the report of a close can say of the bytes that were handed to the system, for the engine a [TcpCloseRig] runs. */
@@ -72,6 +75,17 @@ interface TcpCloseRig {
     /** Returns once what was queued to a peer that takes nothing has filled what the system holds, and the rest stays owed: real time for a real engine, none for a fake. */
     suspend fun untilWritesAreStuck()
 
+    /**
+     * [untilWritesAreStuck] for a rig that can check its precondition: [queueing] is the job that queues messages, [queued] how many it got
+     * the library to take so far. A real engine returns once [queued] stopped moving with [queueing] still waiting at the library's limit (so
+     * bytes ARE owed), and fails when the system took everything (nothing is owed, and the case would mean nothing). The default waits as
+     * [untilWritesAreStuck] does.
+     */
+    suspend fun untilTheQueueIsFull(
+        queueing: Job,
+        queued: () -> Long,
+    ) = untilWritesAreStuck()
+
     /** The connection of [pair] is broken from the outside: the peer resets it, or the path loses it. */
     suspend fun breakTheConnection(pair: TcpPair)
 }
@@ -91,6 +105,33 @@ class RealEngineRig(
 
     /** The system's buffers fill in a blink on loopback; this is long beside it, and short beside a test's limit. */
     override suspend fun untilWritesAreStuck() = delay(500.milliseconds)
+
+    /** Polls, and never trusts a fixed wait: a slow machine, or a system whose buffers take more than [unreadBytes], is said, not passed over. */
+    override suspend fun untilTheQueueIsFull(
+        queueing: Job,
+        queued: () -> Long,
+    ) {
+        var last = -1L
+        var still = 0
+        var polls = 0
+        while (still < STILL_POLLS) {
+            delay(POLL)
+            assertFalse(
+                queueing.isCompleted,
+                "the system took all ${queued()} queued messages: nothing is owed to the peer that does not read, so this case means nothing here (raise unreadBytes)",
+            )
+            val now = queued()
+            if (now == last && now > 0L) still++ else still = 0
+            last = now
+            assertTrue(++polls < MOST_POLLS, "the queue never stopped moving after $polls polls (queued $now)")
+        }
+    }
+
+    private companion object {
+        val POLL = 100.milliseconds
+        const val STILL_POLLS = 5
+        const val MOST_POLLS = 600
+    }
 
     override suspend fun breakTheConnection(pair: TcpPair) = pair.accepted.abort()
 }

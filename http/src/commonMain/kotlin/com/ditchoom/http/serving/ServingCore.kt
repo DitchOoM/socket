@@ -51,6 +51,7 @@ import com.ditchoom.transport.Owned
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.handled
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
@@ -120,6 +121,9 @@ internal abstract class ServingCore<S>(
 
     /** Set once the client took nothing for the whole of [ServerWaits.write], and read by the lane, which ends the connection. */
     val sendStall = AtomicReference<SendStall>(SendStall.None)
+
+    /** How many answers the lane handed to the link: what the connection may have written, and nobody saw arrive. Lane only, read after it ends. */
+    private val answersWritten = AtomicInt(0)
 
     /** What the lane saw unanswered when the link ended. */
     val unfinished = AtomicReference<List<RequestUnfinished>>(emptyList())
@@ -215,6 +219,7 @@ internal abstract class ServingCore<S>(
             val lane = lanes[i]
             lane.apply(server)
             if (lane.isFinished()) {
+                if (lane.taken()) answersWritten.addAndFetch(1).let { }
                 // The last lane takes the freed place: order does not matter.
                 lanes[i] = lanes[lanes.size - 1]
                 lanes.removeAt(lanes.size - 1)
@@ -228,6 +233,7 @@ internal abstract class ServingCore<S>(
     fun linkEnded() {
         val owing = ArrayList<RequestUnfinished>()
         for (lane in lanes) {
+            if (lane.taken()) answersWritten.addAndFetch(1).let { }
             if (lane.wasSent()) continue
             owing.add(
                 if (lane.taken()) {
@@ -309,14 +315,15 @@ internal abstract class ServingCore<S>(
     }
 
     /**
-     * Over: the connection's coroutines end, and this is what it still owed, cut by [why]. Safe to call again. May it say Confirmed? Yes, when
-     * every request it read got its answer written and the peer is not known to have lost one: an answer owed is an `Incomplete` entry.
+     * Over: the connection's coroutines end, and this is what it still owed, cut by [why]. Safe to call again. May it say Confirmed? Only when it wrote
+     * no answer at all: an answer it wrote is bytes handed to the link, and nothing here sees them arrive, so that is `HandedOver` of one (an answer
+     * owed is an `Incomplete` entry).
      */
     private fun endReport(why: UnfinishedWhy): ShutdownReport {
         val owing = unfinished.load()
         work.cancel()
         pipes.ended()
-        if (owing.isEmpty()) return ShutdownReport.Clean.Confirmed
+        if (owing.isEmpty()) return if (answersWritten.load() == 0) ShutdownReport.Clean.Confirmed else handedOver()
         return shutdownReportOf(HttpUnfinished(at, why, owing))
     }
 

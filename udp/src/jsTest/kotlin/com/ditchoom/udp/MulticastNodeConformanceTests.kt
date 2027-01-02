@@ -13,6 +13,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.HopLimitPreference
+import com.ditchoom.transport.datagram.Support
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope

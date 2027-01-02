@@ -17,6 +17,8 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.UdpNotOpened
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 
 internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.Default
 

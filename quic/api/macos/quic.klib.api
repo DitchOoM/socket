@@ -3602,6 +3602,12 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
             }
         }
 
+        final object LinkWaitNotServed : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.LinkWaitNotServed|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Platform.LinkWaitNotServed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Platform.LinkWaitNotServed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Platform.LinkWaitNotServed.toString|toString(){}[0]
+        }
+
         final object NoQuic : com.ditchoom.quic/QuicRefusal.Platform { // com.ditchoom.quic/QuicRefusal.Platform.NoQuic|null[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Platform.NoQuic.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Platform.NoQuic.hashCode|hashCode(){}[0]

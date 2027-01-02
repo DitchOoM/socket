@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.DescriptorTable
@@ -37,6 +38,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.Counted
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.HeardAlert
 import com.ditchoom.transport.InternalSocketApi
@@ -415,8 +417,16 @@ internal open class NWSocketWrapper(
         return if (held == 0L && underTls && tlsEnd.value !is TlsEnd.Over) -1L else held
     }
 
-    /** What Network.framework still holds of the bytes handed to it (see [unackedBytes]): a count, or [ArrivalAtClose.Unseen] where it cannot say. */
-    override fun arrivalAtClose(): ArrivalAtClose = arrival()
+    /**
+     * What Network.framework still holds of the bytes handed to it (see [unackedBytes]): [ArrivalAtClose.Missing] when it holds some, else
+     * [ArrivalAtClose.Unseen], NEVER [ArrivalAtClose.All]. Network.framework shows no acknowledgement counter: a count of zero only says it passed every
+     * byte to the socket, whose send buffer (a peer that does not read keeps it full) is not visible from here, so zero is no proof that the peer's system
+     * has them. This connection therefore never says Confirmed; Linux, which reads the kernel's own unacknowledged count, may.
+     */
+    override fun arrivalAtClose(): ArrivalAtClose {
+        val held = unackedBytes()
+        return if (held > 0L) ArrivalAtClose.Missing(Counted.Known(held.bytes)) else ArrivalAtClose.Unseen
+    }
 
     /** Whether this connection's bytes go through TLS. Asked of the connection: an accepted one's config has no client TLS. */
     private val underTls: Boolean get() = tls != Tls.None

@@ -14,6 +14,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
+import com.ditchoom.transport.datagram.close
 import kotlin.time.Duration
 
 /** One link under a [DatagramHost], as every protocol has it, and what its machine was told. */

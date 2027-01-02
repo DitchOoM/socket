@@ -41,6 +41,7 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.receiveFrames
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -246,7 +247,7 @@ private fun tcpServer(
                 }
             } catch (_: Exception) {
             } finally {
-                peer.close()
+                peer.close(Shutdown.DEFAULT_WITHIN)
             }
         }
     }
@@ -314,7 +315,7 @@ private fun tcpSuspendServer(
                     },
             )
             ended.await()
-            peer.close()
+            peer.close(Shutdown.DEFAULT_WITHIN)
         }
     }
     println("READY")
@@ -348,7 +349,7 @@ private fun tcpClient(
         lat[i] = System.nanoTime() - t
     }
     report(arm, lat, cpuNs() - c0, ctl(host, port) - s0)
-    c.close()
+    c.close(Shutdown.DEFAULT_WITHIN)
 }
 
 private fun quicServer(

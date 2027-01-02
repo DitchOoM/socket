@@ -1,6 +1,9 @@
 package com.ditchoom.udp
 
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.Dscp
+import com.ditchoom.transport.datagram.HopLimitPreference
+import com.ditchoom.transport.datagram.SourceAddress
 
 /** [codeOr]'s "none requested" answer: outside the 0..63 codepoints. */
 internal const val NO_DSCP = -1

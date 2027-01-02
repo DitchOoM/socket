@@ -7,6 +7,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.EcnPreference
+import com.ditchoom.transport.datagram.close
 import java.net.SocketOption
 import java.net.StandardSocketOptions
 import java.nio.ByteBuffer

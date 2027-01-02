@@ -20,6 +20,11 @@ internal sealed interface ServerPort {
     class Lent(
         val channel: LentChannel,
     ) : ServerPort
+
+    /** The caller's link, read and written by the loop itself: the server never closes it. */
+    class Given(
+        val link: GivenLink,
+    ) : ServerPort
 }
 
 /** The address a server on [this] port is reached at: the one it binds, or the lent channel's. */
@@ -27,6 +32,7 @@ internal fun ServerPort.localKey(): PeerKey =
     when (this) {
         is ServerPort.Bound -> bind
         is ServerPort.Lent -> channel.local.toPeerKey()
+        is ServerPort.Given -> link.local
     }
 
 /** The socket a server on [this] port serves on: unconnected, bound on [io]'s stack, or the lent channel. */
@@ -40,6 +46,7 @@ internal fun ServerPort.open(
         is ServerPort.Bound ->
             openServerLink(io, bind, buffers, ceiling)
         is ServerPort.Lent -> StackSocket.Lent(channel, LentPeers.Every, channel.local.toPeerKey(), factory)
+        is ServerPort.Given -> StackSocket.Given(link, PeerKey.Unknown)
     }
 
 /** The [count] lanes a server's callers send from, made by [make]; none on a lent channel, where only the loop sends. */
@@ -49,5 +56,5 @@ internal fun ServerPort.lanesOf(
 ): CallerLanes =
     when (this) {
         is ServerPort.Bound -> callerLanesOf(count, make)
-        is ServerPort.Lent -> CallerLanes.None
+        is ServerPort.Lent, is ServerPort.Given -> CallerLanes.None
     }

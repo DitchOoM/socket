@@ -3150,6 +3150,13 @@ public final class com/ditchoom/quic/QuicRefusal$Option$Trust$RootsNotRead : com
 public abstract interface class com/ditchoom/quic/QuicRefusal$Platform : com/ditchoom/quic/QuicRefusal {
 }
 
+public final class com/ditchoom/quic/QuicRefusal$Platform$LinkWaitNotServed : com/ditchoom/quic/QuicRefusal$Platform {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicRefusal$Platform$LinkWaitNotServed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/quic/QuicRefusal$Platform$NativeAccessClosed : com/ditchoom/quic/QuicRefusal$Platform {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z

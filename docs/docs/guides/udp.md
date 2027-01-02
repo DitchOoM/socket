@@ -55,7 +55,7 @@ bindUdp(BindTo.anyAddress(Port(9000))) {           // this: AnyPeerDatagramChann
 ```kotlin given="channel: OnePeerDatagramChannel, payload: ReadBuffer"
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.outcome.Failure
-import com.ditchoom.udp.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 
 when (val sent = channel.send(payload)) {
     DatagramSend.Sent -> println("on its way")

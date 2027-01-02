@@ -10,6 +10,7 @@ package com.ditchoom.udp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 
 /** A process with the flags [NativeAccessTests] starts it with: prints what opening a link answers, twice. */
 internal object NativeAccessChild {

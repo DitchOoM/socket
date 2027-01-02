@@ -6,6 +6,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.FailingRead
 import com.ditchoom.io.datagram.FailingReads
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

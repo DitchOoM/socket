@@ -9,6 +9,7 @@ import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.udp.nw.nw_udp_create_requiring
 
 @ExperimentalDatagramApi

@@ -20,6 +20,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.close
 import kotlinx.cinterop.staticCFunction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

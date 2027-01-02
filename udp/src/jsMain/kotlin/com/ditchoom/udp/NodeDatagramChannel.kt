@@ -29,6 +29,14 @@ import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.datagram.permissionRefusalOf
 import com.ditchoom.io.datagram.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.DatagramSendOptions
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.SocketGone
+import com.ditchoom.transport.datagram.TellsWhenGone
+import com.ditchoom.transport.datagram.close
 import org.khronos.webgl.Uint8Array
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */

@@ -29,6 +29,8 @@ import com.ditchoom.transport.NetworkPin
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.PutOn
 import com.ditchoom.transport.UdpNotOpened
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
 import com.ditchoom.transport.notPut
 import com.ditchoom.udp.linux.ditchoom_udp_put_on_interface
 import com.ditchoom.udp.linux.socket_bind

@@ -1938,6 +1938,26 @@ public abstract interface class com/ditchoom/io/chunk/WriterResume {
 	public abstract fun resume (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;)V
 }
 
+public final class com/ditchoom/io/datagram/Arrival {
+	public static final field Companion Lcom/ditchoom/io/datagram/Arrival$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/datagram/Arrival;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/io/datagram/Arrival$Companion {
+	public final fun getDropped-_tXYtc4 ()I
+	public final fun getGot-_tXYtc4 ()I
+	public final fun getNothing-_tXYtc4 ()I
+}
+
 public final class com/ditchoom/io/datagram/Arrived {
 	public fun <init> ()V
 	public final fun getFrom ()Lcom/ditchoom/io/datagram/PeerKey;
@@ -2112,9 +2132,9 @@ public final class com/ditchoom/io/datagram/DatagramLender {
 
 public abstract interface class com/ditchoom/io/datagram/DatagramLink {
 	public abstract fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
-	public abstract fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
-	public abstract fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
-	public abstract fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
+	public fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
+	public fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
+	public fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
 	public fun getPathEpoch-kroWggw ()I
 	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
 	public fun getSendWait ()Lcom/ditchoom/io/datagram/SendWait;
@@ -2125,9 +2145,21 @@ public abstract interface class com/ditchoom/io/datagram/DatagramLink {
 }
 
 public final class com/ditchoom/io/datagram/DatagramLink$DefaultImpls {
+	public static fun forget (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/io/datagram/PeerKey;)V
+	public static fun getCapability (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/LinkCapability;
+	public static fun getInfo (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/sansio/LinkInfo;
 	public static fun getPathEpoch-kroWggw (Lcom/ditchoom/io/datagram/DatagramLink;)I
 	public static fun getRoomWake (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/RoomWake;
 	public static fun getSendWait (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/SendWait;
+}
+
+public final class com/ditchoom/io/datagram/DatagramLinkEachKt {
+	public static final fun got (Lcom/ditchoom/io/datagram/ReceiveRecords;IIILcom/ditchoom/io/datagram/PeerKey;)I
+	public static final fun receiveEach (Lcom/ditchoom/io/datagram/ReceiveRecords;Lkotlin/jvm/functions/Function4;)Lcom/ditchoom/io/datagram/ReceiveResult;
+	public static final fun receivedOf (Lcom/ditchoom/io/datagram/ReceiveRecords;IZ)Lcom/ditchoom/io/datagram/ReceiveResult;
+	public static final fun sendEach (Lcom/ditchoom/io/datagram/SendRecords;Lkotlin/jvm/functions/Function4;)Lcom/ditchoom/io/datagram/SendResult;
+	public static final fun tooLarge (Lcom/ditchoom/io/datagram/ReceiveRecords;Lcom/ditchoom/io/datagram/PeerKey;)I
+	public static final fun tookOf (I)Lcom/ditchoom/io/datagram/SendResult$Took;
 }
 
 public final class com/ditchoom/io/datagram/DatagramLinkKt {
@@ -3163,9 +3195,14 @@ public final class com/ditchoom/io/datagram/LinkBindRefused : com/ditchoom/sansi
 }
 
 public final class com/ditchoom/io/datagram/LinkCapability {
+	public static final field Companion Lcom/ditchoom/io/datagram/LinkCapability$Companion;
 	public fun <init> (Lcom/ditchoom/io/datagram/SendBatching;Lcom/ditchoom/io/datagram/ReceiveBatching;)V
 	public final fun getReceive ()Lcom/ditchoom/io/datagram/ReceiveBatching;
 	public final fun getSend ()Lcom/ditchoom/io/datagram/SendBatching;
+}
+
+public final class com/ditchoom/io/datagram/LinkCapability$Companion {
+	public final fun getOneByOne ()Lcom/ditchoom/io/datagram/LinkCapability;
 }
 
 public abstract interface class com/ditchoom/io/datagram/LinkClosed {

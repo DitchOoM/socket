@@ -1889,9 +1889,9 @@ final class com.ditchoom.http.h3.tunnel/UdpRelayAsk { // com.ditchoom.http.h3.tu
     final fun toString(): kotlin/String // com.ditchoom.http.h3.tunnel/UdpRelayAsk.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http.h3.tunnel/UdpRelayChannel : com.ditchoom.udp/AnyPeerDatagramChannel { // com.ditchoom.http.h3.tunnel/UdpRelayChannel|null[0]
+final class com.ditchoom.http.h3.tunnel/UdpRelayChannel : com.ditchoom.transport.datagram/AnyPeerDatagramChannel { // com.ditchoom.http.h3.tunnel/UdpRelayChannel|null[0]
     final val capabilities // com.ditchoom.http.h3.tunnel/UdpRelayChannel.capabilities|{}capabilities[0]
-        final fun <get-capabilities>(): com.ditchoom.udp/DatagramCapabilities // com.ditchoom.http.h3.tunnel/UdpRelayChannel.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
+        final fun <get-capabilities>(): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.http.h3.tunnel/UdpRelayChannel.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
     final val counts // com.ditchoom.http.h3.tunnel/UdpRelayChannel.counts|{}counts[0]
         final fun <get-counts>(): com.ditchoom.http.h3.tunnel/UdpTunnelCounts // com.ditchoom.http.h3.tunnel/UdpRelayChannel.counts.<get-counts>|<get-counts>(){}[0]
     final val delivery // com.ditchoom.http.h3.tunnel/UdpRelayChannel.delivery|{}delivery[0]
@@ -1908,7 +1908,7 @@ final class com.ditchoom.http.h3.tunnel/UdpRelayChannel : com.ditchoom.udp/AnyPe
         final fun <get-otherAddresses>(): kotlin.collections/List<com.ditchoom.address/SocketAddress> // com.ditchoom.http.h3.tunnel/UdpRelayChannel.otherAddresses.<get-otherAddresses>|<get-otherAddresses>(){}[0]
 
     final fun close() // com.ditchoom.http.h3.tunnel/UdpRelayChannel.close|close(){}[0]
-    final fun send(com.ditchoom.address/SocketAddress, com.ditchoom.buffer/ReadBuffer, com.ditchoom.udp/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.http.h3.tunnel/UdpRelayChannel.send|send(com.ditchoom.address.SocketAddress;com.ditchoom.buffer.ReadBuffer;com.ditchoom.udp.DatagramSendOptions){}[0]
+    final fun send(com.ditchoom.address/SocketAddress, com.ditchoom.buffer/ReadBuffer, com.ditchoom.transport.datagram/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.http.h3.tunnel/UdpRelayChannel.send|send(com.ditchoom.address.SocketAddress;com.ditchoom.buffer.ReadBuffer;com.ditchoom.transport.datagram.DatagramSendOptions){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3.tunnel/UdpRelayChannel.toString|toString(){}[0]
     final suspend fun awaitEnd(): com.ditchoom.outcome/End // com.ditchoom.http.h3.tunnel/UdpRelayChannel.awaitEnd|awaitEnd(){}[0]
     final suspend fun awaitRoomFor(com.ditchoom.buffer/ByteCount): com.ditchoom.http.h3.tunnel/UdpTunnelRoom // com.ditchoom.http.h3.tunnel/UdpRelayChannel.awaitRoomFor|awaitRoomFor(com.ditchoom.buffer.ByteCount){}[0]
@@ -2055,9 +2055,9 @@ final class com.ditchoom.http.h3.tunnel/UdpRelaySender : com.ditchoom.http.h3.tu
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.tunnel/UdpRelaySender.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.http.h3.tunnel/UdpTunnel : com.ditchoom.udp/OnePeerDatagramChannel { // com.ditchoom.http.h3.tunnel/UdpTunnel|null[0]
+final class com.ditchoom.http.h3.tunnel/UdpTunnel : com.ditchoom.transport.datagram/OnePeerDatagramChannel { // com.ditchoom.http.h3.tunnel/UdpTunnel|null[0]
     final val capabilities // com.ditchoom.http.h3.tunnel/UdpTunnel.capabilities|{}capabilities[0]
-        final fun <get-capabilities>(): com.ditchoom.udp/DatagramCapabilities // com.ditchoom.http.h3.tunnel/UdpTunnel.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
+        final fun <get-capabilities>(): com.ditchoom.transport.datagram/DatagramCapabilities // com.ditchoom.http.h3.tunnel/UdpTunnel.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
     final val counts // com.ditchoom.http.h3.tunnel/UdpTunnel.counts|{}counts[0]
         final fun <get-counts>(): com.ditchoom.http.h3.tunnel/UdpTunnelCounts // com.ditchoom.http.h3.tunnel/UdpTunnel.counts.<get-counts>|<get-counts>(){}[0]
     final val delivery // com.ditchoom.http.h3.tunnel/UdpTunnel.delivery|{}delivery[0]
@@ -2076,7 +2076,7 @@ final class com.ditchoom.http.h3.tunnel/UdpTunnel : com.ditchoom.udp/OnePeerData
         final fun <get-target>(): com.ditchoom.address/Dial.HostPort // com.ditchoom.http.h3.tunnel/UdpTunnel.target.<get-target>|<get-target>(){}[0]
 
     final fun close() // com.ditchoom.http.h3.tunnel/UdpTunnel.close|close(){}[0]
-    final fun send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.udp/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.http.h3.tunnel/UdpTunnel.send|send(com.ditchoom.buffer.ReadBuffer;com.ditchoom.udp.DatagramSendOptions){}[0]
+    final fun send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.transport.datagram/DatagramSendOptions): com.ditchoom.io.datagram/DatagramSend // com.ditchoom.http.h3.tunnel/UdpTunnel.send|send(com.ditchoom.buffer.ReadBuffer;com.ditchoom.transport.datagram.DatagramSendOptions){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3.tunnel/UdpTunnel.toString|toString(){}[0]
     final suspend fun awaitEnd(): com.ditchoom.outcome/End // com.ditchoom.http.h3.tunnel/UdpTunnel.awaitEnd|awaitEnd(){}[0]
     final suspend fun awaitRoomFor(com.ditchoom.buffer/ByteCount): com.ditchoom.http.h3.tunnel/UdpTunnelRoom // com.ditchoom.http.h3.tunnel/UdpTunnel.awaitRoomFor|awaitRoomFor(com.ditchoom.buffer.ByteCount){}[0]

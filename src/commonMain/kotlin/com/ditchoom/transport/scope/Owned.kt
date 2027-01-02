@@ -14,7 +14,9 @@ import kotlin.time.Duration
  * (TCP, QUIC, the datagram link, the HTTP pool); the owner never learns what they are. The owner calls these on its own
  * background scope, never from a read, a write or a handler, and each call answers what it left undelivered in the
  * transport's own `Unfinished` type. Each end may be called more than once, also at the same time (the app closes the
- * connection while the owner ends it): the first one does the work, a later one adds nothing and answers [ShutdownReport.Clean.Confirmed]: the first call's answer carries the report.
+ * connection while the owner ends it): the first one does the work, a later one adds nothing and tells that first end's report again (never a claim of its own, such as
+ * [ShutdownReport.Clean.Confirmed], that nobody checked). The owner counts a connection once: through `leave(place, report)` when the
+ * connection's own end came before the owner took it, else through the end the owner asked for.
  */
 @EngineApi
 interface Owned {

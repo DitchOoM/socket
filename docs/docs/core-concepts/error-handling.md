@@ -462,8 +462,8 @@ Match `is ShutdownReport.Clean` for "nothing missing". `unseen` of an `Incomplet
 
 | What ends | Platform | A normal close says | The fact it rests on |
 |---|---|---|---|
-| TCP connection (and TLS over it) | JVM, Android, Node.js | `Clean.HandedOver(1)` | the system gives no acknowledgement counter, so nobody sees the last bytes arrive |
-| TCP connection (and TLS over it) | Linux native, Apple | `Clean.Confirmed` while the counter reads, else `Clean.HandedOver(1)` | the kernel's (Linux) or Network.framework's (Apple) acknowledgement counter, read after the goodbye; it can differ per close |
+| TCP connection (and TLS over it) | JVM, Android, Node.js, Apple | `Clean.HandedOver(1)` | the system gives no acknowledgement counter (Network.framework shows only what it still holds, a floor), so nobody sees the last bytes arrive |
+| TCP connection (and TLS over it) | Linux native | `Clean.Confirmed` while the counter reads, else `Clean.HandedOver(1)` | the kernel's own unacknowledged-byte count (`SIOCOUTQ`), read after the goodbye: the peer's system has the bytes, which is not the peer's application having read them |
 | TCP listener | every platform | `Clean.Confirmed` | it sends no byte of its own |
 | UDP link or channel | every platform | `Clean.Confirmed` if it sent nothing, else `Clean.HandedOver(1)` | UDP has no acknowledgement: a datagram handed to the system is never seen arriving |
 | UDP loops (`DatagramLoops.close`) | every platform | `Clean.HandedOver(n)` once `n` machines were hosted, else `Clean.Confirmed` | what the machines' links sent is not seen from the loops |
@@ -474,7 +474,7 @@ Match `is ShutdownReport.Clean` for "nothing missing". `unseen` of an `Incomplet
 | WebTransport session | browser | `Clean.HandedOver(1)` | the browser's API shows no acknowledgement, only that `closed` settled |
 | An owner of many (`ConnectionScope`) | every platform | `Clean.Confirmed` if every connection said so, else `Clean.HandedOver(n)` for the `n` that could not say | it adds what its connections answered; one `Incomplete` makes it `Incomplete` |
 
-`Clean` means nothing is known to be missing; `Confirmed` says the end saw it arrive, `HandedOver` says it was sent and arrival cannot be seen here. `Incomplete` says something is missing, and lists it. There is no way to ask beforehand which one an engine will answer: on Apple and Linux it can differ per close. Match `is ShutdownReport.Clean` for "nothing missing" and the leaf only where how sure matters.
+`Clean` means nothing is known to be missing; `Confirmed` says the end saw it arrive, `HandedOver` says it was sent and arrival cannot be seen here. `Incomplete` says something is missing, and lists it. There is no way to ask beforehand which one an engine will answer: on Linux it can differ per close. Match `is ShutdownReport.Clean` for "nothing missing" and the leaf only where how sure matters.
 
 
 ## Platform Mapping

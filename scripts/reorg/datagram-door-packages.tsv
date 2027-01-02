@@ -1,0 +1,9 @@
+# step	kind	module	old	what	new	target
+# dd.1: what is true of every packet channel leaves :udp for the root module (`datagram-door.py` then `git mv`s the files across).
+dd.1	file	udp	com.ditchoom.udp	DatagramChannel.kt	com.ditchoom.transport.datagram
+dd.1	file	udp	com.ditchoom.udp	Datagram.kt	com.ditchoom.transport.datagram
+dd.1	file	udp	com.ditchoom.udp	DatagramCapabilities.kt	com.ditchoom.transport.datagram
+dd.1	file	udp	com.ditchoom.udp	LinkOwned.kt	com.ditchoom.transport.datagram
+dd.1	file	udp	com.ditchoom.udp	CutDatagrams.kt	com.ditchoom.transport.datagram
+dd.1	file	udp	com.ditchoom.udp	SocketGone.kt	com.ditchoom.transport.datagram
+dd.1	file	udp	com.ditchoom.udp	ChannelHolding.kt	com.ditchoom.transport.datagram

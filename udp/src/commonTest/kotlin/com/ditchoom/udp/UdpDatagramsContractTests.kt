@@ -14,6 +14,9 @@ import com.ditchoom.io.testkit.contract.ReceiverPort
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.OnePeerDatagramChannel
+import com.ditchoom.transport.datagram.close
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 

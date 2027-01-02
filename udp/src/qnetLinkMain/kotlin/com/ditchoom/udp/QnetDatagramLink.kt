@@ -38,6 +38,7 @@ import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.io.datagram.Via
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.transport.datagram.close
 import kotlin.concurrent.Volatile
 
 /**

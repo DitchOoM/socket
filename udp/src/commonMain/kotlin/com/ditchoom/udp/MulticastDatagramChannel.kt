@@ -9,6 +9,11 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.DatagramCapabilities
+import com.ditchoom.transport.datagram.DatagramCapability
+import com.ditchoom.transport.datagram.HopLimitPreference
+import com.ditchoom.transport.datagram.Support
 
 /**
  * A UDP [AnyPeerDatagramChannel] that additionally exposes IP **multicast** group control (RFC 1112 /

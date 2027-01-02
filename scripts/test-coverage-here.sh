@@ -7,6 +7,8 @@
 # FILE is what scripts/gate-graph.init.gradle wrote during a Gradle run (gate-snapshot.sh has one); without it the build is asked now.
 # On Linux it is the Linux job's check. A Mac declares every test task but the linux* ones: it runs the Apple job's check on what it declares,
 # and the Linux job's on that with the linux* tasks of the listing in .github/scripts/tests/fixtures.
+# Then the checks that a split test task's parts run exactly what the one task ran, each once (CI runs them in the script-test shards of review.yaml):
+# the Windows JVM legs' four parts, the iOS simulator shards, the QUIC JVM legs' tests and gates. They read the workflows and settings, no Gradle.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,10 +42,20 @@ check() { # <CI's command line> <listing>
   "${words[@]}"
 }
 
+parts() { # the parts of a split task together run the whole task, each test once
+  local t rc=0
+  for t in windows-runs-udp-jvmtest ios-shards quiche-jvm-parts; do
+    bash ".github/scripts/tests/$t.test.sh" >"$work/$t.log" 2>&1 || { cat "$work/$t.log" >&2; rc=1; }
+  done
+  return $rc
+}
+
 linux="$(command_of build-linux.yaml jvmTest)"
 if [ "$(uname -s)" != Darwin ]; then
-  check "$linux" "$listing"
-  exit
+  status=0
+  check "$linux" "$listing" || status=1
+  parts || status=1
+  exit "$status"
 fi
 apple="$(command_of build-apple.yaml macosArm64Test)"
 status=0
@@ -53,4 +65,5 @@ check "$apple" "$listing" || status=1
   grep -E '^task [^ ]+ linux[A-Za-z0-9]*$' .github/scripts/tests/fixtures/test-tasks-linux.txt
 } >"$work/as-linux"
 check "$linux" "$work/as-linux" || status=1
+parts || status=1
 exit "$status"

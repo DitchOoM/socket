@@ -22,6 +22,7 @@ import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -82,7 +83,7 @@ open class TcpBurst {
     @TearDown(Level.Trial)
     fun tearDown() {
         runBlocking {
-            client.close()
+            client.close(Shutdown.DEFAULT_WITHIN)
             server.stopAccepting()
         }
         serverScope.cancel()
@@ -124,7 +125,7 @@ open class TcpBurst {
         } catch (_: Exception) {
             // Trial teardown closed the connection.
         } finally {
-            peer.close()
+            peer.close(Shutdown.DEFAULT_WITHIN)
         }
     }
 

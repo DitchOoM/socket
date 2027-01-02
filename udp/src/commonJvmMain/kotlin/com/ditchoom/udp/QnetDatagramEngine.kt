@@ -13,6 +13,8 @@ import com.ditchoom.outcome.Value
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkPin
+import com.ditchoom.transport.datagram.close
+import com.ditchoom.transport.datagram.told
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetBinding
 import com.ditchoom.udp.natives.QnetCalls

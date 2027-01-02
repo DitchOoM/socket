@@ -274,10 +274,10 @@ owned com/ditchoom/udp/Memberships leave
 owned com/ditchoom/udp/NioDatagramChannelCore close
 owned com/ditchoom/udp/NodeDatagramChannelCore close
 owned com/ditchoom/udp/Outbox release
-owned com/ditchoom/udp/OwnedAnyPeer close
+owned com/ditchoom/transport/datagram/OwnedAnyPeer close
 owned com/ditchoom/udp/OwnedMulticast close
-owned com/ditchoom/udp/OwnedOnePeer close
-owned com/ditchoom/udp/OwnedUdp closeNow
+owned com/ditchoom/transport/datagram/OwnedOnePeer close
+owned com/ditchoom/transport/datagram/OwnedUdp closeNow
 owned com/ditchoom/udp/PortCore leave
 owned com/ditchoom/udp/QnetDatagramLink close
 owned com/ditchoom/udp/QnetPoller close

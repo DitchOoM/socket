@@ -140,7 +140,7 @@ udp InternalIoApi 8
 udp InternalLinkLoopApi 2
 udp InternalOutcomeApi 1
 udp InternalQnetApi 5
-udp InternalSocketApi 30
+udp InternalSocketApi 29
 udp-natives InternalQnetApi 11
 udp-natives[build] InternalQnetApi 1
 udp[build] InternalDatagramLoopApi 1

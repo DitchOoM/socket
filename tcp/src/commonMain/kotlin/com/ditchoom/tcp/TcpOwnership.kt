@@ -40,7 +40,8 @@ internal fun inBackground(work: suspend () -> Unit) {
 
 /**
  * A connection that can say how many of the bytes it handed to the system the peer has not acknowledged yet: Linux native reads
- * the kernel's send queue (`SIOCOUTQ`), Apple what Network.framework still holds. A connection that cannot (JVM, Android,
+ * the kernel's send queue (`SIOCOUTQ`: the peer's system has acknowledged every byte when it is empty, which is not the peer's app having read them). Apple
+ * has no such counter: what Network.framework still holds is a floor, and it never says [ArrivalAtClose.All]. A connection that cannot (JVM, Android,
  * Node: the system shows no ack counter) does not implement it, and says [ArrivalAtClose.Unseen], never a guess.
  */
 internal interface KernelAcks {
@@ -64,7 +65,10 @@ internal fun KernelAcks.arrival(): ArrivalAtClose {
  */
 @InternalSocketApi
 sealed interface ArrivalAtClose {
-    /** Everything that left this engine is known to have arrived, and the goodbye finished. */
+    /**
+     * Everything that left this engine is known to have arrived at the peer's system (its kernel acknowledged every byte), and the goodbye finished.
+     * That is not the peer's application having read them. Only an engine that reads such an acknowledgement count says this.
+     */
     data object All : ArrivalAtClose
 
     /** Some is known to be missing: [bytes] of it, [Counted.NotVisible] when the system shows that some is missing but not how much. */

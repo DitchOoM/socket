@@ -11,6 +11,7 @@ import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.datagram.close
 
 /**
  * A few threads that any number of datagram machines run on ([EngineFound.Ready.loops]): a server's thousand sessions hold
@@ -70,7 +71,7 @@ interface DatagramLoops {
     /**
      * Ends them as [close] does, also after it, and returns once every thread that ran here has given back what it held: its machines' links, the
      * memory they shared and what it waited with. A pool of the caller's can be closed right after. [how] sets the limit as for a [Datagrams]
-     * ([close][com.ditchoom.udp.close]): its own for [Shutdown.Graceful], the default one of that for [Shutdown.Immediate]. The machines end at once
+     * ([close][com.ditchoom.transport.datagram.close]): its own for [Shutdown.Graceful], the default one of that for [Shutdown.Immediate]. The machines end at once
      * either way. A machine or a command that does not return holds its thread, and then the answer is [ShutdownReport.Incomplete], at the limit. Once a machine was hosted, a close that left nothing says [ShutdownReport.Clean.HandedOver]: what its links sent is not seen here.
      */
     suspend fun close(how: Shutdown): ShutdownReport

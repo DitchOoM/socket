@@ -405,6 +405,7 @@ if (org.gradle.internal.os.OperatingSystem
 ) {
     tasks.withType<Test>().matching { it.name in setOf("jvmTest", "jvmAllocationTest", "jvmAllocationC1Test") }.configureEach {
         filter.excludeTestsMatching("com.ditchoom.udp.Qnet*EngineTests")
+        filter.excludeTestsMatching("com.ditchoom.udp.QnetDatagramLinkContractTests")
         filter.excludeTestsMatching("com.ditchoom.udp.QnetEarlyRefusalTests")
         filter.excludeTestsMatching("com.ditchoom.udp.QnetGroupLinkTests")
         filter.excludeTestsMatching("com.ditchoom.udp.QnetLinkFactsTests")

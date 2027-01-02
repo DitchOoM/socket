@@ -9,6 +9,7 @@ import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.concurrent.CountDownLatch

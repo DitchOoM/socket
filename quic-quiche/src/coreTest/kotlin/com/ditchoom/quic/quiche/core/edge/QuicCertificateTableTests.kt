@@ -26,6 +26,9 @@ import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
+import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
@@ -45,6 +48,7 @@ import com.ditchoom.trusttable.TableIdentity
 import com.ditchoom.trusttable.TableServer
 import com.ditchoom.trusttable.TrustTableEngine
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -152,8 +156,12 @@ private class QuicTableEngine : TrustTableEngine {
         val to: Dial = candidatesDial(listOf(SocketAddress(LOOPBACK, Port(port))), TABLE_HOST)
         val options: QuicClientOptions = coreTestOptions.withCertificateCheck(check).withSessionStore(QuicSessionStore.Supplied(sessions))
         sessions.next = CompletableDeferred()
+        // What the connect tells while it waits: a check still running after five seconds says so (StillWaiting), which a handshake that ends
+        // as timed out, with the peer heard from, does not say of itself.
+        val told = Channel<Observed>(Channel.UNLIMITED)
+        val config = TransportConfig.Default.leaked().observe(AllLayers.Warning, Observer { told.trySend(it) })
         val connect =
-            connectQuicOnCore(to, options, TransportConfig.Default.leaked(), 10.seconds) {
+            connectQuicOnCore(to, options, config, 10.seconds) {
                 if (it.handshake.resumption is QuicResumptionOutcome.Resumed) resumed++
                 // The server's ticket follows its handshake: the next dial of this server finds it.
                 withTimeoutOrNull(5.seconds) { sessions.next.await() }
@@ -163,9 +171,9 @@ private class QuicTableEngine : TrustTableEngine {
             is QuicConnect.Failed ->
                 when (val end = connect.end) {
                     is QuicConnectionEnd.Refused.Certificate.Theirs -> TableAnswer.of(end.refusal.also { refusal = it })
-                    else -> fail("$connect")
+                    else -> fail("$connect; told while it ran: ${told.soFar()}")
                 }
-            else -> fail("$connect")
+            else -> fail("$connect; told while it ran: ${told.soFar()}")
         }
     }
 
@@ -187,3 +195,6 @@ private class QuicTableEngine : TrustTableEngine {
         val LOOPBACK = IpAddress("127.0.0.1")
     }
 }
+
+/** What was told until now, from whichever thread it came. */
+private fun Channel<Observed>.soFar(): List<Observed> = generateSequence { tryReceive().getOrNull() }.toList()

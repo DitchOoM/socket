@@ -7,7 +7,6 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.after
 import com.ditchoom.sansio.tell
-import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.nwhelpers.ServerClientAuthNone
 import com.ditchoom.tcp.nwhelpers.ServerClientAuthRequired
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls

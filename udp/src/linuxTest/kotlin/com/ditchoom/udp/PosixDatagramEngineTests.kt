@@ -90,3 +90,8 @@ internal class EpollNewestDatagramEngineTests : SocketLinkContract() {
 internal class PosixEarlyRefusalTests : EarlyRefusalContract() {
     override val engine = PosixDatagramEngine(BufferFactory.deterministic())
 }
+
+/** The contract of a packet link of one's own, run on the posix engine's links. */
+internal class PosixDatagramLinkContractTests : UdpLinkContract() {
+    override val engine = PosixDatagramEngine(BufferFactory.deterministic())
+}

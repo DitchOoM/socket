@@ -14,8 +14,6 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
-import com.ditchoom.quic.quiche.OwnedHalfCloseable
-import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.quic.read
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async

@@ -13,6 +13,11 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.datagram.LinkUnfinished
+import com.ditchoom.transport.datagram.awaitOrUntil
+import com.ditchoom.transport.datagram.close
+import com.ditchoom.transport.datagram.limitOf
+import com.ditchoom.transport.datagram.told
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.Job
 import kotlin.concurrent.atomics.AtomicArray
@@ -32,6 +37,11 @@ internal class SharedLinkLoops(
     private val makeWaiting: () -> LoopWaiting = { waitingFor(engine) },
     /** Runs a loop's body on a thread of its own with this name; throws when the system has none. */
     private val startThread: (String, () -> Unit) -> Unit = ::startLoopThread,
+    /**
+     * Where a loop's engine is settled before its thread exists: the first look at the host unpacks and loads a native library, which waits
+     * for the disk and for random, so no loop's thread (nor the caller's) may be the one that does it. Runs the step it is given, on a worker.
+     */
+    private val settlesOn: (() -> Unit) -> Unit = { step -> startLoopThread("${options.name}-load") { settleOnAWorker(step) } },
 ) : DatagramLoops {
     private val places = AtomicArray<Place>(options.threads) { Place.Empty }
     private val state = AtomicReference<State>(State.Open)
@@ -149,7 +159,7 @@ internal class SharedLinkLoops(
                             ),
                         )
                     if (places.compareAndSetAt(at, found, made)) {
-                        start("${options.name}-$at", at, made)
+                        settlesOn { settleThenStart("${options.name}-$at", at, made) }
                         // Closed meanwhile: the thread ends as every other does, and tells the machine that is put on it.
                         if (state.load() == State.Closed) made.loop.close()
                         return made
@@ -159,6 +169,21 @@ internal class SharedLinkLoops(
             }
         }
         return Place.Empty
+    }
+
+    /** The engine says how a loop waits (and loads what it needs to say) here, before the loop's thread is there to ask it. */
+    private fun settleThenStart(
+        name: String,
+        at: Int,
+        made: Place.Running,
+    ) {
+        // A look that threw is asked again by the loop, which ends with it (LoopFailed) as before.
+        try {
+            engine.linksWaitBy.let { }
+        } catch (thrown: Throwable) {
+            reportOnThisThread(thrown)
+        }
+        start(name, at, made)
     }
 
     /** Without a thread its place is empty again, and the machines that others put on it meanwhile hear why. */
@@ -180,6 +205,14 @@ internal class SharedLinkLoops(
             is Place.Running -> place.machines.load()
         }
 }
+
+/** What [SharedLinkLoops] settles a loop's engine with, on a worker of its own: a step that throws is told to nobody but the thread's report. */
+private fun settleOnAWorker(step: () -> Unit) =
+    try {
+        step()
+    } catch (thrown: Throwable) {
+        reportOnThisThread(thrown)
+    }
 
 /** For a machine that came when the loops were closed: each command is told so, on the thread that posts it. */
 private object NeverHosted : DatagramLoop {

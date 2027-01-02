@@ -61,6 +61,7 @@ internal suspend fun openClientSocket(
         is ClientRide.PathFollowing ->
             openClientLink(running.io, ask.peerKey.anyOfItsFamily(), SocketPeer.Connected(ask.peerKey), buffers, batching, pin, routes)
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
+        is ClientRide.Given -> StackSocket.Given(ride.link, ask.peerKey)
     }
 
 /** What a bounded open came to. */

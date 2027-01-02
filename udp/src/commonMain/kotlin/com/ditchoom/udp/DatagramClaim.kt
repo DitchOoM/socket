@@ -6,6 +6,7 @@ import com.ditchoom.io.datagram.ReceivedDatagram
 import com.ditchoom.outcome.Handle
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 
 /**
  * What one protocol says about a datagram port it shares: which first bytes are its own ([bytes], and from which senders:

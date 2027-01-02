@@ -18,7 +18,6 @@ import com.ditchoom.quic.trace.RecordingWrites
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AnyPeerDatagramChannel
 import kotlin.time.Duration
 
 // This platform's QUIC stack: the core of :quic.
@@ -62,29 +61,29 @@ internal actual suspend fun <R> coreServe(
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreConnectOver(
-    channel: AnyPeerDatagramChannel,
+    over: QuicOver,
     peer: SocketAddress,
     identity: Host,
     options: QuicClientOptions,
     transport: TransportConfig,
     timeout: Duration,
-): QuicConnect<QuicConnection> = connectQuicOnCore(channel, peer, identity, options, timeout, clocks = Clocks.System, transport = transport)
+): QuicConnect<QuicConnection> = connectQuicOnCore(over, peer, identity, options, timeout, clocks = Clocks.System, transport = transport)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreServeOver(
-    channel: AnyPeerDatagramChannel,
+    over: QuicOver,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener<QuicConnection>> = serveQuicOnCore(channel, tls, options, transport)
+): QuicServe<QuicListener<QuicConnection>> = serveQuicOnCore(over, tls, options, transport)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreServeEarlyOver(
-    channel: AnyPeerDatagramChannel,
+    over: QuicOver,
     tls: QuicTlsConfig,
     options: QuicServerOptions,
     transport: TransportConfig,
-): QuicServe<QuicListener<EarlyQuicConnection>> = serveEarlyQuicOnCore(channel, tls, options, transport)
+): QuicServe<QuicListener<EarlyQuicConnection>> = serveEarlyQuicOnCore(over, tls, options, transport)
 
 internal actual suspend fun coreMemoryBack(writes: RecordingWrites.Gathered) = LiveTraces.memoryBack(writes)
 

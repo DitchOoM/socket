@@ -12,6 +12,7 @@ import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.datagram.close
 import com.ditchoom.udp.MulticastInterface.ByName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest

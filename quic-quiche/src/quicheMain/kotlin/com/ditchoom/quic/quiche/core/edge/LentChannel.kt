@@ -20,7 +20,7 @@ import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.AnyPeerDatagramChannel
+import com.ditchoom.transport.datagram.AnyPeerDatagramChannel
 
 /**
  * A datagram channel the caller lent a connection or a server, such as the QUIC branch of a demultiplexed port that
@@ -115,6 +115,8 @@ internal fun ClientRide.optionsFor(options: QuicClientOptions): QuicClientOption
     when (this) {
         is ClientRide.OwnSocket, is ClientRide.PathFollowing -> options
         is ClientRide.Lent -> options.onLentChannel()
+        // A link of the caller's is no port that a demultiplexer shares: nothing else is told apart from QUIC on it.
+        is ClientRide.Given -> options
     }
 
 /** Whether a connection on [this] ride judges its path's silence: never on a lent channel, which no move can leave. */
@@ -124,12 +126,12 @@ internal fun ClientRide.silenceOn(
 ): Silence =
     when (this) {
         is ClientRide.OwnSocket, is ClientRide.PathFollowing -> silenceOf(policy, monitor)
-        is ClientRide.Lent -> Silence.Off
+        is ClientRide.Lent, is ClientRide.Given -> Silence.Off
     }
 
 /** Runs [follow], which feeds the connection the network's changes, unless the ride is lent: its owner follows it. */
 internal inline fun ClientRide.followsNetwork(follow: () -> Unit) =
     when (this) {
         is ClientRide.OwnSocket, is ClientRide.PathFollowing -> follow()
-        is ClientRide.Lent -> Unit
+        is ClientRide.Lent, is ClientRide.Given -> Unit
     }

@@ -16,6 +16,7 @@ import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.transport.datagram.close
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlin.experimental.ExperimentalNativeApi
@@ -225,5 +226,10 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
 
 /** A Network.framework connection keeps a peer's answer until it ends: a connected link is taken every datagram and refused none. */
 internal class DarwinNoEarlyRefusalTests : EarlyRefusalContract() {
+    override val engine = DarwinDatagramEngine(BufferFactory.deterministic())
+}
+
+/** The contract of a packet link of one's own, run on the Darwin engine's links. */
+internal class DarwinDatagramLinkContractTests : UdpLinkContract() {
     override val engine = DarwinDatagramEngine(BufferFactory.deterministic())
 }
