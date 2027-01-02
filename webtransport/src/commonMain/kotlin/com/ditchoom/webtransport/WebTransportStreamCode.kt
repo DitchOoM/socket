@@ -2,9 +2,11 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.StreamCode
+import com.ditchoom.outcome.CloseCode
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Value
+import com.ditchoom.outcome.checkedTo
 import kotlin.jvm.JvmInline
 
 /**
@@ -18,10 +20,23 @@ import kotlin.jvm.JvmInline
 @JvmInline
 value class WebTransportAppErrorCode(
     val value: UInt,
-) : StreamCode {
+) : CloseCode,
+    StreamCode {
     override val end: EndCode get() = RawCode(value.toLong())
+    override val code: Long get() = value.toLong()
+    override val wire: Long get() = value.toLong()
+
+    /** An application's code has no name here: only its protocol knows one. */
+    override val name: String get() = "APPLICATION"
 
     companion object {
+        /**
+         * [close] as WebTransport carries it: itself when it is one, else a [WebTransportAppErrorCode] of its number, which must be 0 to 2^32 - 1 or the
+         * call is refused with [com.ditchoom.outcome.CodeOutOfRange].
+         */
+        fun from(close: CloseCode): WebTransportAppErrorCode =
+            if (close is WebTransportAppErrorCode) close else WebTransportAppErrorCode(close.checkedTo(UInt.MAX_VALUE.toLong()).toUInt())
+
         /** Code 0: nothing went wrong. */
         val None: WebTransportAppErrorCode = WebTransportAppErrorCode(0u)
     }

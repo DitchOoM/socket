@@ -9,7 +9,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.SingleOwner
-import com.ditchoom.io.utf8Front
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.HandshakeRefusal
@@ -351,7 +350,7 @@ internal class ConnLife(
 
     /** quiche is given the close with its words; it copies the reason, whose memory is this call's. Memory without an address leaves the reason out. */
     private fun told(says: CloseWords): Int {
-        val reason = says.reason.utf8Front(CloseWords.MAX_REASON_BYTES)
+        val reason = says.reason
         if (reason.isEmpty()) return q.api.connClose(q.handle, says.error, 0L, 0)
         val buffer = factory.allocate(Utf8.Lenient.size(reason).bytes)
         try {

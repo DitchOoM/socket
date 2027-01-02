@@ -49,7 +49,7 @@ class BrowserSessionEndWasmTest {
             assertEquals(
                 1,
                 assertIs<ShutdownReport.Clean.HandedOver>(
-                    session.close(WebTransportAppErrorCode(3u), "done"),
+                    session.close(WebTransportAppErrorCode(3u), said("done")),
                     "a browser never sees an acknowledgement",
                 ).connections,
             )

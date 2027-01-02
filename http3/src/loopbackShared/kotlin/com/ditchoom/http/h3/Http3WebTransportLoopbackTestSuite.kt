@@ -77,6 +77,7 @@ import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.webtransport.SessionNotOpened
 import com.ditchoom.webtransport.WebTransportAnswer
 import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportCloseText
 import com.ditchoom.webtransport.WebTransportOffer
 import com.ditchoom.webtransport.WebTransportProtocol
 import com.ditchoom.webtransport.WebTransportReceiveStream
@@ -523,7 +524,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     withSession(request) {
                         assertEquals(
                             1,
-                            assertIs<ShutdownReport.Clean.HandedOver>(close(WebTransportAppErrorCode(42u), "all done")).connections,
+                            assertIs<ShutdownReport.Clean.HandedOver>(close(WebTransportAppErrorCode(42u), said("all done"))).connections,
                         )
                         assertEquals<EndCode>(RawCode(42), assertIs<End.WeClosed>(awaitEnd()).code)
                         // Held until the capsule and FIN have reached the server, the condition asserted below.
@@ -541,7 +542,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     viaWebTransport(
                         onWebTransport = { offer ->
                             offer.accept {
-                                close(WebTransportAppErrorCode(7u), "server bye")
+                                close(WebTransportAppErrorCode(7u), said("server bye"))
                             }
                         },
                     ) {
@@ -568,7 +569,12 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         assertEquals(Outcome.Ok, withTimeout(5.seconds.scaled) { awaitDrain() })
                         // The peer's drain asks; it does not close.
                         assertSame(SessionState.Draining, core.state())
-                        assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(close(reason = "drained, closing")).connections)
+                        assertEquals(
+                            1,
+                            assertIs<ShutdownReport.Clean.HandedOver>(
+                                close(WebTransportAppErrorCode.None, said("drained, closing")),
+                            ).connections,
+                        )
                         assertPeerClosed(0, "drained, closing", ended(serverEnd))
                     }.session()
                 }
@@ -587,7 +593,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                             offer.accept {
                                 assertEquals(Outcome.Ok, withTimeout(5.seconds.scaled) { awaitDrain() })
                                 serverSaw.complete((this as Http3WebTransportSession).core.state())
-                                close(reason = "server done")
+                                close(WebTransportAppErrorCode.None, said("server done"))
                             }
                         },
                     ) {
@@ -640,7 +646,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val answer =
                     viaWebTransport(
-                        onWebTransport = { offer -> offer.accept { close(WebTransportAppErrorCode(0u), "no drain") } },
+                        onWebTransport = { offer -> offer.accept { close(WebTransportAppErrorCode(0u), said("no drain")) } },
                     ) {
                         withSession(request) {
                             val end = withTimeout(5.seconds.scaled) { awaitEnd() }
@@ -920,3 +926,5 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
         const val MORE_STREAMS = 100
     }
 }
+
+private fun said(text: String): WebTransportCloseText = WebTransportCloseText.of(text).getOrElse { error("refused: $it") }

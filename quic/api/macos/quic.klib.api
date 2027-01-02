@@ -624,12 +624,14 @@ abstract interface com.ditchoom.quic/QuicConnection : com.ditchoom.io/BidiStream
     abstract fun life(): com.ditchoom.quic/QuicConnectionLife // com.ditchoom.quic/QuicConnection.life|life(){}[0]
     abstract suspend fun <#A1: kotlin/Any?> openSendStreamBlock(com.ditchoom.io/Deadline, com.ditchoom.transport/StreamOnThrow, kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicSendStream, #A1>): com.ditchoom.outcome/Outcome<#A1, com.ditchoom.io/StreamNotOpened> // com.ditchoom.quic/QuicConnection.openSendStreamBlock|openSendStreamBlock(com.ditchoom.io.Deadline;com.ditchoom.transport.StreamOnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicSendStream,0:0>){0§<kotlin.Any?>}[0]
     abstract suspend fun <#A1: kotlin/Any?> openStreamBlock(com.ditchoom.io/Deadline, com.ditchoom.transport/StreamOnThrow, kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicStream, #A1>): com.ditchoom.outcome/Outcome<#A1, com.ditchoom.io/StreamNotOpened> // com.ditchoom.quic/QuicConnection.openStreamBlock|openStreamBlock(com.ditchoom.io.Deadline;com.ditchoom.transport.StreamOnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicStream,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun abort(com.ditchoom.quic/QuicAppErrorCode, kotlin/String = ...) // com.ditchoom.quic/QuicConnection.abort|abort(com.ditchoom.quic.QuicAppErrorCode;kotlin.String){}[0]
+    abstract suspend fun abort(com.ditchoom.outcome/CloseCode) // com.ditchoom.quic/QuicConnection.abort|abort(com.ditchoom.outcome.CloseCode){}[0]
+    abstract suspend fun abort(com.ditchoom.outcome/CloseCode, com.ditchoom.quic/QuicCloseText) // com.ditchoom.quic/QuicConnection.abort|abort(com.ditchoom.outcome.CloseCode;com.ditchoom.quic.QuicCloseText){}[0]
     abstract suspend fun acceptEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicStream, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.quic/QuicConnection.acceptEach|acceptEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicStream,kotlin.Unit>){}[0]
     abstract suspend fun acceptEachStreamBlock(com.ditchoom.transport/StreamOnThrow, kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicIncomingStream, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.quic/QuicConnection.acceptEachStreamBlock|acceptEachStreamBlock(com.ditchoom.transport.StreamOnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicIncomingStream,kotlin.Unit>){}[0]
     abstract suspend fun acceptUniEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicReceiveStream, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.quic/QuicConnection.acceptUniEach|acceptUniEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicReceiveStream,kotlin.Unit>){}[0]
     abstract suspend fun awaitQuicEnd(): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.quic/QuicConnection.awaitQuicEnd|awaitQuicEnd(){}[0]
-    abstract suspend fun close(com.ditchoom.quic/QuicAppErrorCode = ..., kotlin/String = ..., kotlin.time/Duration = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicConnection.close|close(com.ditchoom.quic.QuicAppErrorCode;kotlin.String;kotlin.time.Duration){}[0]
+    abstract suspend fun close(com.ditchoom.outcome/CloseCode = ..., kotlin.time/Duration = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicConnection.close|close(com.ditchoom.outcome.CloseCode;kotlin.time.Duration){}[0]
+    abstract suspend fun close(com.ditchoom.outcome/CloseCode, com.ditchoom.quic/QuicCloseText, kotlin.time/Duration = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicConnection.close|close(com.ditchoom.outcome.CloseCode;com.ditchoom.quic.QuicCloseText;kotlin.time.Duration){}[0]
     abstract suspend fun open(com.ditchoom.io/Deadline): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicStream, com.ditchoom.io/StreamNotOpened> // com.ditchoom.quic/QuicConnection.open|open(com.ditchoom.io.Deadline){}[0]
     abstract suspend fun openUni(com.ditchoom.io/Deadline): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicSendStream, com.ditchoom.io/StreamNotOpened> // com.ditchoom.quic/QuicConnection.openUni|openUni(com.ditchoom.io.Deadline){}[0]
     abstract suspend fun stats(): com.ditchoom.quic/QuicStatsRead // com.ditchoom.quic/QuicConnection.stats|stats(){}[0]
@@ -5378,6 +5380,23 @@ final class com.ditchoom.quic/QuicCloseException : com.ditchoom.outcome/FailureE
         final fun <get-quicError>(): com.ditchoom.quic/QuicError // com.ditchoom.quic/QuicCloseException.quicError.<get-quicError>|<get-quicError>(){}[0]
 }
 
+final class com.ditchoom.quic/QuicCloseText { // com.ditchoom.quic/QuicCloseText|null[0]
+    final val size // com.ditchoom.quic/QuicCloseText.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.quic/QuicCloseText.size.<get-size>|<get-size>(){}[0]
+
+    final fun text(): kotlin/String // com.ditchoom.quic/QuicCloseText.text|text(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic/QuicCloseText.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.quic/QuicCloseText.Companion|null[0]
+        final const val MOST_BYTES // com.ditchoom.quic/QuicCloseText.Companion.MOST_BYTES|{}MOST_BYTES[0]
+            final fun <get-MOST_BYTES>(): kotlin/Int // com.ditchoom.quic/QuicCloseText.Companion.MOST_BYTES.<get-MOST_BYTES>|<get-MOST_BYTES>(){}[0]
+
+        final fun cut(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicCloseText, com.ditchoom.outcome/TextRefused> // com.ditchoom.quic/QuicCloseText.Companion.cut|cut(kotlin.String){}[0]
+        final fun of(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicCloseText, com.ditchoom.outcome/TextRefused> // com.ditchoom.quic/QuicCloseText.Companion.of|of(com.ditchoom.buffer.ReadBuffer){}[0]
+        final fun of(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicCloseText, com.ditchoom.outcome/TextRefused> // com.ditchoom.quic/QuicCloseText.Companion.of|of(kotlin.String){}[0]
+    }
+}
+
 final class com.ditchoom.quic/QuicConnectFailed : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact, com.ditchoom.transport/ConnectSummary { // com.ditchoom.quic/QuicConnectFailed|null[0]
     final val at // com.ditchoom.quic/QuicConnectFailed.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicConnectFailed.at.<get-at>|<get-at>(){}[0]
@@ -5526,7 +5545,7 @@ final class com.ditchoom.quic/QuicEnded : com.ditchoom.quic/QuicObserved, com.di
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.quic/QuicErrorCode : com.ditchoom.outcome/WireCode { // com.ditchoom.quic/QuicErrorCode|null[0]
+final class com.ditchoom.quic/QuicErrorCode : com.ditchoom.outcome/StackCode { // com.ditchoom.quic/QuicErrorCode|null[0]
     final val error // com.ditchoom.quic/QuicErrorCode.error|{}error[0]
         final fun <get-error>(): com.ditchoom.quic/QuicError // com.ditchoom.quic/QuicErrorCode.error.<get-error>|<get-error>(){}[0]
     final val kind // com.ditchoom.quic/QuicErrorCode.kind|{}kind[0]
@@ -6462,9 +6481,11 @@ final value class com.ditchoom.quic/PathFailure { // com.ditchoom.quic/PathFailu
     }
 }
 
-final value class com.ditchoom.quic/QuicAppErrorCode : com.ditchoom.io/StreamCode, com.ditchoom.outcome/WireCode { // com.ditchoom.quic/QuicAppErrorCode|null[0]
+final value class com.ditchoom.quic/QuicAppErrorCode : com.ditchoom.io/StreamCode, com.ditchoom.outcome/CloseCode { // com.ditchoom.quic/QuicAppErrorCode|null[0]
     constructor <init>(kotlin/Long) // com.ditchoom.quic/QuicAppErrorCode.<init>|<init>(kotlin.Long){}[0]
 
+    final val code // com.ditchoom.quic/QuicAppErrorCode.code|{}code[0]
+        final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicAppErrorCode.code.<get-code>|<get-code>(){}[0]
     final val end // com.ditchoom.quic/QuicAppErrorCode.end|{}end[0]
         final fun <get-end>(): com.ditchoom.outcome/EndCode // com.ditchoom.quic/QuicAppErrorCode.end.<get-end>|<get-end>(){}[0]
     final val name // com.ditchoom.quic/QuicAppErrorCode.name|{}name[0]
@@ -6481,6 +6502,8 @@ final value class com.ditchoom.quic/QuicAppErrorCode : com.ditchoom.io/StreamCod
     final object Companion { // com.ditchoom.quic/QuicAppErrorCode.Companion|null[0]
         final const val MAX_VARINT // com.ditchoom.quic/QuicAppErrorCode.Companion.MAX_VARINT|{}MAX_VARINT[0]
             final fun <get-MAX_VARINT>(): kotlin/Long // com.ditchoom.quic/QuicAppErrorCode.Companion.MAX_VARINT.<get-MAX_VARINT>|<get-MAX_VARINT>(){}[0]
+
+        final fun from(com.ditchoom.outcome/CloseCode): com.ditchoom.quic/QuicAppErrorCode // com.ditchoom.quic/QuicAppErrorCode.Companion.from|from(com.ditchoom.outcome.CloseCode){}[0]
     }
 }
 

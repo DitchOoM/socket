@@ -12,15 +12,12 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 
-/** What a CONNECTION_CLOSE tells the peer: [error], and [reason] for people, of which at most [MAX_REASON_BYTES] of UTF-8 are sent. */
+/** What a CONNECTION_CLOSE tells the peer: [error], and [reason] for people, which a [com.ditchoom.quic.QuicCloseText] has checked to be at most 512 bytes of UTF-8. */
 internal class CloseWords(
     val error: QuicError,
     val reason: String = "",
 ) {
     companion object {
-        /** So long that the frame always fits the smallest packet beside what else one carries (RFC 9000 section 14: 1200 bytes). */
-        const val MAX_REASON_BYTES = 512
-
         /** The library's own graceful close: NO_ERROR, and no reason. */
         val NoError = CloseWords(QuicError.NoError)
     }

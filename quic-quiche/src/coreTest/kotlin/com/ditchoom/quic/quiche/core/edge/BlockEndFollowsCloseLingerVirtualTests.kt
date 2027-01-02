@@ -69,7 +69,7 @@ class BlockEndFollowsCloseLingerVirtualTests {
         for (how in listOf<suspend (CoreQuicConnection) -> Unit>(
             { it.closeAs(Shutdown.Graceful(10.seconds), CloseAsker.App, UnfinishedWhy.Immediate).let { } },
             { it.closeAs(Shutdown.Graceful(), CloseAsker.App, UnfinishedWhy.Immediate).let { } },
-            { it.close(QuicAppErrorCode(0), "", 10.seconds).let { } },
+            { it.close(QuicAppErrorCode(0), 10.seconds).let { } },
         )) {
             val took = takesWith(QuicCloseLinger.Immediate, Closer.Client, how)
             assertTrue(took in 9.5.seconds..10.5.seconds, "an explicit ten seconds under an Immediate linger: took $took")

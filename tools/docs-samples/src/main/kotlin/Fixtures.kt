@@ -51,3 +51,21 @@ fun spkiOf(der: ReadBuffer): String = ""
 interface Signalling {
     suspend fun publish(hash: com.ditchoom.transport.tls.CertificateHash)
 }
+
+/** The close codes of the chat app the close samples are written for. */
+enum class ChatClose(
+    override val code: Long,
+) : com.ditchoom.outcome.CloseCode {
+    UserLeft(1),
+    TooManyMessages(2),
+}
+
+fun react(code: ChatClose) {}
+
+fun log(wire: Long) {}
+
+fun reconnect() {}
+
+fun forget() {}
+
+fun slowDown() {}

@@ -1385,7 +1385,7 @@ public final class com/ditchoom/quic/QuicAccessRemedy : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/QuicAccessRemedy;
 }
 
-public final class com/ditchoom/quic/QuicAppErrorCode : com/ditchoom/io/StreamCode, com/ditchoom/outcome/WireCode {
+public final class com/ditchoom/quic/QuicAppErrorCode : com/ditchoom/io/StreamCode, com/ditchoom/outcome/CloseCode {
 	public static final field Companion Lcom/ditchoom/quic/QuicAppErrorCode$Companion;
 	public static final field MAX_VARINT J
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/quic/QuicAppErrorCode;
@@ -1393,6 +1393,8 @@ public final class com/ditchoom/quic/QuicAppErrorCode : com/ditchoom/io/StreamCo
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
+	public fun getCode ()J
+	public static fun getCode-impl (J)J
 	public fun getEnd ()Lcom/ditchoom/outcome/EndCode;
 	public static fun getEnd-impl (J)Lcom/ditchoom/outcome/EndCode;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
@@ -1412,6 +1414,7 @@ public final class com/ditchoom/quic/QuicAppErrorCode : com/ditchoom/io/StreamCo
 }
 
 public final class com/ditchoom/quic/QuicAppErrorCode$Companion {
+	public final fun from-B9IK0dc (Lcom/ditchoom/outcome/CloseCode;)J
 }
 
 public final class com/ditchoom/quic/QuicBesideVpn : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved, com/ditchoom/transport/RunsBesideVpn {
@@ -1731,6 +1734,20 @@ public final class com/ditchoom/quic/QuicCloseNotice : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/QuicCloseNotice;
 }
 
+public final class com/ditchoom/quic/QuicCloseText {
+	public static final field Companion Lcom/ditchoom/quic/QuicCloseText$Companion;
+	public static final field MOST_BYTES I
+	public final fun getSize ()I
+	public final fun text ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicCloseText$Companion {
+	public final fun cut-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun of-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public final fun of-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/quic/QuicConnect {
 }
 
@@ -1842,16 +1859,18 @@ public final class com/ditchoom/quic/QuicConnected : com/ditchoom/sansio/Fact, c
 
 public abstract interface class com/ditchoom/quic/QuicConnection : com/ditchoom/io/BidiStreams, com/ditchoom/io/UniStreams {
 	public static final field Companion Lcom/ditchoom/quic/QuicConnection$Companion;
-	public abstract fun abort-QA2TDm4 (JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun abort-QA2TDm4$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun abort (Lcom/ditchoom/outcome/CloseCode;Lcom/ditchoom/quic/QuicCloseText;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun abort (Lcom/ditchoom/outcome/CloseCode;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun acceptEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun acceptEachStreamBlock (Lcom/ditchoom/transport/StreamOnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun acceptUniEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun awaitQuicEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun blockEnded ()V
-	public abstract fun close-iA5HnXA (JLjava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun close-iA5HnXA$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun close-8Mi8wO0 (Lcom/ditchoom/outcome/CloseCode;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun close-8Mi8wO0$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/outcome/CloseCode;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun close-exY8QGI (Lcom/ditchoom/outcome/CloseCode;Lcom/ditchoom/quic/QuicCloseText;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun close-exY8QGI$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/outcome/CloseCode;Lcom/ditchoom/quic/QuicCloseText;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun closeAs (Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun closeAtBlockEnd (Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getAnswering ()Lkotlinx/coroutines/flow/StateFlow;
@@ -1879,10 +1898,10 @@ public final class com/ditchoom/quic/QuicConnection$Companion {
 }
 
 public final class com/ditchoom/quic/QuicConnection$DefaultImpls {
-	public static synthetic fun abort-QA2TDm4$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun awaitEnd (Lcom/ditchoom/quic/QuicConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun blockEnded (Lcom/ditchoom/quic/QuicConnection;)V
-	public static synthetic fun close-iA5HnXA$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun close-8Mi8wO0$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/outcome/CloseCode;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun close-exY8QGI$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/outcome/CloseCode;Lcom/ditchoom/quic/QuicCloseText;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun closeAs (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun closeAtBlockEnd (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun layerAbove (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/QuicLayerAbove;)V
@@ -2441,7 +2460,7 @@ public final class com/ditchoom/quic/QuicError$UnknownTransport : com/ditchoom/q
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicErrorCode : com/ditchoom/outcome/WireCode {
+public final class com/ditchoom/quic/QuicErrorCode : com/ditchoom/outcome/StackCode {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getError ()Lcom/ditchoom/quic/QuicError;
 	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;

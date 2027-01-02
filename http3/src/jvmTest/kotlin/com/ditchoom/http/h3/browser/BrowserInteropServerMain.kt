@@ -128,7 +128,7 @@ private class Pages {
             is InteropAsk.GiveAndClose ->
                 offer.serve {
                     give(ask.bytes)
-                    close(WebTransportAppErrorCode(InteropAsk.CLOSE_CODE), InteropAsk.CLOSE_REASON).let { }
+                    close(WebTransportAppErrorCode(InteropAsk.CLOSE_CODE), said(InteropAsk.CLOSE_REASON)).let { }
                 }
             InteropAsk.Refuse, InteropAsk.Unknown ->
                 offer.refuse(Status.Forbidden).fold({ }, { println("session ${offer.path} could not be refused: $it") })

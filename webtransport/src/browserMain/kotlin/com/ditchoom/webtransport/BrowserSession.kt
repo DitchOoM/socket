@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.toldItsEnd
 import com.ditchoom.io.within
+import com.ditchoom.outcome.CloseCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -198,6 +199,17 @@ internal class BrowserWebTransportSession(
         }
 
     override suspend fun close(
+        code: CloseCode,
+        within: Duration,
+    ): ShutdownReport = closeWith(WebTransportAppErrorCode.from(code), "", within)
+
+    override suspend fun close(
+        code: CloseCode,
+        text: WebTransportCloseText,
+        within: Duration,
+    ): ShutdownReport = closeWith(WebTransportAppErrorCode.from(code), text.text(), within) // read now, before the caller may leave
+
+    private suspend fun closeWith(
         code: WebTransportAppErrorCode,
         reason: String,
         within: Duration,
@@ -211,11 +223,15 @@ internal class BrowserWebTransportSession(
         }
     }
 
+    override suspend fun abort(code: CloseCode) {
+        closeNow(WebTransportAppErrorCode.from(code), "").let { }
+    }
+
     override suspend fun abort(
-        code: WebTransportAppErrorCode,
-        reason: String,
+        code: CloseCode,
+        text: WebTransportCloseText,
     ) {
-        closeNow(code, reason).let { }
+        closeNow(WebTransportAppErrorCode.from(code), text.text()).let { }
     }
 
     /** What the ended session is in a report. */
@@ -272,7 +288,7 @@ internal class BrowserWebTransportSession(
     ): Closing {
         if (ended.isCompleted) return Closing.OverBefore(ended.getCompleted())
         try {
-            page.close(code.value, closeReasonOf(reason))
+            page.close(code.value, reason)
         } catch (_: Throwable) {
             // The page's object is over already: only what it held is ended here.
         }

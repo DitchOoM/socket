@@ -4279,3 +4279,17 @@ served, handlers run. No clock is read for it. Base 915e3cddba.
 - Allocation: equal in every row (objects and bytes an operation).
 - Tried: the code of a step as a constant instead of from its `LoopStepKind` object: 158 -> 154 ns on the Mac's native turn, kept. A step for each seat that a wait named: dropped from the last steps (178 -> 158 ns); a
   whole recording for a test keeps it.
+
+## 2027-01-02 An idle QUIC server connection holds 308 to 312 bytes more heap than when its gate was set (1.4 %)
+
+`:quic-quiche:retainedMemoryTest`, x64 Linux on CI (JDK 25), live heap bytes per idle connection, the gate's own measurement -> alpha23 round 5 (b3982ee8c0):
+
+| Row | When the gate was set | Now | Gate before | Gate now |
+|---|---|---|---|---|
+| quic-server-idle | 22 124 | 22 436 | 22 380 | 22 690 |
+| quic-server-idle-multipath | 23 069 | 23 381 | 23 330 | 23 640 |
+| quic-server-no-stream | 21 627 | 21 935 | 21 880 | 22 190 |
+
+The growth came in small steps that each stayed under the gate. Read from the code, not measured one by one: the record of
+where a path stopped answering and the close report's first answer are among them. The client's rows and every native row stayed under their gates. Nothing was hunted: memory per connection is the beta's work as a whole. A
+place to begin there: a server never moves, and holds the same record of its silence as a client.

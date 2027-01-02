@@ -1,10 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicClientOptions
+import com.ditchoom.quic.QuicCloseText
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -62,24 +64,26 @@ class CloseWordsVirtualTests {
 
     @Test
     fun aCloseSaysTheAppsCodeAndReason() =
-        assertSaid(7, "all done") { assertSame(ShutdownReport.Clean.Confirmed, close(QuicAppErrorCode(7), "all done")) }
+        assertSaid(7, "all done") { assertSame(ShutdownReport.Clean.Confirmed, close(QuicAppErrorCode(7), said("all done"))) }
 
     @Test
     fun aCloseWithNothingToSaySaysCodeZero() = assertSaid(0, "") { assertSame(ShutdownReport.Clean.Confirmed, close()) }
 
     @Test
-    fun anAbortSaysTheAppsCodeAndReason() = assertSaid(9, "given up") { abort(QuicAppErrorCode(9), "given up") }
+    fun anAbortSaysTheAppsCodeAndReason() = assertSaid(9, "given up") { abort(QuicAppErrorCode(9), said("given up")) }
 
     @Test
-    fun aReasonPastItsRoomIsCutBetweenTwoCharacters() =
-        assertSaid(1, "\u20AC".repeat(170)) { abort(QuicAppErrorCode(1), "\u20AC".repeat(400)) }
+    fun aTextCutOnPurposeIsCutBetweenTwoCharacters() =
+        assertSaid(1, "\u20AC".repeat(170)) {
+            abort(QuicAppErrorCode(1), QuicCloseText.cut("\u20AC".repeat(400)).getOrElse { error("refused: $it") })
+        }
 
     @Test
     fun theFirstCloseGivesTheWords() =
         assertSaid(1, "first") {
-            abort(QuicAppErrorCode(1), "first")
-            abort(QuicAppErrorCode(2), "second")
-            assertSame(ShutdownReport.Clean.Confirmed, close(QuicAppErrorCode(3), "third"))
+            abort(QuicAppErrorCode(1), said("first"))
+            abort(QuicAppErrorCode(2), said("second"))
+            assertSame(ShutdownReport.Clean.Confirmed, close(QuicAppErrorCode(3), said("third")))
         }
 
     @Test
@@ -88,4 +92,6 @@ class CloseWordsVirtualTests {
             assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Closed.ByUs.App(QuicError.NoError), ours)
             assertEquals(0L, assertIs<QuicConnectionEnd.Closed.ByPeer.Protocol>(theirs).error.code)
         }
+
+    private fun said(text: String): QuicCloseText = QuicCloseText.of(text).getOrElse { error("refused: $it") }
 }

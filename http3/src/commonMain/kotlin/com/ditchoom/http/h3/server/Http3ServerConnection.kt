@@ -368,7 +368,7 @@ public class Http3ServerConnection internal constructor(
             clock.sleepUntil(due)
             val now = clock.now()
             due = if (served.load() != 0) now.after(wait.duration) else Nanos(quietSince.load()).after(wait.duration)
-            if (now.raw >= due.raw) return link.connection.close(QuicAppErrorCode(Http3ErrorCode.NO_ERROR), "idle").let { }
+            if (now.raw >= due.raw) return link.connection.close(QuicAppErrorCode(Http3ErrorCode.NO_ERROR)).let { }
         }
     }
 

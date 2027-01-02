@@ -1,5 +1,8 @@
 package com.ditchoom.webtransport.testkit.contract
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.readEach
@@ -7,13 +10,19 @@ import com.ditchoom.io.testkit.TestStartMarker
 import com.ditchoom.io.testkit.awaitTeardown
 import com.ditchoom.io.testkit.contract.ContractFactory
 import com.ditchoom.io.write
+import com.ditchoom.outcome.CloseCode
+import com.ditchoom.outcome.CodeOutOfRange
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.PeerSaid
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.TextRefused
+import com.ditchoom.outcome.closedWith
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportCloseText
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.WebTransportStream
@@ -28,6 +37,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
@@ -151,7 +161,7 @@ abstract class WebTransportSessionContract(
             stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
             // The server has the stream before the session ends, so the cut is the close's and not a stream never seen.
             reading.arrived.receiveWithin()
-            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(7u), "bye"))
+            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(7u), said("bye")))
             val cut = reading.cuts.receiveWithin("the stream was never cut")
             val peerEnd = assertIs<End.PeerClosed>(cut.end)
             assertEquals(RawCode(7), peerEnd.code)
@@ -168,7 +178,7 @@ abstract class WebTransportSessionContract(
     fun aCloseChangesNothingOfASessionThatEndedAlready() =
         run {
             val sessions = rigs.create().sessions()
-            sessions.client.close(WebTransportAppErrorCode(5u), "first")
+            sessions.client.close(WebTransportAppErrorCode(5u), said("first"))
             assertIs<End.PeerClosed>(sessions.server.awaitEnd())
             assertClosedInOrder(sessions.server.close(WebTransportAppErrorCode(6u)), "a session its peer closed left nothing")
             assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(6u)))
@@ -184,7 +194,7 @@ abstract class WebTransportSessionContract(
             val stream = sessions.client.openedStream()
             stream.write { writeText("x") }.fold({ }, { fail("the write failed: $it") })
             reading.arrived.receiveWithin()
-            sessions.client.abort(WebTransportAppErrorCode(8u), "given up")
+            sessions.client.abort(WebTransportAppErrorCode(8u), said("given up"))
             assertEquals(RawCode(8), assertIs<End.WeClosed>(sessions.client.awaitEnd()).code)
             assertEquals(RawCode(8), assertIs<End.PeerClosed>(reading.cuts.receiveWithin("the stream was never cut").end).code)
             val theirs = assertIs<End.PeerClosed>(sessions.server.awaitEnd())
@@ -196,7 +206,7 @@ abstract class WebTransportSessionContract(
     fun aServersCloseIsTheClientsPeerClose() =
         run {
             val sessions = rigs.create().sessions()
-            assertClosedInOrder(sessions.server.close(WebTransportAppErrorCode(9u), "server done"))
+            assertClosedInOrder(sessions.server.close(WebTransportAppErrorCode(9u), said("server done")))
             assertIs<End.WeClosed>(sessions.server.awaitEnd())
             val end = assertIs<End.PeerClosed>(sessions.client.awaitEnd())
             assertEquals(RawCode(9), end.code)
@@ -247,7 +257,7 @@ abstract class WebTransportSessionContract(
         run {
             val sessions = rigs.create().sessions()
             val reading = readingEvery(sessions.server)
-            sessions.client.close(WebTransportAppErrorCode(3u), "done")
+            sessions.client.close(WebTransportAppErrorCode(3u), said("done"))
             reading.accepted.await()
             val ours = assertIs<StreamNotOpened.ConnectionEnded>(sessions.client.openRefused())
             assertEquals(RawCode(3), assertIs<End.WeClosed>(ours.end).code)
@@ -256,19 +266,81 @@ abstract class WebTransportSessionContract(
         }
 
     @Test
-    fun aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses() =
+    fun aTextAtTheLimitIsSentWhole() =
         run {
             val sessions = rigs.create().sessions()
-            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(1u), "x".repeat(MOST_REASON_BYTES + 1)))
+            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(1u), said("x".repeat(WebTransportCloseText.MOST_BYTES))))
             val end = assertIs<End.PeerClosed>(sessions.server.awaitEnd())
             assertEquals(RawCode(1), end.code)
-            assertEquals(PeerReason.of("x".repeat(MOST_REASON_BYTES)).toString(), end.reason.toString())
+            assertEquals(PeerReason.of("x".repeat(WebTransportCloseText.MOST_BYTES)).toString(), end.reason.toString())
         }
+
+    @Test
+    fun aTextOneByteOverTheLimitIsRefusedAndNothingWasClosed() =
+        run {
+            val sessions = rigs.create().sessions()
+            val refused = WebTransportCloseText.of("x".repeat(WebTransportCloseText.MOST_BYTES + 1))
+            val why = refused.fold({ fail("a text over the limit was made") }, { it })
+            val tooLong = assertIs<TextRefused.TooLong>(why)
+            assertEquals(WebTransportCloseText.MOST_BYTES + 1, tooLong.bytes)
+            assertEquals(WebTransportCloseText.MOST_BYTES, tooLong.most)
+            // Nothing was closed: the session still opens a stream, and its close is the first one.
+            sessions.client.openedStream()
+            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(2u)))
+            assertEquals(RawCode(2), assertIs<End.PeerClosed>(sessions.server.awaitEnd()).code)
+        }
+
+    @Test
+    fun aTextMadeFromBytesInABufferIsSentAsItLies() =
+        run {
+            val sessions = rigs.create().sessions()
+            val buffer = BufferFactory.Default.allocate(16.bytes)
+            buffer.writeText("caf\u00e9 \u20ac")
+            buffer.resetForRead()
+            val text = WebTransportCloseText.of(buffer).fold({ it }, { fail("well-formed bytes were refused: $it") })
+            assertClosedInOrder(sessions.client.close(WebTransportAppErrorCode(1u), text))
+            assertEquals(
+                PeerReason.of("caf\u00e9 \u20ac").toString(),
+                assertIs<End.PeerClosed>(sessions.server.awaitEnd()).reason.toString(),
+            )
+        }
+
+    @Test
+    fun theReceiverReadsAKnownCodeOfItsOwnTypeAndAnUnknownNumberAsTheNumber() =
+        run {
+            val known = rigs.create().sessions()
+            assertClosedInOrder(known.client.close(TestClose.Done))
+            assertEquals(TestClose.Done, assertIs<PeerSaid.Known<TestClose>>(known.server.awaitEnd().closedWith<TestClose>()).code)
+            assertEquals(PeerSaid.NoClose, known.client.awaitEnd().closedWith<TestClose>())
+
+            val unknown = rigs.create().sessions()
+            assertClosedInOrder(unknown.server.close(WebTransportAppErrorCode(99u)))
+            assertEquals(99L, assertIs<PeerSaid.Unknown>(unknown.client.awaitEnd().closedWith<TestClose>()).wire)
+        }
+
+    @Test
+    fun aCodeAbove32BitsIsRefusedBeforeAnythingIsSent() =
+        run {
+            val sessions = rigs.create().sessions()
+            assertFailsWith<CodeOutOfRange> { sessions.client.close(TestClose.TooBig) }
+            assertFailsWith<CodeOutOfRange> { sessions.client.abort(TestClose.TooBig) }
+            // Still open: the first real close is the one that counts.
+            assertClosedInOrder(sessions.client.close(TestClose.Done))
+            assertEquals(TestClose.Done, assertIs<PeerSaid.Known<TestClose>>(sessions.server.awaitEnd().closedWith<TestClose>()).code)
+        }
+
+    private enum class TestClose(
+        override val code: Long,
+    ) : CloseCode {
+        Done(7),
+        TooBig(1L shl 32),
+    }
+
+    private fun said(text: String): WebTransportCloseText = WebTransportCloseText.of(text).fold({ it }, { fail("a text was refused: $it") })
 
     private companion object {
         val WAIT = 10.seconds
 
         /** The most a WT_CLOSE_SESSION reason may carry (draft-ietf-webtrans-http3 section 5). */
-        const val MOST_REASON_BYTES = 1024
     }
 }

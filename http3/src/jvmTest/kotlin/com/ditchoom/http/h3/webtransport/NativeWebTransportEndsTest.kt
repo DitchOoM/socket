@@ -69,7 +69,7 @@ class NativeWebTransportEndsTest {
                 http3 = H3ServerSettings.Default.withWebTransport(WebTransportUse.On()),
                 onWebTransport = { offer ->
                     offer.accept {
-                        close(WebTransportAppErrorCode(9u), "server done")
+                        close(WebTransportAppErrorCode(9u), said("server done"))
                     }
                 },
                 onRequest = { respond(h3Head(Status.NotFound)) },

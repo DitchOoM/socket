@@ -22,15 +22,19 @@ public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportRes
 public abstract class com/ditchoom/webtransport/testkit/contract/WebTransportSessionContract {
 	public fun <init> (Lcom/ditchoom/io/testkit/contract/ContractFactory;)V
 	public final fun aCloseChangesNothingOfASessionThatEndedAlready ()V
-	public final fun aCloseReasonPastTheCapsuleLimitIsCutAndTheSessionCloses ()V
+	public final fun aCodeAbove32BitsIsRefusedBeforeAnythingIsSent ()V
 	public final fun aServersBlockThatThrowsResetsTheSessionAndIsNoCloseToEitherSide ()V
 	public final fun aServersCloseIsTheClientsPeerClose ()V
 	public final fun aServersDrainIsToldAndTheSessionGoesOnUntilItIsClosed ()V
 	public final fun aSessionThatEndsUndrainedAnswersItsEndToWhoWaitsForADrain ()V
 	public final fun aSessionsCloseEndsItsStreamsWithTheCloseCodeAndReason ()V
+	public final fun aTextAtTheLimitIsSentWhole ()V
+	public final fun aTextMadeFromBytesInABufferIsSentAsItLies ()V
+	public final fun aTextOneByteOverTheLimitIsRefusedAndNothingWasClosed ()V
 	public final fun afterTheCloseEveryOpenAnswersTheEndOfItsSide ()V
 	public final fun anAbortEndsTheSessionWithItsCodeAndReasonAndCutsItsStreams ()V
 	public final fun everyApplicationCodeReachesThePeerAsTheSameNumber ()V
+	public final fun theReceiverReadsAKnownCodeOfItsOwnTypeAndAnUnknownNumberAsTheNumber ()V
 }
 
 public final class com/ditchoom/webtransport/testkit/contract/WebTransportSessions {

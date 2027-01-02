@@ -36,7 +36,7 @@ class BrowserSessionEndsTests {
             assertEquals(
                 1,
                 assertIs<ShutdownReport.Clean.HandedOver>(
-                    pages.local.close(WebTransportAppErrorCode(7u), "bye"),
+                    pages.local.close(WebTransportAppErrorCode(7u), said("bye")),
                     "a browser never sees an acknowledgement",
                 ).connections,
             )
@@ -62,7 +62,7 @@ class BrowserSessionEndsTests {
     fun anAbortSaysItsCodeAndReasonToTheOtherSide() =
         onEventLoop {
             val pages = PagePair()
-            pages.local.abort(WebTransportAppErrorCode(8u), "given up")
+            pages.local.abort(WebTransportAppErrorCode(8u), said("given up"))
             assertEquals(WebTransportAppErrorCode(8u).end, assertIs<End.WeClosed>(pages.local.awaitEnd()).code)
             val theirs = assertIs<End.PeerClosed>(pages.remote.awaitEnd())
             assertEquals(WebTransportAppErrorCode(8u).end, theirs.code)

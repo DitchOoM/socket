@@ -485,11 +485,11 @@ class QuicRetainedMemoryTest {
         // 170 - 230 KB a client connection between runs with the allocator's mood.
         private const val GATE_CLIENT_HEAP = 29_120L // measured 28,828 on Linux; ServerProof 64 B, the migration fact 24 B
         private val GATE_CLIENT_NATIVE = onMacOrLinux(62_620L, 56_790L) // measured 61,996 and 55,667
-        private const val GATE_SERVER_HEAP = 22_380L // measured 22,124
+        private const val GATE_SERVER_HEAP = 22_690L // measured 22,436 on Linux
         private val GATE_SERVER_NATIVE = onMacOrLinux(42_900L, 38_710L) // measured 42,473 and 37,941
         private const val GATE_CLIENT_MP_HEAP = 29_790L // measured 29,491 on Linux, with the same 88 B
         private const val GATE_CLIENT_MP_NATIVE = 74_530L // measured 73,421 on macOS (option off 62,051)
-        private const val GATE_SERVER_MP_HEAP = 23_330L // measured 23,069
+        private const val GATE_SERVER_MP_HEAP = 23_640L // measured 23,381 on Linux
         private const val GATE_SERVER_MP_NATIVE = 55_140L // measured 54,321 on macOS (option off 42,510)
         private const val GATE_SERVER_ENDED_HEAP = 15_770L // measured 15,581
         private const val GATE_SERVER_ENDED_NATIVE = 2_048L // measured 9 and 864, and 61
@@ -497,7 +497,7 @@ class QuicRetainedMemoryTest {
         private const val GATE_STREAM_NATIVE = 64L // measured 0.1 (2026-12-27)
         private const val GATE_CLIENT_NS_HEAP = 25_390L // measured 24,889 on Linux; 64 B of it are ServerProof
         private val GATE_CLIENT_NS_NATIVE = onMacOrLinux(60_430L, 54_760L) // measured 59,828 and 53,679
-        private const val GATE_SERVER_NS_HEAP = 21_880L // measured 21,627
+        private const val GATE_SERVER_NS_HEAP = 22_190L // measured 21,935 on Linux
         private val GATE_SERVER_NS_NATIVE = onMacOrLinux(42_520L, 38_330L) // measured 42,096 and 37,572
 
         private fun onMacOrLinux(

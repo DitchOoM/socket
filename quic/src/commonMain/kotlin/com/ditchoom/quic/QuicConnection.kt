@@ -13,6 +13,7 @@ import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
+import com.ditchoom.outcome.CloseCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
@@ -162,34 +163,56 @@ interface QuicConnection :
     ): End
 
     /**
-     * Delivers what was written, then ends the connection with the application's [code] and [reason], and answers what was left undelivered, once
+     * Delivers what was written, then ends the connection with the application's [code], and answers what was left undelivered, once
      * the connection has ended and the engine freed it: its qlog and key log are written out whole by then, so a process may exit right after. A
      * write, an open or a datagram that comes after this call is refused at once, and the connection leaves its owner.
+     *
+     * The [code] is the meaning, in the app's own type ([CloseCode]); the peer reads it with `closedWith<ChatClose>()`. A code outside 0 to 2^62 - 1
+     * is refused with [com.ditchoom.outcome.CodeOutOfRange] before anything is sent. QUIC's own error codes are the engine's to send, never an
+     * application's. To send words beside the code, for a person's log, use the [close] that takes a [QuicCloseText].
+     *
+     * ```kotlin given="connection: QuicConnection"
+     * connection.close(ChatClose.TooManyMessages)
+     * ```
      *
      * Delivered means acknowledged by the peer. The close waits for that [within] at most; what is left then is cut and is in the report:
      * [ShutdownReport.Clean.Confirmed] when nothing was left (every stream byte was seen acknowledged; an end whose accounts could not be read
      * out says [ShutdownReport.Clean.HandedOver]), else [ShutdownReport.Incomplete] with one [QuicUnfinished]. A close of a connection that
      * already ended, or is ending, is one close: the first one's code goes to the peer, and the later call answers the same report. An [abort]
-     * during it cuts the wait short with its own code. To end at once from the start, [abort].
-     *
-     * The peer reads [code] and [reason] in how its connection ended ([com.ditchoom.outcome.End.PeerClosed]). QUIC's own error codes are the
-     * engine's to send, never an application's. Of [reason] the first 512 bytes of UTF-8 are sent, whole characters only. A connection
-     * whose handshake has not completed has no protected packet to put either in: the peer is told that the application closed, and no more
-     * (RFC 9000 section 10.2.3).
+     * during it cuts the wait short with its own code. To end at once from the start, [abort]. A connection whose handshake has not completed has
+     * no protected packet to put a code or a text in: the peer is told that the application closed, and no more (RFC 9000 section 10.2.3).
      */
     suspend fun close(
-        code: QuicAppErrorCode = QuicAppErrorCode(0),
-        reason: String = "",
+        code: CloseCode = QuicAppErrorCode(0),
         within: Duration = Shutdown.DEFAULT_WITHIN,
     ): ShutdownReport
 
     /**
-     * Ends the connection at once with the application's [code] and [reason], and drops what was not delivered: nothing is waited for but the
-     * end itself. [reason] is sent as [close] sends it. There is no default code: say why the work is thrown away.
+     * [close] with [text] beside the code: the reason phrase of CONNECTION_CLOSE (RFC 9000 section 19.19), read by the peer for its log, and never
+     * decided on by anyone. The text is checked already ([QuicCloseText.of]: at most 512 bytes, refused typed above it); a text made from a buffer
+     * has its bytes lent until this call has returned.
+     *
+     * ```kotlin given="connection: QuicConnection"
+     * val text = QuicCloseText.of("more than 100 a second").orReturn { return Outcome.failed(it) }
+     * connection.close(ChatClose.TooManyMessages, text)
+     * ```
      */
+    suspend fun close(
+        code: CloseCode,
+        text: QuicCloseText,
+        within: Duration = Shutdown.DEFAULT_WITHIN,
+    ): ShutdownReport
+
+    /**
+     * Ends the connection at once with the application's [code], and drops what was not delivered: nothing is waited for but the
+     * end itself. There is no default code: say why the work is thrown away. The code is checked as [close] checks it.
+     */
+    suspend fun abort(code: CloseCode)
+
+    /** [abort] with [text] beside the code, as [close] sends one. */
     suspend fun abort(
-        code: QuicAppErrorCode,
-        reason: String = "",
+        code: CloseCode,
+        text: QuicCloseText,
     )
 
     /**

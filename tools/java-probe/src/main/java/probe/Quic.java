@@ -1,6 +1,8 @@
 package probe;
 
 import com.ditchoom.address.Dial;
+import com.ditchoom.outcome.CloseCode;
+import com.ditchoom.quic.QuicCloseText;
 import com.ditchoom.quic.QuicClientOptions;
 import com.ditchoom.quic.quiche.Quiche;
 import java.lang.invoke.MethodHandle;
@@ -43,5 +45,40 @@ final class Quic {
                                 }));
         Object payload = Reflect.payload(answer);
         Slice.check(payload != null && payload.getClass().getName().contains("Quic"), "quic connect to a closed port answers a typed value: " + payload);
+    }
+
+    /** An app's own close codes from Java: an enum that implements CloseCode, whose number is the wire's. */
+    enum ChatClose implements CloseCode {
+        UserLeft(1),
+        TooManyMessages(2);
+
+        private final long code;
+
+        ChatClose(long code) {
+            this.code = code;
+        }
+
+        @Override
+        public long getCode() {
+            return code;
+        }
+
+        @Override
+        public String getName() {
+            return name();
+        }
+    }
+
+    /** The code of a Java enum is the number on the wire, a QUIC app code is one too, and the text's limit is the field's. */
+    static void closeCodes() {
+        Slice.check(ChatClose.TooManyMessages.getWire() == 2L, "a CloseCode of Java says its number as its wire: " + ChatClose.TooManyMessages.getWire());
+        Slice.check(new CloseCodeProbe().wireOf(ChatClose.UserLeft) == 1L, "a CloseCode is taken as a parameter");
+        Slice.check(QuicCloseText.MOST_BYTES == 512, "the QUIC close text's limit is 512 bytes: " + QuicCloseText.MOST_BYTES);
+    }
+
+    private static final class CloseCodeProbe {
+        long wireOf(CloseCode code) {
+            return code.getCode();
+        }
     }
 }

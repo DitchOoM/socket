@@ -10,6 +10,7 @@ import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.within
+import com.ditchoom.outcome.CloseCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -21,8 +22,8 @@ import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.PeerRoom
 import com.ditchoom.quic.QuicAbortCodes
-import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.QuicCloseText
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionIdentity
@@ -76,7 +77,6 @@ import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.days
 
 /**
  * This connection as the public [QuicConnection], once its handshake completed; a connection that ended since is handed
@@ -365,19 +365,33 @@ internal class CoreQuicConnection(
         }
 
     override suspend fun close(
-        code: QuicAppErrorCode,
-        reason: String,
+        code: CloseCode,
+        within: Duration,
+    ): ShutdownReport = closeGracefully(appWords(code), within)
+
+    override suspend fun close(
+        code: CloseCode,
+        text: QuicCloseText,
+        within: Duration,
+    ): ShutdownReport = closeGracefully(appWords(code, text), within)
+
+    private suspend fun closeGracefully(
+        words: CloseWords,
         within: Duration,
     ): ShutdownReport =
         ended(CloseAsker.App, Shutdown.Graceful(within), UnfinishedWhy.Immediate) {
-            core.close(CloseChoice.Graceful(limitOf(within), DrainUntil.Acknowledged, appWords(code, reason)), it)
+            core.close(CloseChoice.Graceful(limitOf(within), DrainUntil.Acknowledged, words), it)
         }
 
+    override suspend fun abort(code: CloseCode) = abortWith(appWords(code))
+
     override suspend fun abort(
-        code: QuicAppErrorCode,
-        reason: String,
-    ) {
-        ended(CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate) { core.close(CloseChoice.Immediate(appWords(code, reason)), it) }
+        code: CloseCode,
+        text: QuicCloseText,
+    ) = abortWith(appWords(code, text))
+
+    private suspend fun abortWith(words: CloseWords) {
+        ended(CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate) { core.close(CloseChoice.Immediate(words), it) }
     }
 
     @InternalQuicApi
@@ -573,18 +587,6 @@ internal class CoreQuicConnection(
             is LaneEntry.Refused -> withContext(ownWork) { block() }
         }
 }
-
-/** The longest limit a graceful close is given: a longer one is this long. */
-private val LONGEST_LIMIT = 365.days
-
-/** [within] as a graceful close's limit. */
-private fun limitOf(within: Duration): Long = within.coerceIn(Duration.ZERO, LONGEST_LIMIT).inWholeNanoseconds
-
-/** What an application's own close tells the peer: always an application's code, never one of QUIC's. */
-private fun appWords(
-    code: QuicAppErrorCode,
-    reason: String,
-) = CloseWords(QuicError.ApplicationError(code.value), reason)
 
 /** What a throw out of a stream's block or handler cuts, once the connection's own choice is resolved. */
 private enum class Thrown { CutsStream, FinishesStream, CutsConnection }

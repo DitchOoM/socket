@@ -54,6 +54,7 @@ public final class Slice {
             Http.oneRequest(net, plain.getLocalPort());
             virtualThreads(net, plain.getLocalPort());
             Quic.connectToNobody(net);
+            Quic.closeCodes();
         }
         System.out.println(checks + " checks, " + (failed.get() ? "FAILED" : "all ok"));
         System.exit(failed.get() ? 1 : 0);

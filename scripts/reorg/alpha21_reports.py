@@ -13,6 +13,7 @@ C7  trust values with another shape
 C8  WebTransportFailure and WebTransportRejected
 C9  NotSent(why) and NoResponse(why) made by this code
 C13 `connection.changeStandbyLink(...)` of a QUIC connection: it is on `connection.network`, which answers Moves or Stays (alpha23)
+C14 `close(code, "text")` or `abort(code, reason = ...)` of a QUIC connection or a WebTransport session: text is a QuicCloseText / WebTransportCloseText now, and the code is the app's CloseCode (alpha23)
 C12 `== ShutdownReport.Clean`, `ShutdownReport.Clean ->`: Clean is Confirmed or HandedOver now (alpha23)
 """
 import re
@@ -32,6 +33,7 @@ ROWS = {
     "C7": "LeafPins, ServerRoots, withHttp3Check, TlsDemand, ClientTrust.Anchors, VerifiersOnly: another value, an Outcome, or a marker",
     "C8": "WebTransportFailure, WebTransportRejected: two types come out of one",
     "C9": "NotSent(why), NoResponse(why) made here: choose the case",
+    "C14": "close(code, \"text\") / abort(code, reason = ...): the code is the app's own CloseCode and a text is a QuicCloseText / WebTransportCloseText (made with .of(...), refused when too long), or none",
     "C12": "ShutdownReport.Clean is Confirmed or HandedOver: is ShutdownReport.Clean for nothing missing, the leaf for how sure",
     "C13": "QuicConnection.changeStandbyLink(link) is (connection.network as QuicNetwork.Moves).changeStandbyLink(link): a when over connection.network says what a connection that stays does",
 }
@@ -116,6 +118,11 @@ REPORTS = {
         r"\.changeStandbyLink\s*\(",
         "changeStandbyLink moved off QuicConnection: `when (val n = connection.network) { is QuicNetwork.Moves -> n.changeStandbyLink(link); is QuicNetwork.Stays -> ... }`",
         only_if=r"QuicConnection|connectQuic|StandbyLink",
+    ),
+    "C14": scan(
+        r"(?<![\w$])(?:close|abort)\(\s*(?:[\w.]*\w\([^()\n]*\)|[\w.]+)\s*,\s*\"|(?<![\w$])(?:close|abort)\([^()\n]*(?<![\w$])reason\s*=",
+        "close/abort take no reason String now: the code is the app's own CloseCode, and a text goes as a QuicCloseText / WebTransportCloseText (`QuicCloseText.of(\"...\")` answers an Outcome; `.cut(message)` cuts on purpose), or the call that takes none",
+        only_if=r"QuicAppErrorCode|WebTransportAppErrorCode|QuicConnection|WebTransportSession|connectQuic|connectWebTransport",
     ),
     # Not a rewrite: `== X` to `is X` changes a `!=` and a `when` branch too, and only the person knows whether the leaf matters there.
     "C12": scan(

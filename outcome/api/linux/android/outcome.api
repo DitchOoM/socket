@@ -28,6 +28,22 @@ public final class com/ditchoom/outcome/BusyKind$Companion {
 	public final fun getStreams-B1HowhM ()I
 }
 
+public abstract interface class com/ditchoom/outcome/CloseCode : com/ditchoom/outcome/WireCode {
+	public abstract fun getCode ()J
+	public fun getWire ()J
+}
+
+public final class com/ditchoom/outcome/CloseCode$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/outcome/CloseCode;)Lcom/ditchoom/outcome/FailureKind;
+	public static fun getWire (Lcom/ditchoom/outcome/CloseCode;)J
+	public static fun getWritten (Lcom/ditchoom/outcome/CloseCode;)Lcom/ditchoom/outcome/CodeBase;
+}
+
+public final class com/ditchoom/outcome/CloseCodeKt {
+	public static final fun checkedTo (Lcom/ditchoom/outcome/CloseCode;J)J
+	public static final fun closedWith (Lcom/ditchoom/outcome/End;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/outcome/PeerSaid;
+}
+
 public abstract interface class com/ditchoom/outcome/CloseWriteFailed : com/ditchoom/outcome/Failure {
 }
 
@@ -644,6 +660,30 @@ public final class com/ditchoom/outcome/PeerReason$Text : com/ditchoom/outcome/P
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/outcome/PeerSaid {
+}
+
+public final class com/ditchoom/outcome/PeerSaid$Known : com/ditchoom/outcome/PeerSaid {
+	public fun <init> (Lcom/ditchoom/outcome/CloseCode;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Lcom/ditchoom/outcome/CloseCode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/PeerSaid$NoClose : com/ditchoom/outcome/PeerSaid {
+	public static final field INSTANCE Lcom/ditchoom/outcome/PeerSaid$NoClose;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/PeerSaid$Unknown : com/ditchoom/outcome/PeerSaid {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWire ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface annotation class com/ditchoom/outcome/ProtocolAuthor : java/lang/annotation/Annotation {
 }
 
@@ -725,6 +765,47 @@ public final class com/ditchoom/outcome/SpecRef {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/StackCode : com/ditchoom/outcome/WireCode {
+}
+
+public final class com/ditchoom/outcome/StackCode$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/outcome/StackCode;)Lcom/ditchoom/outcome/FailureKind;
+	public static fun getWritten (Lcom/ditchoom/outcome/StackCode;)Lcom/ditchoom/outcome/CodeBase;
+}
+
+public abstract interface class com/ditchoom/outcome/TextRefused : com/ditchoom/outcome/Failure {
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+}
+
+public final class com/ditchoom/outcome/TextRefused$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/outcome/TextRefused;)Lcom/ditchoom/outcome/FailureKind;
+}
+
+public final class com/ditchoom/outcome/TextRefused$Empty : com/ditchoom/outcome/TextRefused {
+	public static final field INSTANCE Lcom/ditchoom/outcome/TextRefused$Empty;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/TextRefused$Malformed : com/ditchoom/outcome/TextRefused {
+	public fun <init> (I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()I
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/TextRefused$TooLong : com/ditchoom/outcome/TextRefused {
+	public fun <init> (II)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()I
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public final fun getMost ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/TooLarge : com/ditchoom/outcome/MessageNotSent, com/ditchoom/outcome/SendFailed, com/ditchoom/outcome/TrySendFailed {

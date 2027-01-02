@@ -267,6 +267,18 @@ public final class com/ditchoom/io/Clocks$Companion {
 	public final fun getSystem ()Lcom/ditchoom/io/Clocks;
 }
 
+public final class com/ditchoom/io/CloseTextBody {
+	public static final field Companion Lcom/ditchoom/io/CloseTextBody$Companion;
+	public final fun getSize ()I
+	public final fun text ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/CloseTextBody$Companion {
+	public final fun cut-ogkYw7w (Ljava/lang/String;I)Ljava/lang/Object;
+	public final fun of-ogkYw7w (Lcom/ditchoom/buffer/ReadBuffer;I)Ljava/lang/Object;
+	public final fun of-ogkYw7w (Ljava/lang/String;I)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/io/CopyKt {
 	public static final fun copy (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Extent;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun copy$default (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Extent;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -1745,10 +1757,6 @@ public final class com/ditchoom/io/UnqueuedSends : com/ditchoom/io/ChunkedSends 
 	public fun <init> (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function3;)V
 	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
 	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/io/Utf8FrontKt {
-	public static final fun utf8Front (Ljava/lang/String;I)Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/io/WaitsUntil {

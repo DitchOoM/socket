@@ -95,7 +95,7 @@ class NativeWebTransportStreamCutTest {
                         }
                         holdUntil?.await()
                         if (closesWith != null) {
-                            session.close(WebTransportAppErrorCode(closesWith), "cut")
+                            session.close(WebTransportAppErrorCode(closesWith), said("cut"))
                         }
                     }
                 }
@@ -142,7 +142,7 @@ class NativeWebTransportStreamCutTest {
                 stream.sendHi()
                 val first = withTimeout(10.seconds) { stream.read { readString() } }.fold({ it }, { fail("expected bytes, got $it") })
                 assertEquals("part", first)
-                session.close(WebTransportAppErrorCode(3u), "ours")
+                session.close(WebTransportAppErrorCode(3u), said("ours"))
                 // Only now may the server's handler return: until then the stream has no FIN, so it is cut by our close.
                 held.complete(Unit)
                 val (_, end) = stream.readToEnd()

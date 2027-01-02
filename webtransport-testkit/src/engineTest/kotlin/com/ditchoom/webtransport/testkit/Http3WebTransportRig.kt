@@ -299,7 +299,7 @@ internal class Http3WebTransportRig(
     suspend fun streamsTransport(): StreamsTransportRig<WebTransportAppErrorCode, WebTransportStream> =
         sessions().let {
             StreamsTransportRig(it.server.streamTransport(), it.client, { code -> WebTransportAppErrorCode(code.toUInt()) }) {
-                it.client.close(WebTransportAppErrorCode(1u), "over").let { }
+                it.client.close(WebTransportAppErrorCode(1u), said("over")).let { }
             }
         }
 

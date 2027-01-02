@@ -5,6 +5,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.StackCode
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.describe
 import com.ditchoom.transport.PeerProof
@@ -62,7 +63,7 @@ object QuicLoss {
 /** The [error] a side closed the connection with; an application's own code is a [QuicAppErrorCode] instead. */
 class QuicErrorCode internal constructor(
     val error: QuicError,
-) : WireCode {
+) : StackCode {
     override val wire: Long get() = error.code
     override val name: String get() = error.describe()
 

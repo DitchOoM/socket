@@ -75,7 +75,7 @@ connectionScope {
     connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")).fold(
         { connection ->
             // The connection ends with this scope, or earlier through close() or abort(code).
-            val report: ShutdownReport = connection.close(QuicAppErrorCode(0), "done", within = 5.seconds)
+            val report: ShutdownReport = connection.close(QuicAppErrorCode(0), within = 5.seconds)
             println(report)
         },
         { why -> println("not connected: $why") },
@@ -83,9 +83,19 @@ connectionScope {
 }
 ```
 
-`close(code, reason, within)` delivers what was written, for ten seconds at most by default, and then tells the peer your code and reason: a protocol on QUIC says
-its own "no error" there (HTTP/3's is 0x100). `abort(code, reason)` cuts: what is on its way is lost, and it needs a code, because throwing work away has a reason.
-Both send an application's CONNECTION_CLOSE; QUIC's own error codes are the library's to send. The reason is for people, and at most 512 bytes of UTF-8 of it are sent.
+`close(code, within)` delivers what was written, for ten seconds at most by default, and then tells the peer your code: a protocol on QUIC says
+its own "no error" there (HTTP/3's is 0x100). `abort(code)` cuts: what is on its way is lost, and it needs a code, because throwing work away has a reason.
+Both send an application's CONNECTION_CLOSE; QUIC's own error codes are the library's to send.
+
+The code is your own type, an enum that implements `CloseCode`; the peer reads it with `end.closedWith<ChatClose>()` and gets a known code of that type, or the number it has no name for:
+
+```kotlin skip="the chat app's close codes are declared by the samples' own fixtures"
+enum class ChatClose(override val code: Long) : CloseCode { UserLeft(1), TooManyMessages(2) }
+connection.close(ChatClose.TooManyMessages)
+```
+
+Text goes only where the standard has a field for it, the reason phrase of CONNECTION_CLOSE: `close(code, text)` with a `QuicCloseText`, made from a String or from UTF-8 bytes in a buffer, at most 512 bytes. A longer text is refused before anything closes
+(`TextRefused.TooLong(bytes, most)`); `QuicCloseText.cut(message)` cuts on purpose, never inside a character. The peer's text is for a log; nothing decides on it.
 
 `close` answers a `ShutdownReport`: `Clean.Confirmed` (every stream byte was seen acknowledged), or `Incomplete` with a `QuicUnfinished` that lists, per stream, the bytes
 `notSent`, `sentNoAck` and `acked` (the delivery words of `QuicStreamDelivery`) and the datagrams that never left. A

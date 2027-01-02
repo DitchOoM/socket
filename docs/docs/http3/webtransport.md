@@ -29,16 +29,16 @@ connectWebTransport(Http3WebTransport(Quiche), Url.Https("https://example.com/wt
         },
         { why -> println("no stream: $why") }, // the session ended, or the deadline passed
     )
-    close(WebTransportAppErrorCode(7u), "done")
+    close(WebTransportAppErrorCode(7u))
 }.fold({ }, { println("no session: $it") })
 ```
 
-The end of the block and `close(code, reason)` lose nothing that was finished. The session takes no new stream, what you wrote and ended with
+The end of the block and `close(code)` lose nothing that was finished. The session takes no new stream, what you wrote and ended with
 `closeWrite()` arrives, and only then the peer is told that the session is closed. That takes ten seconds at most (`Shutdown.DEFAULT_WITHIN`):
 what the peer has not acknowledged by then is cut, and the `ShutdownReport` of the connection lists it as a `WebTransportUnfinished`. A stream you
-did not finish ends with the session. `close(code, reason, within)` answers a `ShutdownReport`: `Clean.HandedOver(1)` when the session ended in order (nothing is missing, and neither a browser nor the session's close sees the acknowledgement of its streams' bytes: the connection's report counts those), or `Incomplete` with a `WebTransportSessionCut`
-when it came to its limit, or when the session had been cut before; `awaitEnd()` says how the session ended. `abort(code, reason)` closes the session at once and
-cuts what is on its way. Datagrams may be lost, as always. A block that throws is cut at once, unless you chose another `OnThrow`.
+did not finish ends with the session. `close(code, within)` answers a `ShutdownReport`: `Clean.HandedOver(1)` when the session ended in order (nothing is missing, and neither a browser nor the session's close sees the acknowledgement of its streams' bytes: the connection's report counts those), or `Incomplete` with a `WebTransportSessionCut`
+when it came to its limit, or when the session had been cut before; `awaitEnd()` says how the session ended. `abort(code)` closes the session at once and
+cuts what is on its way. The code is your own type, a `CloseCode` (the peer reads it with `end.closedWith<ChatClose>()` for a `ChatClose` enum of yours); the message of the session's close, at most 1024 bytes of UTF-8, goes only by `close(code, text)` with a `WebTransportCloseText`, and a longer one is refused typed (`TextRefused.TooLong`) before anything closes. Datagrams may be lost, as always. A block that throws is cut at once, unless you chose another `OnThrow`.
 In a browser the page tells us when a finished stream has arrived, so the same holds there, but it does not say what was cut at the limit.
 Safari is the exception: it calls a stream finished before the server has it, and its close can cut the end of it. For a page in Safari, let the server close,
 or have it answer that it has everything before the page closes.
@@ -229,7 +229,7 @@ session.datagrams.receiveEach { println(it.payload.readInt()) }
 
 ## How a session ends
 
-A session ends once and says so once: `awaitEnd()` answers an `End`, and `close(code, reason)` answers how the session really ended, which may be the
+A session ends once and says so once: `awaitEnd()` answers an `End`, and `close(code)` answers how the session really ended, which may be the
 peer's close that was faster.
 
 | `End` | What happened |

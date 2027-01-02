@@ -1059,6 +1059,9 @@ TlsFault.SystemRootsNotListed	WrongCall	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsFault.TrustStoreNotLoaded	Unexpected	NotAsIs	-	-	TryOthers	-	-	-	-	-	-
 TlsNotPossible	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TooLarge	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+TextRefused.Empty	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+TextRefused.Malformed	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
+TextRefused.TooLong	WrongCall	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TooManyInterimHeads	PeerBroken	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TrailersNotSent.Ended(end=ours)	Stopped	NotAsIs	Never	Never	-	ends	1	1	NotAsIs/Never/ends	same	Warning/Info/Problem
 TrailersNotSent.Ended(end=reset)	NoConnection	Soon	WhenSafe	Never	-	fast	83	61	Soon/WhenSafe/fast	same	Warning/Info/Warning

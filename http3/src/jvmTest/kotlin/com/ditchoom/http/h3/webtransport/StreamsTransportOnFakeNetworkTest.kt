@@ -136,7 +136,7 @@ private class OnFakeNetwork(
         closing += { listener.closeAll() }
         val server = ofServer.await()
         return StreamsTransportRig(ofClient.await().streamTransport(), server, { WebTransportAppErrorCode(it.toUInt()) }) {
-            server.close(WebTransportAppErrorCode(1u), "over").let { }
+            server.close(WebTransportAppErrorCode(1u), said("over")).let { }
         }
     }
 

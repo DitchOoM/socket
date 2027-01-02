@@ -1,8 +1,9 @@
 package com.ditchoom.quic
 
 import com.ditchoom.io.StreamCode
+import com.ditchoom.outcome.CloseCode
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.checkedTo
 import kotlin.jvm.JvmInline
 
 /**
@@ -19,8 +20,9 @@ import kotlin.jvm.JvmInline
 @JvmInline
 value class QuicAppErrorCode(
     val value: Long,
-) : WireCode,
+) : CloseCode,
     StreamCode {
+    override val code: Long get() = value
     override val wire: Long get() = value
 
     /** The code as the peer's read or write fails with it: itself. */
@@ -36,6 +38,13 @@ value class QuicAppErrorCode(
     override fun toString(): String = "0x${value.toString(16)}"
 
     companion object {
+        /**
+         * [close] as QUIC carries it: itself when it is one, else a [QuicAppErrorCode] of its number, which must be 0 to 2^62 - 1 or the call is refused
+         * with [com.ditchoom.outcome.CodeOutOfRange].
+         */
+        fun from(close: CloseCode): QuicAppErrorCode =
+            if (close is QuicAppErrorCode) close else QuicAppErrorCode(close.checkedTo(MAX_VARINT))
+
         /** RFC 9000 §16: the largest value a variable-length integer can carry. */
         const val MAX_VARINT = (1L shl 62) - 1
     }

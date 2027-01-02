@@ -9,6 +9,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.Datagrams
+import com.ditchoom.outcome.CloseCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
@@ -91,9 +92,9 @@ interface WebTransportSession :
     val datagrams: Datagrams.OnePeer
 
     /**
-     * Delivers what this side finished, then closes the session with [code] and [reason], and answers what was left undelivered. No stream joins the
+     * Delivers what this side finished, then closes the session with [code], and answers what was left undelivered. No stream joins the
      * session from now on. What this side finished ([WebTransportSendStream.closeWrite], or the return of the block that had the stream) arrives
-     * first; then the peer is told [code] and [reason] (`WT_CLOSE_SESSION`, draft section 6), and the streams nobody finished end with the session.
+     * first; then the peer is told [code] (`WT_CLOSE_SESSION`, draft section 6), and the streams nobody finished end with the session.
      * The peer resets every stream of a session it is told is closed, so a close sent sooner would lose what is still on its way.
      *
      * W3C's own `close()` is that other call: it cuts every stream the page has, as [abort] does. This one waits, in a browser too, for the
@@ -108,23 +109,47 @@ interface WebTransportSession :
      * are in the report of the session's connection, which its observer is told. A caller that is cancelled goes at once, and the close goes on
      * without it, by the same limit.
      *
-     * How the session ended is [awaitEnd]'s to say. The first of several closes gives the code, the reason and the limit, and the others wait for
-     * it; an [abort] cuts it short. The reason is for people: what is past the 1024 bytes of UTF-8 a close may carry is cut off, never in the
-     * middle of a character.
+     * How the session ended is [awaitEnd]'s to say. The first of several closes gives the code, the text and the limit, and the others wait for
+     * it; an [abort] cuts it short.
+     *
+     * The [code] is the meaning, in the app's own type ([CloseCode]); the peer reads it with `closedWith<ChatClose>()`. A code above 2^32 - 1 is
+     * refused with [com.ditchoom.outcome.CodeOutOfRange] before anything is sent. To send words beside it, for a person's log, use the [close] that
+     * takes a [WebTransportCloseText].
+     *
+     * ```kotlin given="session: WebTransportSession"
+     * session.close(ChatClose.TooManyMessages)
+     * ```
      */
     suspend fun close(
-        code: WebTransportAppErrorCode = WebTransportAppErrorCode.None,
-        reason: String = "",
+        code: CloseCode = WebTransportAppErrorCode.None,
         within: Duration = Shutdown.DEFAULT_WITHIN,
     ): ShutdownReport
 
     /**
-     * Closes the session at once with [code] and [reason] and cuts every stream of it: what is still on its way is lost, and nothing is waited for
-     * but the close itself. There is no default code: say why the work is thrown away.
+     * [close] with [text] beside the code: the message of the session's close (draft section 6), at most 1024 bytes of UTF-8, checked already
+     * ([WebTransportCloseText.of], refused typed above the limit). Read by the peer for a log and decided on by nobody.
+     *
+     * ```kotlin given="session: WebTransportSession"
+     * val text = WebTransportCloseText.of("more than 100 a second").orReturn { return Outcome.failed(it) }
+     * session.close(ChatClose.TooManyMessages, text)
+     * ```
      */
+    suspend fun close(
+        code: CloseCode,
+        text: WebTransportCloseText,
+        within: Duration = Shutdown.DEFAULT_WITHIN,
+    ): ShutdownReport
+
+    /**
+     * Closes the session at once with [code] and cuts every stream of it: what is still on its way is lost, and nothing is waited for
+     * but the close itself. There is no default code: say why the work is thrown away. The code is checked as [close] checks it.
+     */
+    suspend fun abort(code: CloseCode)
+
+    /** [abort] with [text] beside the code, as [close] sends one. */
     suspend fun abort(
-        code: WebTransportAppErrorCode,
-        reason: String = "",
+        code: CloseCode,
+        text: WebTransportCloseText,
     )
 }
 

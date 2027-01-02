@@ -523,7 +523,7 @@ class Http3WebTransportFacadeTest {
                 connectWebTransport(engine, url) { sendWhole() }.value()
                 connectWebTransport(engine, url) {
                     sendWhole()
-                    close(WebTransportAppErrorCode(7u), "done").let { }
+                    close(WebTransportAppErrorCode(7u), said("done")).let { }
                 }.value()
                 repeat(2) { assertEquals(size to End.PeerFinished, withTimeout(10.seconds) { atServer.receive() }) }
             }

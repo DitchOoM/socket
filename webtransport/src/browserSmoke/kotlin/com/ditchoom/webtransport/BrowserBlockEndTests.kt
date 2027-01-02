@@ -82,7 +82,7 @@ class BrowserStreamsTransportContractTests :
             val pages = PagePair(TransportConfig.Default.withBufferFactory(memory))
             pages.near.oneAtATime = true
             StreamsTransportRig(pages.local.streamTransport(), pages.remote, { WebTransportAppErrorCode(it.toUInt()) }) {
-                pages.remote.close(WebTransportAppErrorCode(1u), "over").let { }
+                pages.remote.close(WebTransportAppErrorCode(1u), said("over")).let { }
             }
         }
     })

@@ -2633,3 +2633,8 @@ type	com.ditchoom.quic.QuicLoopStuck	com.ditchoom.io.LoopStuck (alpha23: one pub
 type	com.ditchoom.io.StuckLoopFact	com.ditchoom.io.LoopStuck (alpha23: the public report)
 type	com.ditchoom.transport.LoopStuck	com.ditchoom.io.LoopStuck (alpha23: was internal; the report now carries typed steps, StuckLoop.steps is a List<LoopStepSeen>)
 type	com.ditchoom.io.datagram.DatagramLoopStuck	com.ditchoom.io.LoopStuck (alpha23: was internal)
+member	com.ditchoom.quic.QuicConnection.close	com.ditchoom.quic.QuicConnection.close (alpha23: the code is the app's own CloseCode; close(code, within), and close(code, text: QuicCloseText, within) when the standard's reason phrase is wanted; no reason String)
+member	com.ditchoom.quic.QuicConnection.abort	com.ditchoom.quic.QuicConnection.abort (alpha23: abort(code: CloseCode), abort(code, text: QuicCloseText); no reason String)
+member	com.ditchoom.webtransport.WebTransportSession.close	com.ditchoom.webtransport.WebTransportSession.close (alpha23: the code is the app's own CloseCode; close(code, within), close(code, text: WebTransportCloseText, within); no reason String)
+member	com.ditchoom.webtransport.WebTransportSession.abort	com.ditchoom.webtransport.WebTransportSession.abort (alpha23: abort(code: CloseCode), abort(code, text: WebTransportCloseText); no reason String)
+function	com.ditchoom.webtransport.closeReasonOf	com.ditchoom.webtransport.WebTransportCloseText.cut (alpha23: a text cut on purpose, never inside a character; a text over 1024 bytes is refused, TextRefused.TooLong)

@@ -61,7 +61,7 @@ class BrowserSessionEndJsTest {
             assertEquals(
                 1,
                 assertIs<ShutdownReport.Clean.HandedOver>(
-                    session.close(WebTransportAppErrorCode(3u), "done"),
+                    session.close(WebTransportAppErrorCode(3u), said("done")),
                     "a browser never sees an acknowledgement",
                 ).connections,
             )
@@ -95,7 +95,7 @@ class BrowserSessionEndJsTest {
                 val session = BrowserWebTransportSession(page, "https://example.test/wt")
                 val stream = session.openUni().getOrElse { fail("no stream: $it") }
                 val finishing = async(start = CoroutineStart.UNDISPATCHED) { stream.closeWrite() }
-                val closing = async(start = CoroutineStart.UNDISPATCHED) { session.close(WebTransportAppErrorCode(3u), "done") }
+                val closing = async(start = CoroutineStart.UNDISPATCHED) { session.close(WebTransportAppErrorCode(3u), said("done")) }
                 acknowledge(page)
                 assertEquals(
                     1,
@@ -131,7 +131,7 @@ class BrowserSessionEndJsTest {
                 val session = BrowserWebTransportSession(page, "https://example.test/wt")
                 val stream = session.openUni().getOrElse { fail("no stream: $it") }
                 val finishing = async(start = CoroutineStart.UNDISPATCHED) { stream.closeWrite() }
-                session.abort(WebTransportAppErrorCode(4u), "given up")
+                session.abort(WebTransportAppErrorCode(4u), said("given up"))
                 assertEquals("finish,close 4", logOf(page))
                 assertEquals(4L, (assertIs<End.WeClosed>(session.awaitEnd()).code as WireCode).wire)
                 finishing.cancel()

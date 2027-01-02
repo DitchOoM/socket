@@ -40,3 +40,4 @@ val text = "bindHttp3( LeafPins is TransportFailure.X"
 // bindHttp3(engine)
 private val topicParsed = ClassName("com.ditchoom.outcome", "Outcome").parameterizedBy(ClassName("com.ditchoom.mqtt", "TopicName"))
 fun standby(connection: QuicConnection) = connection.changeStandbyLink(StandbyLink.KeepReady)
+suspend fun ends(connection: QuicConnection) = connection.close(QuicAppErrorCode(1), "too many")

@@ -245,16 +245,26 @@ public final class com/ditchoom/webtransport/WebTransportAnswer$Companion {
 	public final fun getDefault ()Lcom/ditchoom/webtransport/WebTransportAnswer;
 }
 
-public final class com/ditchoom/webtransport/WebTransportAppErrorCode : com/ditchoom/io/StreamCode {
+public final class com/ditchoom/webtransport/WebTransportAppErrorCode : com/ditchoom/io/StreamCode, com/ditchoom/outcome/CloseCode {
 	public static final field Companion Lcom/ditchoom/webtransport/WebTransportAppErrorCode$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/webtransport/WebTransportAppErrorCode;
 	public static fun constructor-impl (I)I
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
+	public fun getCode ()J
+	public static fun getCode-impl (I)J
 	public fun getEnd ()Lcom/ditchoom/outcome/EndCode;
 	public static fun getEnd-impl (I)Lcom/ditchoom/outcome/EndCode;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
+	public static fun getKind-impl (I)Lcom/ditchoom/outcome/FailureKind;
+	public fun getName ()Ljava/lang/String;
+	public static fun getName-impl (I)Ljava/lang/String;
 	public final fun getValue-pVg5ArA ()I
+	public fun getWire ()J
+	public static fun getWire-impl (I)J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
+	public static fun getWritten-impl (I)Lcom/ditchoom/outcome/CodeBase;
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public fun toString ()Ljava/lang/String;
@@ -263,11 +273,22 @@ public final class com/ditchoom/webtransport/WebTransportAppErrorCode : com/ditc
 }
 
 public final class com/ditchoom/webtransport/WebTransportAppErrorCode$Companion {
+	public final fun from-qTshfec (Lcom/ditchoom/outcome/CloseCode;)I
 	public final fun getNone-fOFfS7Y ()I
 }
 
-public final class com/ditchoom/webtransport/WebTransportCloseReasonKt {
-	public static final fun closeReasonOf (Ljava/lang/String;)Ljava/lang/String;
+public final class com/ditchoom/webtransport/WebTransportCloseText {
+	public static final field Companion Lcom/ditchoom/webtransport/WebTransportCloseText$Companion;
+	public static final field MOST_BYTES I
+	public final fun getSize ()I
+	public final fun text ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/webtransport/WebTransportCloseText$Companion {
+	public final fun cut-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun of-ijl6eEc (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public final fun of-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportEngine {
@@ -368,12 +389,14 @@ public abstract interface class com/ditchoom/webtransport/WebTransportServerSess
 }
 
 public abstract interface class com/ditchoom/webtransport/WebTransportSession : com/ditchoom/io/BidiStreams, com/ditchoom/io/UniStreams {
-	public abstract fun abort-9-OOvjc (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun abort-9-OOvjc$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun abort (Lcom/ditchoom/outcome/CloseCode;Lcom/ditchoom/webtransport/WebTransportCloseText;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun abort (Lcom/ditchoom/outcome/CloseCode;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun awaitDrain-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun close-3byV_-8 (ILjava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun close-3byV_-8$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun close-8Mi8wO0 (Lcom/ditchoom/outcome/CloseCode;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun close-8Mi8wO0$default (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/outcome/CloseCode;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun close-exY8QGI (Lcom/ditchoom/outcome/CloseCode;Lcom/ditchoom/webtransport/WebTransportCloseText;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun close-exY8QGI$default (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/outcome/CloseCode;Lcom/ditchoom/webtransport/WebTransportCloseText;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public abstract fun getDatagrams ()Lcom/ditchoom/io/datagram/Datagrams$OnePeer;
@@ -381,8 +404,8 @@ public abstract interface class com/ditchoom/webtransport/WebTransportSession : 
 }
 
 public final class com/ditchoom/webtransport/WebTransportSession$DefaultImpls {
-	public static synthetic fun abort-9-OOvjc$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun close-3byV_-8$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun close-8Mi8wO0$default (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/outcome/CloseCode;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun close-exY8QGI$default (Lcom/ditchoom/webtransport/WebTransportSession;Lcom/ditchoom/outcome/CloseCode;Lcom/ditchoom/webtransport/WebTransportCloseText;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/webtransport/WebTransportSessionCut : com/ditchoom/sansio/Unfinished {

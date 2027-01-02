@@ -7,6 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamNotOpened
+import com.ditchoom.outcome.CloseCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
@@ -16,6 +17,7 @@ import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.handedOver
 import com.ditchoom.transport.shutdownReportOf
 import com.ditchoom.webtransport.WebTransportAppErrorCode
+import com.ditchoom.webtransport.WebTransportCloseText
 import com.ditchoom.webtransport.WebTransportProtocol
 import com.ditchoom.webtransport.WebTransportReceiveStream
 import com.ditchoom.webtransport.WebTransportSendStream
@@ -23,7 +25,6 @@ import com.ditchoom.webtransport.WebTransportServerSession
 import com.ditchoom.webtransport.WebTransportSession
 import com.ditchoom.webtransport.WebTransportSessionCut
 import com.ditchoom.webtransport.WebTransportStream
-import com.ditchoom.webtransport.closeReasonOf
 import kotlin.time.Duration
 
 /** A WebTransport session on an HTTP/3 connection: the calls any thread may make on [core]. A client's; a server's is [Http3ServerSession]. */
@@ -50,21 +51,34 @@ internal open class Http3WebTransportSession(
     override suspend fun acceptUniEach(each: suspend (WebTransportReceiveStream) -> Unit): End = core.streams.acceptUniEach(each)
 
     override suspend fun close(
+        code: CloseCode,
+        within: Duration,
+    ): ShutdownReport = closeWith(WebTransportAppErrorCode.from(code), "", within)
+
+    override suspend fun close(
+        code: CloseCode,
+        text: WebTransportCloseText,
+        within: Duration,
+    ): ShutdownReport = closeWith(WebTransportAppErrorCode.from(code), text.text(), within) // read now, before the caller may leave
+
+    private suspend fun closeWith(
         code: WebTransportAppErrorCode,
         reason: String,
         within: Duration,
     ): ShutdownReport =
-        when (val left = core.close(code.value, closeReasonOf(reason), within).leftAs) {
+        when (val left = core.close(code.value, reason, within).leftAs) {
             // May it say Confirmed? No: the session's close is the CLOSE_WEBTRANSPORT_SESSION capsule, and nothing here sees the acknowledgement of the bytes
             // of its streams (the connection counts those): HandedOver.
             SessionLeftAs.InOrder -> handedOver()
             is SessionLeftAs.CutShort -> shutdownReportOf(listOf(WebTransportSessionCut(core.name(), left.why)))
         }
 
+    override suspend fun abort(code: CloseCode) = core.abort(WebTransportAppErrorCode.from(code).value, "")
+
     override suspend fun abort(
-        code: WebTransportAppErrorCode,
-        reason: String,
-    ) = core.abort(code.value, closeReasonOf(reason))
+        code: CloseCode,
+        text: WebTransportCloseText,
+    ) = core.abort(WebTransportAppErrorCode.from(code).value, text.text())
 
     override fun toString(): String = "WebTransportSession(${core.id}, $protocol, ${core.state()})"
 }

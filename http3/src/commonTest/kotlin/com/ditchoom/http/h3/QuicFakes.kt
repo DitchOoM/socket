@@ -21,6 +21,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.CloseCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.BesideTheVpn
@@ -34,6 +35,7 @@ import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.PeerAnswering
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicCloseText
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionIdentity
@@ -782,10 +784,15 @@ internal class FakeQuicConnection(
         private set
 
     override suspend fun close(
-        code: QuicAppErrorCode,
-        reason: String,
+        code: CloseCode,
         within: Duration,
-    ): ShutdownReport = closed(code.value.toLong())
+    ): ShutdownReport = closed(code.code)
+
+    override suspend fun close(
+        code: CloseCode,
+        text: QuicCloseText,
+        within: Duration,
+    ): ShutdownReport = closed(code.code)
 
     @InternalQuicApi
     override suspend fun closeAs(
@@ -802,11 +809,15 @@ internal class FakeQuicConnection(
         return ShutdownReport.Clean.Confirmed
     }
 
+    override suspend fun abort(code: CloseCode) {
+        closeErrorCode.complete(code.code)
+    }
+
     override suspend fun abort(
-        code: QuicAppErrorCode,
-        reason: String,
+        code: CloseCode,
+        text: QuicCloseText,
     ) {
-        closeErrorCode.complete(code.value.toLong())
+        closeErrorCode.complete(code.code)
     }
 
     override suspend fun stats(): QuicStatsRead = QuicStatsRead.Ended
