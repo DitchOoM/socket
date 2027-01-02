@@ -98,7 +98,7 @@ internal class TowardPeer(
     private fun recvInfoAt(local: EncodedSockAddr): QuicheRecvInfo =
         q.api.recvInfoNew(opened.peer.address, opened.peer.length, local.address, local.length)
 
-    private fun sockAddrOf(local: LocalAddr): SockAddr =
+    fun sockAddrOf(local: LocalAddr): SockAddr =
         when (val made = local.made) {
             is Made.Here -> SockAddr(made.sockAddr.address, made.sockAddr.length)
             is Made.ByEdge -> opened.local

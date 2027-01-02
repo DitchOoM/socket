@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -46,7 +46,7 @@ import kotlin.time.Duration
  * Uses IoUringManager for proper completion dispatch, ensuring concurrent operations
  * on multiple sockets don't interfere with each other.
  */
-@OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class)
 internal class LinuxSocketWrapper(
     /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
     private val config: TcpConfig = TcpConfig.Default,

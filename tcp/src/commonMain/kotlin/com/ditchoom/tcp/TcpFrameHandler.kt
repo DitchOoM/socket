@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -7,9 +7,7 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.ByteIn
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.StepHeld

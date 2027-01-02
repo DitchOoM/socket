@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 
 package com.ditchoom.transport.tls
 

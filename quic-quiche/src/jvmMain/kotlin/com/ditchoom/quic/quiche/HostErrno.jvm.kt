@@ -1,8 +1,5 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
 
 /**
@@ -19,5 +16,4 @@ internal actual fun hostErrnoTable(): JdkErrnoTable =
     }
 
 /** Nothing to build on JDK 17; the multi-release tier's shadow of this file builds libc's table. */
-@OptIn(com.ditchoom.io.InternalIoApi::class)
 internal actual fun prepareHostErrnoTable(on: com.ditchoom.io.OffCaller): Boolean = true

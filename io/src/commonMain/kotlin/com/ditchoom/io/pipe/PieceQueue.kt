@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.pipe
 
-import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 
@@ -13,8 +12,7 @@ import kotlin.concurrent.atomics.AtomicReference
  * that carries piece after piece, with up to about `CHUNK * (SPARES + 1)` pieces waiting at once, allocates nothing once those chunks
  * exist. Deeper than that a chunk is allocated for each [CHUNK] entries more.
  */
-@InternalIoApi
-class PieceQueue {
+internal class PieceQueue {
     private open class Chunk(
         size: Int,
     ) {

@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.io.DescriptorTable
@@ -307,7 +309,7 @@ private fun accessDenied(
     }) { TransportException(TransportFailure.Connect.AccessDenied(it, access, detail)) }
 
 /** `EMFILE` / `ENFILE` as the exhaustion it is, with the process's limit read now. */
-@OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class)
 private fun descriptorsExhausted(
     errorCode: Int,
     message: String,

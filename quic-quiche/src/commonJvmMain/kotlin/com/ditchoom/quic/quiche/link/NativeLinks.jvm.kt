@@ -1,8 +1,7 @@
-@file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class, InternalQnetApi::class)
+@file:OptIn(InternalDatagramLoopApi::class, InternalQnetApi::class)
 
 package com.ditchoom.quic.quiche.link
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.quiche.core.ready.NetStack

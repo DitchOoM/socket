@@ -1,5 +1,3 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.http.testkit
 
 import com.ditchoom.http.ExperimentalHttpApi
@@ -9,7 +7,6 @@ import com.ditchoom.http.client.httpClientOn
 import com.ditchoom.tcp.Reach
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The app's HTTP client on this network: `httpClient` of [owner], its connections this network's and its waits in the test's virtual time.

@@ -1,10 +1,7 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.tcp
 
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Zone
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.nodeModule
 
 /**

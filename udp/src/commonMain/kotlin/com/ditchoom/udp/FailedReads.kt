@@ -1,9 +1,8 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.FailingRead
 import com.ditchoom.io.datagram.FailingReads

@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class, ExperimentalContracts::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalContracts::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.io.message
@@ -230,8 +230,8 @@ class ReceivedMessage<out K>
         }
 
         /** After [beginNow] answered not-now: the same, waiting as the policy of [beginNow] allows. Never not-now. */
-        @InternalIoApi
-        suspend fun beginWaiting(): Any {
+        @PublishedApi
+        internal suspend fun beginWaiting(): Any {
             // [start] is inlined: a begin that waits has one suspended frame, not two.
             val started = start()
             return if (started === this) lendMessage() else started
@@ -384,8 +384,7 @@ class ReceivedMessage<out K>
          * piece, which [release] gives back; the [Failure] the channel came to (an [End] cutting a message under way included); or
          * [isNotNow], after which [nextStreamBytes] is called.
          */
-        @InternalIoApi
-        fun nextStreamBytesNow(waitFor: Duration): Any {
+        internal fun nextStreamBytesNow(waitFor: Duration): Any {
             wait = waitFor
             idle = 0
             while (true) {
@@ -402,8 +401,7 @@ class ReceivedMessage<out K>
         }
 
         /** After [nextStreamBytesNow] answered not-now: the same, waiting at most [waitFor] in all. Never not-now. */
-        @InternalIoApi
-        suspend fun nextStreamBytes(waitFor: Duration): Any {
+        internal suspend fun nextStreamBytes(waitFor: Duration): Any {
             wait = waitFor
             idle = 0
             while (true) {
@@ -439,8 +437,8 @@ class ReceivedMessage<out K>
         fun pieceBytes(): ReadBuffer = (current as MessagePiece<*>).bytes
 
         /** Lends the piece [nextPieceNow] answered to a block: its bytes valid until [pieceDone]. */
-        @InternalIoApi
-        fun lendPiece(): Lent {
+        @PublishedApi
+        internal fun lendPiece(): Lent {
             // A piece with no bytes took nothing of the message: the rest is still the whole.
             if (pieceBytes().hasRemaining()) seen = Seen.Pieces
             pieceLease = Leases.lend(pieceBytes(), stripe)

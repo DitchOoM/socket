@@ -270,6 +270,29 @@ internal class PlayingQuicheApi(
         return r
     }
 
+    override fun connPathAnswers(conn: QuicheConn, which: Int): Long {
+        val call = player.next(TapeOp.connPathAnswers)
+        call.arg(conn.handle)
+        call.arg(which.toLong())
+        val r = call.answers.long()
+        call.done()
+        return r
+    }
+
+    override fun connSendFrom(conn: QuicheConn, buf: Long, bufLen: Int, fromAddr: Long, fromLen: Int, sendInfo: QuicheSendInfo): Int {
+        val call = player.next(TapeOp.connSendFrom)
+        call.arg(conn.handle)
+        call.arg(buf)
+        call.arg(bufLen.toLong())
+        call.arg(fromAddr)
+        call.arg(fromLen.toLong())
+        call.arg(sendInfo.handle)
+        val r = call.answers.int()
+        call.out(longArrayOf(0L, buf, 0L, fromAddr, 0L, 0L), 1, (if (r > 0) r else 0))
+        call.done()
+        return r
+    }
+
     override fun connStreamRecv(conn: QuicheConn, streamId: QuicStreamId, buf: Long, bufLen: Int): StreamRecvResult {
         val call = player.next(TapeOp.connStreamRecv)
         call.arg(conn.handle)

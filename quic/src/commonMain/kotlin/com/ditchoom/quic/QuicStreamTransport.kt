@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, EngineApi::class, InternalSocketApi::class, InternalOutcomeApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, EngineApi::class, InternalOutcomeApi::class)
 
 package com.ditchoom.quic
 
@@ -20,7 +20,6 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Transport
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.ApplicationProtocol
 
 /**

@@ -108,7 +108,7 @@ internal enum class FlightKind {
 /** Which close quiche was asked for: a transport close, or the application's (RFC 9000 §19.19). */
 internal enum class CloseSpace { Transport, Application }
 
-/** What a socket answered a datagram handed to it: [Sent], or the refusal, one kind per refusal the io reports. */
+/** What a socket answered a datagram handed to it: [Sent], or the refusal, one kind per refusal the io reports; or [Overtaken], dropped here. */
 internal enum class HandOffOutcome {
     Sent,
     WouldBlock,
@@ -121,6 +121,9 @@ internal enum class HandOffOutcome {
     SocketClosed,
     Replaced,
     Unnamed,
+
+    /** Never offered again: it waited for room through a silence, and quiche writes newer ones in its place. */
+    Overtaken,
 }
 
 /** Whether a socket's sends wait for room: [Full] from a refusal for want of it until a send is taken again. */

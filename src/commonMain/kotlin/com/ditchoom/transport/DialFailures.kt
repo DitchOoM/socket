@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalOutcomeApi::class, ProtocolAuthor::class)
+@file:OptIn(ExperimentalSansIoApi::class, ProtocolAuthor::class)
 
 package com.ditchoom.transport
 
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
-import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi

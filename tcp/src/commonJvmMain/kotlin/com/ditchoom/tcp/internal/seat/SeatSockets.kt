@@ -1,10 +1,10 @@
-@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.offTheAndroidMainThread
 import com.ditchoom.io.within
 import com.ditchoom.tcp.Arrival
 import com.ditchoom.tcp.JsseServerName
@@ -24,7 +24,6 @@ import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.nio.AcceptedOptions
 import com.ditchoom.tcp.nio.applyNoDelay
 import com.ditchoom.tcp.nio.applyToAccepted
-import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.preparedToOpen
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AttemptVerdict

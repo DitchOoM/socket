@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 

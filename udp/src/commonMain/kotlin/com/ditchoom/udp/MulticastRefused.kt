@@ -1,11 +1,10 @@
-@file:OptIn(InternalIoApi::class, ProtocolAuthor::class)
+@file:OptIn(ProtocolAuthor::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.IpKind
 import com.ditchoom.address.kind
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind

@@ -1,4 +1,3 @@
-@file:OptIn(InternalQnetApi::class)
 @file:Suppress("unused") // Loaded at runtime via multi-release JAR
 
 package com.ditchoom.udp.natives

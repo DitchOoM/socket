@@ -73,7 +73,7 @@ internal fun ConnParts.accessStep(): AccessVerdict =
  * The end of a serve after which the connection is open. A handshake that completed in it is reported now, after its
  * output: quiche sizes the first packets it sends after the handshake to its path MTU probe and those during it to the
  * current MTU, and the datagram room is read first, because a caller may read it the moment it resumes. The timer is
- * armed when the serve collected everything.
+ * armed when the serve collected everything there is room for.
  */
 internal fun ConnParts.served(
     now: Nanos,
@@ -84,7 +84,16 @@ internal fun ConnParts.served(
     announce(now, paths)
     slots.qlog.served()
     timer.served()
-    if (collected == Collected.Everything) rearm(now, fire)
+    when (collected) {
+        Collected.Everything -> rearm(now, fire)
+        Collected.HeldBack ->
+            when (handshake.confirmation()) {
+                Confirmation.Confirmed -> rearm(now, fire)
+                // quiche bounds a handshake's probe timeouts: one it cannot write would be due again at once.
+                Confirmation.Pending -> Unit
+            }
+        Collected.MoreWaiting, Collected.Abandoned, Collected.CloseOut, Collected.Overtaken -> Unit
+    }
 }
 
 /** A handshake that completed in this serve, and was not reported yet, is reported now, unless quiche refused it ([announceAtEnd]). */

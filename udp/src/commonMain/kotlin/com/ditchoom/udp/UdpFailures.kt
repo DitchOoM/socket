@@ -1,5 +1,3 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
-
 package com.ditchoom.udp
 
 import com.ditchoom.address.BindAddress
@@ -7,11 +5,9 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.LocalPort
 import com.ditchoom.io.DescriptorErrno
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.io.descriptorErrnoOf
 import com.ditchoom.transport.DeviceNetwork
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformCode

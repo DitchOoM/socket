@@ -8,7 +8,6 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.InternalSansIoApi
 import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
@@ -18,7 +17,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_listener_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_listener_set_new_connection_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_listener_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_listener_start
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TransportException
@@ -52,7 +50,7 @@ import kotlin.coroutines.suspendCoroutine
  *
  * Accepts incoming connections and returns zero-copy socket wrappers.
  */
-@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalForeignApi::class, ExperimentalSansIoApi::class)
 internal class NWTcpListener(
     private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,
@@ -214,7 +212,6 @@ internal class NWTcpListener(
      * [MAX_EPHEMERAL_LISTEN_ATTEMPTS] refused every draw on a machine with thousands of free ports. Draws that do not depend on each
      * other all fail only when the range is as good as full.
      */
-    @OptIn(InternalSansIoApi::class)
     private fun elsewhere(range: IntRange): Int =
         if (range.isEmpty()) SYSTEM_DRAW else range.first + SystemEntropy.shared.nextInt().mod(range.last - range.first + 1)
 

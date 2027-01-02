@@ -1,11 +1,10 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.outcome.Failure

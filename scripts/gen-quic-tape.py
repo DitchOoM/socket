@@ -38,6 +38,7 @@ PRE = {
 FROM_ANSWER = "(if (r > 0) minOf(r, bufLen) else 0)"
 POST = {
     "connSend": [("OUT", "buf", "(if (r > 0) r else 0)", HEAD, None)],
+    "connSendFrom": [("OUT", "buf", "(if (r > 0) r else 0)", HEAD, None)],
     "connStreamRecv": [("OUT", "buf", RECV_BYTES, None, None)],
     "connStreamRecvStep": [("OUT", "buf", RECV_STEP_BYTES, None, None)],
     "connDgramRecv": [("OUT", "buf", RECV_BYTES, None, None)],
@@ -85,7 +86,7 @@ POST = {
     ],
 }
 # A member whose answer is padded with zeros up to the number the answer says (a datagram is kept by its head only).
-PAD = {"connSend": ("buf", "(if (r > 0) r else 0)")}
+PAD = {"connSend": ("buf", "(if (r > 0) r else 0)"), "connSendFrom": ("buf", "(if (r > 0) r else 0)")}
 
 # ---- types --------------------------------------------------------------------------------------------------------------------
 def slots(name, typ):

@@ -1,6 +1,5 @@
 @file:OptIn(
     com.ditchoom.buffer.InternalBufferApi::class,
-    InternalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.sansio.InternalSansIoApi::class,
 )
@@ -23,7 +22,6 @@ import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.HttpWatch
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method

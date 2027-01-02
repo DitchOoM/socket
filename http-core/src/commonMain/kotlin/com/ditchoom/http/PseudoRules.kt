@@ -231,7 +231,6 @@ public object PseudoRules {
  * The outcome of reading a `:status`: a [Status], or malformed. One `Int` and no object, so the hot decode paths stay
  * allocation-free; the code is reachable only through [fold], which makes the caller answer for the malformed case.
  */
-@InternalHttpApi
 @JvmInline
 public value class StatusParse private constructor(
     private val raw: Int,

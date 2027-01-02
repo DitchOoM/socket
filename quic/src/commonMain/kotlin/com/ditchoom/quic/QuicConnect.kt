@@ -1,6 +1,6 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:MustUseReturnValues
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic
 
@@ -25,7 +25,6 @@ import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.DialOpen
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
@@ -217,7 +216,7 @@ private suspend fun connectOnce(
     }
 
 /** One observed QUIC connect: its phases go to [recorder], its summary and its end to [watch]'s observer. */
-@OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 private class QuicDial(
     private val watch: Watch.On,
     to: Dial,
@@ -527,7 +526,6 @@ fun QuicClientOptions.offering(alpn: Alpn): QuicClientOptions = withApplicationP
 fun QuicServerOptions.offering(alpn: Alpn): QuicServerOptions = withApplicationProtocols(alpn.protocols)
 
 @InternalQuicApi
-@OptIn(InternalSocketApi::class)
 fun <T> QuicConnect<T>.answer(
     alpn: Alpn,
     dialed: Dialed,

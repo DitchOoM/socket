@@ -713,6 +713,29 @@ internal object ServerCalls {
 /** Path-migration and connection-id downcalls. */
 internal object PathCalls {
     @JvmField
+    val hPathAnswers: MethodHandle =
+        // uint64_t quiche_conn_path_answers(const quiche_conn *conn, uint32_t which) — patched-in export
+        FfmLibrary.downcall("quiche_conn_path_answers", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_INT))
+
+    @JvmField
+    val hSendOnPath: MethodHandle =
+        // ssize_t quiche_conn_send_on_path(conn, out, out_len, from, from_len, to, to_len, out_info): a null address is any address
+        FfmLibrary.downcall(
+            "quiche_conn_send_on_path",
+            FunctionDescriptor.of(
+                JAVA_LONG,
+                JAVA_LONG,
+                JAVA_LONG,
+                JAVA_LONG,
+                JAVA_LONG,
+                JAVA_INT,
+                JAVA_LONG,
+                JAVA_INT,
+                JAVA_LONG,
+            ),
+        )
+
+    @JvmField
     val hRequeuePath: MethodHandle =
         // ssize_t quiche_conn_requeue_path(conn, local, local_len, peer, peer_len) — patched-in export
         FfmLibrary.downcall(

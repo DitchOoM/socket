@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.transport
 
@@ -128,5 +128,4 @@ internal fun tlsEnd(failure: TransportFailure.Tls): End =
     }
 
 /** What a read or a write of a connection answers that lost the network it was put on. */
-@InternalSocketApi
-fun TransportFailure.Closed.NetworkLost.asEnd(): End.Lost = End.Lost(LossKind.NetworkGone, LossCause.Failed(this))
+internal fun TransportFailure.Closed.NetworkLost.asEnd(): End.Lost = End.Lost(LossKind.NetworkGone, LossCause.Failed(this))

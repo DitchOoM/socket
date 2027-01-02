@@ -127,8 +127,24 @@ internal class RecordedCalls(
         buf: Long,
         bufLen: Int,
         sendInfo: QuicheSendInfo,
+    ): Int = written(conn, bufLen, sendInfo, api.connSend(conn, buf, bufLen, sendInfo))
+
+    /** A replay asks quiche for anything and gets the same: what a path that does not carry owes is its proof, which quiche writes first. */
+    override fun connSendFrom(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+        fromAddr: Long,
+        fromLen: Int,
+        sendInfo: QuicheSendInfo,
+    ): Int = written(conn, bufLen, sendInfo, api.connSendFrom(conn, buf, bufLen, fromAddr, fromLen, sendInfo))
+
+    private fun written(
+        conn: QuicheConn,
+        bufLen: Int,
+        sendInfo: QuicheSendInfo,
+        written: Int,
     ): Int {
-        val written = api.connSend(conn, buf, bufLen, sendInfo)
         val skippedNow = api.connSkippedNumbers(conn)
         if (skippedNow != skipped) record(DriverCall.NumberSkipped, a = skippedNow - skipped)
         skipped = skippedNow

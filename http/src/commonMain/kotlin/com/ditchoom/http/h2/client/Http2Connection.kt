@@ -1,9 +1,4 @@
-@file:OptIn(
-    com.ditchoom.io.InternalIoApi::class,
-    EngineApi::class,
-    com.ditchoom.sansio.ExperimentalSansIoApi::class,
-    com.ditchoom.transport.InternalSocketApi::class,
-)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, EngineApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.http.h2.client

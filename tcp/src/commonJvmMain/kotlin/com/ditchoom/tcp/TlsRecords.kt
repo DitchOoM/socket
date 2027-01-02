@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 

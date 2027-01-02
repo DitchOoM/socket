@@ -1,10 +1,4 @@
-@file:OptIn(
-    InternalQuicApi::class,
-    ExperimentalForeignApi::class,
-    DelicateCoroutinesApi::class,
-    ExperimentalStdlibApi::class,
-    ExperimentalSansIoApi::class,
-)
+@file:OptIn(InternalQuicApi::class, ExperimentalForeignApi::class, DelicateCoroutinesApi::class, ExperimentalStdlibApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic.probe
 

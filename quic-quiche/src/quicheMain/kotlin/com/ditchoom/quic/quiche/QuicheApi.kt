@@ -216,6 +216,29 @@ internal interface QuicheApi {
     ): Int
 
     /**
+     * A packet number of the path that carries (`quiche_conn_path_answers`, a patched-in export): [which] is [PATH_NEXT_NUMBER] or
+     * [PATH_ANSWERED_TO]. `UINT64_MAX`, a signed -1, without an active path.
+     */
+    fun connPathAnswers(
+        conn: QuicheConn,
+        which: Int,
+    ): Long
+
+    /**
+     * [connSend] for what leaves from [fromAddr] alone (`quiche_conn_send_on_path`, to any peer address): the next datagram of a path whose
+     * local address that is, in the order [connSend] would write them, or `QUICHE_ERR_DONE` where no such path has one. What the other paths
+     * owe stays with quiche, which still decides what goes into it: their timers run on and their probes stay owed.
+     */
+    fun connSendFrom(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+        fromAddr: Long,
+        fromLen: Int,
+        sendInfo: QuicheSendInfo,
+    ): Int
+
+    /**
      * Read from a QUIC stream. Returns a [StreamRecvResult] that indicates data, done, or error.
      * Implementations decode the platform-specific result format (packed Long on JNI,
      * output parameters on cinterop) into this common type.
@@ -1476,6 +1499,12 @@ internal fun QuicError.closeCode(): Long =
 
 /** The connection handle [QuicheApi.qlogBuiltOut] passes: non-null for the bindings, never read by either qlog answer. */
 internal const val PLACEHOLDER_HANDLE = 1L
+
+/** [QuicheApi.connPathAnswers]'s `which` for the number the next 1-RTT packet of the path that carries gets. */
+internal const val PATH_NEXT_NUMBER = 0
+
+/** [QuicheApi.connPathAnswers]'s `which` for one past the largest packet that path sent and the peer acknowledged: 0 before the first. */
+internal const val PATH_ANSWERED_TO = 1
 
 /** [QuicheApi.connStreamSendCount]'s `which` for the bytes the application wrote. */
 internal const val STREAM_COUNT_WRITTEN: Int = 0

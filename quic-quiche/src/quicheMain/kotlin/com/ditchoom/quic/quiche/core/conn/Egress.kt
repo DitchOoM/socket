@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.DropReason
+import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.life.CloseDatagram
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
@@ -13,12 +14,16 @@ import com.ditchoom.quic.quiche.core.path.Window
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
 /** What became of the last datagram quiche wrote: none was written, it is in the batch, or no socket of ours took it. */
 internal enum class LastOut { None, Kept, Dropped }
 
 /** Whether quiche has written any datagram of the connection yet: once it has, what it carried may be on the wire. */
 internal enum class FirstOut { NotYet, Written }
+
+/** Whether quiche was asked for what its last timer made it owe on the path that carries. */
+internal enum class TimerOutput { Asked, Owed }
 
 /**
  * Datagrams out: the only file that asks quiche for output and reads its send infos. Each datagram goes where the
@@ -54,6 +59,7 @@ internal class Egress(
 
     /** The latest the loop's clock is known to have reached when the last datagram was written: its write's start, or later. */
     private var lastReadNanos = 0L
+    private var timerOutput = TimerOutput.Asked
 
     /** Why a write ended as [Wrote.ClockMismatch]: libquiche paces on another clock, [mismatchOffset] apart. */
     fun mismatch(): PacingClockMismatch = PacingClockMismatch(mismatchOffset)
@@ -63,6 +69,13 @@ internal class Egress(
 
     /** What quiche refused the last write with, once it ended as [Wrote.Refused]. */
     fun refusal(): QuicheSendRefused = QuicheSendRefused(refusedCode)
+
+    /** quiche's timer ran: what it makes quiche owe is written by the next write that asks for everything. */
+    fun timerRan() {
+        timerOutput = TimerOutput.Owed
+    }
+
+    fun timerOutput(): TimerOutput = timerOutput
 
     /** Whether quiche has written any datagram of this connection, kept or dropped. */
     fun firstOut(): FirstOut = first
@@ -106,6 +119,7 @@ internal class Egress(
         last = LastOut.None
         before = LastOut.None
         val at = clock.now()
+        timerOutput = TimerOutput.Asked
         if (feed.fed(datagrams, at) == Dry.Refused) return flight.passed(Wrote.DatagramRefused)
         while (out.room() == Room.Open) {
             one(out, paths, flight, at).fold(
@@ -146,6 +160,7 @@ internal class Egress(
         val at = clock.now()
         if (feed.fed(datagrams, at) == Dry.Refused) return flight.passed(Wrote.DatagramRefused)
         if (pacer.state(at) == PaceState.Holding) return flight.passed(Wrote.Paced)
+        timerOutput = TimerOutput.Asked
         while (out.room() == Room.Open) {
             one(out, paths, flight, at).fold(
                 done = {
@@ -173,6 +188,46 @@ internal class Egress(
         }
         return flight.passed(Wrote.BatchFull)
     }
+
+    /**
+     * While the socket [full] has no room: writes into [out] what quiche owes from the client's other ends, one end after the other, and asks it for
+     * nothing else. As [pacing] holds the connection's other writes.
+     */
+    fun writeBeside(
+        out: SendBatch,
+        paths: Paths.Client,
+        full: SocketTicket,
+        flight: ConnFlight,
+        pacing: Pacing,
+    ): Wrote {
+        last = LastOut.None
+        before = LastOut.None
+        val at = clock.now()
+        paths.paths.eachEndBeside(full) { local ->
+            while (true) {
+                if (out.room() == Room.Full) return flight.passed(Wrote.BatchFull)
+                val offset = out.nextOffset()
+                val info = paths.sendInfo()
+                val window = paths.window(Window(out.limits.maxDatagramSize))
+                val asked = q.api.connSendFrom(q.handle, out.storage.address + offset, window.bytes, local.address, local.length, info)
+                DatagramStep(asked).fold(
+                    done = { return@eachEndBeside },
+                    wrote = { wrote(out, paths, info, offset, it, flight, at) },
+                    refused = { return flight.passed(refused(it)) },
+                )
+                if (holds(pacing)) return flight.passed(Wrote.SocketFull)
+            }
+        }
+        return flight.passed(Wrote.SocketFull)
+    }
+
+    /** Whether quiche wants nothing more on the wire yet after the datagram just written; on another clock its word is not taken. */
+    private fun holds(pacing: Pacing): Boolean =
+        when (pacing) {
+            is Pacing.Unpaced -> false
+            is Pacing.ByQuiche ->
+                pacing.pacer.verdict() !is ClockVerdict.Differs && pacing.pacer.sent(lastDeparts, Nanos(lastReadNanos)) is Due.Hold
+        }
 
     /**
      * The connection's clock verdict, judged by the datagram just written when it is the first; the write began at [at]
@@ -212,7 +267,20 @@ internal class Egress(
         val info = paths.sendInfo()
         val window = paths.window(Window(out.limits.maxDatagramSize))
         val step = DatagramStep(q.api.connSend(q.handle, out.storage.address + offset, window.bytes, info))
-        val written = step.fold(done = { return step }, wrote = { it }, refused = { return step })
+        step.fold(done = { }, wrote = { wrote(out, paths, info, offset, it, flight, at) }, refused = { })
+        return step
+    }
+
+    /** quiche wrote a datagram of [written] bytes at [offset], and told [info] of it: it goes where [paths] say. */
+    private fun wrote(
+        out: SendBatch,
+        paths: Paths,
+        info: QuicheSendInfo,
+        offset: Int,
+        written: Int,
+        flight: ConnFlight,
+        at: Nanos,
+    ) {
         first = FirstOut.Written
         before = last
         beforeOffset = lastOffset
@@ -237,7 +305,6 @@ internal class Egress(
                 }
             }
         }
-        return step
     }
 
     /**

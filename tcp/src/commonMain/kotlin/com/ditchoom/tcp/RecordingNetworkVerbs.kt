@@ -1,5 +1,5 @@
 @file:MustUseReturnValues
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -11,7 +11,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.OnThrow

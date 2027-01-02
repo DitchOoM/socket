@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalAtomicApi::class, ExperimentalIoApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHandler
 import com.ditchoom.io.datagram.DatagramLender
 import com.ditchoom.io.datagram.DatagramReceipt

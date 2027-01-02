@@ -339,6 +339,26 @@ internal class OverlapCheckQuicheApi(
         }
     }
 
+    override fun connPathAnswers(conn: QuicheConn, which: Int): Long {
+        val key = conn.handle
+        val owned = guard.enter(key, "connPathAnswers")
+        try {
+            return inner.connPathAnswers(conn, which)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
+    override fun connSendFrom(conn: QuicheConn, buf: Long, bufLen: Int, fromAddr: Long, fromLen: Int, sendInfo: QuicheSendInfo): Int {
+        val key = conn.handle
+        val owned = guard.enter(key, "connSendFrom")
+        try {
+            return inner.connSendFrom(conn, buf, bufLen, fromAddr, fromLen, sendInfo)
+        } finally {
+            guard.leave(key, owned)
+        }
+    }
+
     override fun connStreamRecv(conn: QuicheConn, streamId: QuicStreamId, buf: Long, bufLen: Int): StreamRecvResult {
         val key = conn.handle
         val owned = guard.enter(key, "connStreamRecv")

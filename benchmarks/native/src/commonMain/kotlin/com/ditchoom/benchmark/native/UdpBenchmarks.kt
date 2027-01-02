@@ -1,38 +1,34 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class, InternalIoApi::class, ExperimentalDatagramApi::class, InternalDatagramLoopApi::class, EngineApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class, ExperimentalDatagramApi::class, EngineApi::class)
 
 package com.ditchoom.benchmark.native
 
-import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.ServerTls
-import com.ditchoom.testkit.udp.CopiedReceive
-import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
-import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.EngineApi
-import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.OnePeerDatagramChannel
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +160,9 @@ internal class TcpUdpMixed(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
+                    .read(
+                        Deadline.Within(IO_TIMEOUT * 20),
+                    ) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {

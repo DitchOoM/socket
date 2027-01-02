@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.io.message
@@ -208,7 +208,6 @@ private class MessageChannelStream<K, C : StreamCode>(
         ChunkedSends(route, route, { channel.scopedMessageSends.memory }).also { channel.scopedMessageSends.over.whenOver(it::close) }
 
     // As every byte stream's closeWrite: what is queued leaves before our direction ends.
-    @OptIn(InternalIoApi::class)
     override suspend fun closeWrite(): Outcome<Unit, CloseWriteFailed> {
         val owed = scopedSends.flushed(Deadline.UntilClosed)
         if (owed is Failure) return Outcome.failed(transferFailed(owed))

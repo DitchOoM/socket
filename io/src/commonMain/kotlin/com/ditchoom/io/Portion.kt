@@ -1,5 +1,3 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory

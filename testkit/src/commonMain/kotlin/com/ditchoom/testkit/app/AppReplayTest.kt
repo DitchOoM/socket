@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.testkit.app
 
@@ -12,7 +12,6 @@ import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.RecordingLabel
 import com.ditchoom.sansio.testkit.RecordingSource
 import com.ditchoom.testkit.net.FakeNetwork
-import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch

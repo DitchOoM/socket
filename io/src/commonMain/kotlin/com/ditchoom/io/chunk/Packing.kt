@@ -91,7 +91,6 @@ object KeptMemory {
 }
 
 /** Packs kept pieces as [KeptMemory] says. Lane only, as the one who acquires from [pool]. */
-@OptIn(InternalIoApi::class)
 internal class Packing(
     private val pool: ReceiveChunkPool,
     private val wake: LaneWake,

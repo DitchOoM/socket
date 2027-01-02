@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.within
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Where
@@ -24,7 +23,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_peer_certificates
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.HandshakesTurnedAway
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
@@ -61,7 +59,7 @@ import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
 
 /** What a bound TLS server shares between its connections: its [config] and the Security identity it presents. */
-@OptIn(ExperimentalForeignApi::class, InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@OptIn(ExperimentalForeignApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class AppleServerTls private constructor(
     val config: TlsServerConfig,
     private val identity: Any,
@@ -94,7 +92,6 @@ internal class AppleServerTls private constructor(
         )
 
     /** The TLS state of a connection whose handshake [conn] completed. */
-    @OptIn(InternalSocketApi::class)
     fun negotiated(conn: nw_connection_t): Tls.Negotiated {
         val picked = nw_helper_tls_negotiated_protocol(conn)
         val offer = config.applicationProtocols
@@ -166,7 +163,7 @@ internal class AppleServerTls private constructor(
  * say whether a client sent anything, so here none counts as silent, and an address keeps its share from the others only. A refusal is told
  * to the observer as [HandshakeRefused]; the listener goes on. [accept] is called for one connection at a time, by the listener's queue.
  */
-@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@OptIn(ExperimentalForeignApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class AppleServerHandshakes(
     private val config: TcpConfig,
     private val serverPort: () -> Int,

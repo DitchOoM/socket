@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
 package com.ditchoom.http.tunnel.testkit
 

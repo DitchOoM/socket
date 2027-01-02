@@ -5,7 +5,6 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ViewWrapper
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.InternalIoApi
 
 /**
  * The bytes a lane lends a machine ([com.ditchoom.sansio.Inlet.bytes]), one object for the lane's whole life: [point] aims it
@@ -15,7 +14,7 @@ import com.ditchoom.io.InternalIoApi
  * that is refused once the call that took it ended. [com.ditchoom.sansio.Inlet.keep] is how bytes outlive a call. The lease
  * is taken at the first slice of a call, so a call that slices nothing touches no lease.
  */
-@OptIn(InternalIoApi::class, InternalBufferApi::class)
+@OptIn(InternalBufferApi::class)
 internal class LentBytes(
     private val stripe: Int,
 ) : ReadBuffer,

@@ -65,8 +65,7 @@ fun selectedKeysOfThisRuntime(): SelectedKeys = if (hasConsumerSelect()) Selecte
 internal expect fun hasConsumerSelect(): Boolean
 
 /** Loop thread. Seats a NIO [channel]; [ChannelLoop.attach] with the socket the JDK stack's poller reads it from. */
-@InternalIoApi
-fun ChannelLoop.attach(
+internal fun ChannelLoop.attach(
     channel: SelectableChannel,
     ops: Int,
     seat: ChannelSeat,

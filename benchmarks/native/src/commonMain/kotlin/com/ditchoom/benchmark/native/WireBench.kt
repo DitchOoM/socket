@@ -1,10 +1,4 @@
-@file:OptIn(
-    InternalSocketApi::class,
-    ExperimentalDatagramApi::class,
-    InternalIoApi::class,
-    InternalDatagramLoopApi::class,
-    com.ditchoom.sansio.EngineApi::class,
-)
+@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class, com.ditchoom.sansio.EngineApi::class)
 
 package com.ditchoom.benchmark.native
 
@@ -19,7 +13,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
@@ -47,7 +40,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.OnePeerDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
@@ -415,7 +407,12 @@ internal suspend fun serveWire(
     val host = bind ?: "::"
     coroutineScope {
         launch(Dispatchers.Default) {
-            val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port + 2)), ServerTls.Plaintext).orReturn { error("tcp not bound: $it") }
+            val tcp =
+                tcpOwner
+                    .bindTcp(
+                        BindTo.at(IpAddress(bind ?: "::"), Port(port + 2)),
+                        ServerTls.Plaintext,
+                    ).orReturn { error("tcp not bound: $it") }
             tcp.serve {
                 val peer = this
                 var seen = 0L

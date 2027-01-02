@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic
 
 import com.ditchoom.io.DescriptorLimits
 import com.ditchoom.io.DescriptorRaise
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.io.StuckLoop
@@ -25,7 +24,6 @@ import com.ditchoom.transport.ConnectStep
 import com.ditchoom.transport.ConnectSummary
 import com.ditchoom.transport.ConnectTiming
 import com.ditchoom.transport.EndSummary
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkFacts
 import com.ditchoom.transport.LinkTotals
 import com.ditchoom.transport.PhaseKind

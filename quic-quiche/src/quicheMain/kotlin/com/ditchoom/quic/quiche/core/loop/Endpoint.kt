@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.sched.Shutdown
 import com.ditchoom.quic.quiche.core.sched.SocketHealth
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
+import com.ditchoom.quic.quiche.core.udp.CarryingRoom
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.LeftEnd
 import com.ditchoom.quic.quiche.core.udp.LeftSocket
@@ -196,12 +197,16 @@ internal class Endpoint(
             Carries.Dead, Carries.Gone -> socket.dropWaiting().let { }
         }
         val send = out.batch()
-        route.serveAndSend(send, port) {
-            when (carries()) {
-                Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send, seats.flight.ring, now) }
-                Carries.Dead, Carries.Gone -> send.took(send.pending)
-            }
-        }
+        // What a client's full socket refused goes first: whether it still waits decides what this serve asks quiche for.
+        if (route is Route.Fixed && send.pending > 0) flush(send, seats, now)
+        route.serveAndSend(
+            out,
+            port,
+            room = { carryingRoom(it) },
+            flush = { flush(it, seats, now) },
+            flushBeside = { socket.flushBeside(it, seats.flight.ring, now) },
+            drop = { socket.overtaken(it, seats.flight.ring, now) },
+        )
         out.served()
         // No spare could keep what the socket refused: dropped, it holds no connection, and one with work again is served now.
         if (send.pending == 0 && route.sent() === Collected.MoreWaiting) port.poke()
@@ -232,6 +237,25 @@ internal class Endpoint(
         lookAgain(now)
         return Stay.Stays
     }
+
+    private fun flush(
+        send: SendBatch,
+        seats: Loop,
+        now: Nanos,
+    ) {
+        when (carries()) {
+            Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send, seats.flight.ring, now) }
+            Carries.Dead, Carries.Gone -> send.took(send.pending)
+        }
+    }
+
+    /** Whether datagrams of a client, those [waiting] or a lane's, wait for room on its carrying socket. A server's carries every connection. */
+    private fun carryingRoom(waiting: SendBatch): CarryingRoom =
+        when {
+            route is Route.Demux || carries() !== Carries.Live -> CarryingRoom.Open
+            waiting.pending > 0 -> socket.waitsForRoom()
+            else -> socket.behindLanes()
+        }
 
     /** What a stopped server's socket did not take by its drain bound is dropped and counted, so its close ends. */
     private fun dropLate(

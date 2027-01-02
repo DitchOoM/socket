@@ -1,5 +1,3 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.address.Dial
@@ -29,7 +27,6 @@ import com.ditchoom.testsuite.quic.TEST_ALPN
 import com.ditchoom.testsuite.quic.runQuicTest
 import com.ditchoom.testsuite.quic.scaled
 import com.ditchoom.testsuite.quic.within
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TransportException

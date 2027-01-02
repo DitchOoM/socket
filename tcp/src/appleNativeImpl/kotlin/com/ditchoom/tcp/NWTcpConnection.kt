@@ -5,7 +5,6 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.InterfaceKind
 import com.ditchoom.address.SocketAddress
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.within
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityPlain
@@ -53,7 +52,7 @@ import kotlin.time.Duration
  * Supports both plain TCP and TLS connections with zero-copy data transfer.
  * TLS is derived from [TcpConfig.tls] in [open].
  */
-@OptIn(ExperimentalForeignApi::class, InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@OptIn(ExperimentalForeignApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class NWTcpConnection internal constructor(
     config: TcpConfig,
     private val binding: NetworkBinding,

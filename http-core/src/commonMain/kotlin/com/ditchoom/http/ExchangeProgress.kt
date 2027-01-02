@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSansIoApi::class, InternalHttpApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSansIoApi::class)
 
 package com.ditchoom.http
 

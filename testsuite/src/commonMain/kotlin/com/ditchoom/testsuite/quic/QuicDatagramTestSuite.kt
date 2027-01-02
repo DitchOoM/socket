@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalIoApi::class)
 
 package com.ditchoom.testsuite.quic
 
@@ -12,7 +12,6 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramReceipt
 import com.ditchoom.io.datagram.DatagramSend

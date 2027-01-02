@@ -8,6 +8,15 @@ public final class com/ditchoom/io/AfterBlockKt {
 	public static final fun toldItsEnd (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/AndroidMainThreadKt {
+	public static final fun offTheAndroidMainThread (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun offTheAndroidMainThread$default (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/AndroidMainThread_androidKt {
+	public static final fun onAndroidMainThread ()Z
+}
+
 public final class com/ditchoom/io/AppCodeError : java/lang/RuntimeException {
 	public fun <init> (Ljava/lang/Throwable;)V
 	public final fun getThrown ()Ljava/lang/Throwable;
@@ -663,7 +672,6 @@ public final class com/ditchoom/io/KeptBytes : java/lang/AutoCloseable {
 }
 
 public final class com/ditchoom/io/KeptBytesClosed : java/lang/IllegalStateException {
-	public fun <init> ()V
 	public fun getMessage ()Ljava/lang/String;
 }
 
@@ -755,10 +763,6 @@ public final class com/ditchoom/io/LentAfterScope : java/lang/IllegalStateExcept
 }
 
 public abstract interface annotation class com/ditchoom/io/LentDsl : java/lang/annotation/Annotation {
-}
-
-public abstract interface class com/ditchoom/io/LentRuns : com/ditchoom/sansio/LaneWake {
-	public abstract fun letGo (Lcom/ditchoom/buffer/ReadBuffer;)V
 }
 
 public final class com/ditchoom/io/LentRunsKt {
@@ -1274,7 +1278,6 @@ public final class com/ditchoom/io/StreamAnswersKt {
 	public static final fun readFramedFailed (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/ReadFailed;
 	public static final fun sendFailed (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/SendFailed;
 	public static final fun transferFailed (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/TransferFailed;
-	public static final fun trySendFailed (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/TrySendFailed;
 	public static final fun writeFailed (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/WriteFailed;
 }
 
@@ -1573,7 +1576,6 @@ public final class com/ditchoom/io/chunk/ChunkReads$DefaultImpls {
 
 public final class com/ditchoom/io/chunk/ChunkReadsKt {
 	public static final fun erased-jybwUwo (Ljava/lang/Object;)Ljava/lang/Object;
-	public static final fun outcomeOf (Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/chunk/EarlyRuns : java/lang/Enum {
@@ -2129,7 +2131,6 @@ public final class com/ditchoom/io/datagram/DatagramLink$DefaultImpls {
 public final class com/ditchoom/io/datagram/DatagramLinkKt {
 	public static final fun arrivedOn (Lcom/ditchoom/io/datagram/ReceiveRecords;ILcom/ditchoom/io/datagram/PeerKey;)V
 	public static final fun from (Lcom/ditchoom/io/datagram/ReceiveRecords;ILcom/ditchoom/io/datagram/PeerKey;)V
-	public static final fun group (Lcom/ditchoom/io/datagram/ReceiveRecords;ILcom/ditchoom/io/datagram/PeerKey;)V
 	public static final fun truncated (Lcom/ditchoom/io/datagram/ReceiveRecords;Lcom/ditchoom/io/datagram/PeerKey;)V
 }
 
@@ -2950,7 +2951,6 @@ public final class com/ditchoom/io/datagram/Ecn$Companion {
 
 public final class com/ditchoom/io/datagram/EcnKt {
 	public static final fun toEcn (Lcom/ditchoom/io/datagram/SendMark;)Lcom/ditchoom/io/datagram/Ecn;
-	public static final fun toSendMark (Lcom/ditchoom/io/datagram/Ecn;)Lcom/ditchoom/io/datagram/SendMark;
 }
 
 public final class com/ditchoom/io/datagram/EndCarried : java/lang/Enum {
@@ -3064,15 +3064,6 @@ public final class com/ditchoom/io/datagram/HopLimitKt {
 	public static final field HOP_LIMIT_UNKNOWN_RAW I
 }
 
-public final class com/ditchoom/io/datagram/HostMembership : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/DatagramObserved {
-	public fun <init> (Lcom/ditchoom/io/datagram/Membership;Lcom/ditchoom/sansio/Where$Link;)V
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getChange ()Lcom/ditchoom/io/datagram/Membership;
-	public fun getLevel-al5wPf0 ()I
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
 public final class com/ditchoom/io/datagram/HostMemory {
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/datagram/DatagramSlots;)V
 	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/datagram/DatagramSlots;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -3107,16 +3098,6 @@ public final class com/ditchoom/io/datagram/HostSlots$Given : com/ditchoom/io/da
 
 public final class com/ditchoom/io/datagram/HostSlots$Own : com/ditchoom/io/datagram/HostSlots {
 	public final fun getSlots ()Lcom/ditchoom/io/datagram/DatagramSlots;
-}
-
-public final class com/ditchoom/io/datagram/HostTurned : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/DatagramObserved {
-	public fun <init> (JLcom/ditchoom/io/datagram/TurnCause;Lcom/ditchoom/sansio/Where$Link;)V
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getCause ()Lcom/ditchoom/io/datagram/TurnCause;
-	public fun getLevel-al5wPf0 ()I
-	public final fun getTurn ()J
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public abstract interface annotation class com/ditchoom/io/datagram/InternalLinkLoopApi : java/lang/annotation/Annotation {
@@ -3367,30 +3348,6 @@ public final class com/ditchoom/io/datagram/LoopWake {
 	public fun <init> ()V
 	public final fun fire ()V
 	public final fun install (Lkotlin/jvm/functions/Function0;)V
-}
-
-public abstract interface class com/ditchoom/io/datagram/Membership {
-}
-
-public final class com/ditchoom/io/datagram/Membership$Added : com/ditchoom/io/datagram/Membership {
-	public static final field INSTANCE Lcom/ditchoom/io/datagram/Membership$Added;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/datagram/Membership$HostClosed : com/ditchoom/io/datagram/Membership {
-	public static final field INSTANCE Lcom/ditchoom/io/datagram/Membership$HostClosed;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/datagram/Membership$Removed : com/ditchoom/io/datagram/Membership {
-	public static final field INSTANCE Lcom/ditchoom/io/datagram/Membership$Removed;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/io/datagram/NameAbove {
@@ -3934,28 +3891,6 @@ public final class com/ditchoom/io/datagram/SourceAddressRejection$WrongFamily :
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/io/datagram/TurnCause {
-}
-
-public final class com/ditchoom/io/datagram/TurnCause$TimerFired : com/ditchoom/io/datagram/TurnCause {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getLate-UwyO8pc ()J
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/datagram/TurnCause$Woken : com/ditchoom/io/datagram/TurnCause {
-	public static final field INSTANCE Lcom/ditchoom/io/datagram/TurnCause$Woken;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/datagram/TurnCause$WokenBeforeTimer : com/ditchoom/io/datagram/TurnCause {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getEarly-UwyO8pc ()J
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/io/datagram/UnresolvedZone : java/lang/IllegalArgumentException {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getName ()Ljava/lang/String;
@@ -4280,7 +4215,6 @@ public final class com/ditchoom/io/message/PieceWriter {
 }
 
 public final class com/ditchoom/io/message/ReceivedLossy {
-	public fun <init> ()V
 	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static synthetic fun copy$default (Lcom/ditchoom/io/message/ReceivedLossy;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun end ()V
@@ -4305,8 +4239,6 @@ public final class com/ditchoom/io/message/ReceivedMessage {
 	public final fun lendPiece-Qf91F-g ()J
 	public final fun nextPieceNow ()Ljava/lang/Object;
 	public final fun nextPieceWaiting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun nextStreamBytes-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun nextStreamBytesNow-LRDsOJo (J)Ljava/lang/Object;
 	public final fun pieceBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun pieceDone ()V
 	public final fun release (Lcom/ditchoom/buffer/ReadBuffer;)V
@@ -4367,18 +4299,6 @@ public final class com/ditchoom/io/pipe/PieceInbox$Peer$Open : com/ditchoom/io/p
 public final class com/ditchoom/io/pipe/PieceInbox$Peer$Over : com/ditchoom/io/pipe/PieceInbox$Peer {
 	public fun <init> (Lcom/ditchoom/outcome/End;)V
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
-}
-
-public final class com/ditchoom/io/pipe/PieceQueue {
-	public static final field Companion Lcom/ditchoom/io/pipe/PieceQueue$Companion;
-	public static final field NONE J
-	public fun <init> ()V
-	public final fun isEmptyNow ()Z
-	public final fun pop ()J
-	public final fun push (J)V
-}
-
-public final class com/ditchoom/io/pipe/PieceQueue$Companion {
 }
 
 public final class com/ditchoom/io/pipe/PieceSource : com/ditchoom/io/chunk/ChunkReads {

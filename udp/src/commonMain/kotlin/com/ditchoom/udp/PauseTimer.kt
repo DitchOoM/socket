@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.HeldShot
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ownWork
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi

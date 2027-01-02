@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalForeignApi::class, ExperimentalDatagramApi::class, InternalIoApi::class)
 
 package com.ditchoom.udp
 

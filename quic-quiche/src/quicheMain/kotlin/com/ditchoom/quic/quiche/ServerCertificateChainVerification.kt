@@ -1,5 +1,5 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, kotlin.time.ExperimentalTime::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, kotlin.time.ExperimentalTime::class)
 
 package com.ditchoom.quic.quiche
 
@@ -10,7 +10,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.crypto.Sha256Digest
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.core.edge.OnClock
@@ -69,7 +68,6 @@ internal sealed interface PlatformChainTrust {
  * part of it as far as the caller is concerned: [total] is the bound they passed, [until] the
  * moment it passes, the connect's own.
  */
-@OptIn(InternalIoApi::class)
 internal class HandshakeBudget(
     val total: Duration,
     val until: Until,

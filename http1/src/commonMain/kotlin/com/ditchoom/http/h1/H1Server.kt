@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.InternalSansIoApi::class, InternalHttpApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.InternalSansIoApi::class)
 
 package com.ditchoom.http.h1
 

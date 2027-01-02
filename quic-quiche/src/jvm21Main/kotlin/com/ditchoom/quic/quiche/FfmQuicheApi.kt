@@ -1,5 +1,5 @@
 @file:Suppress("unused") // Loaded at runtime via multi-release JAR
-@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class, com.ditchoom.udp.InternalDatagramLoopApi::class)
+@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -322,6 +322,27 @@ internal class FfmQuicheApi private constructor(
         bufLen: Int,
         sendInfo: QuicheSendInfo,
     ): Int = (HotCalls.hConnSend.invokeExact(conn.handle, buf, bufLen.toLong(), sendInfo.handle) as Long).toInt()
+
+    override fun connSendFrom(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+        fromAddr: Long,
+        fromLen: Int,
+        sendInfo: QuicheSendInfo,
+    ): Int =
+        (
+            PathCalls.hSendOnPath.invokeExact(
+                conn.handle,
+                buf,
+                bufLen.toLong(),
+                fromAddr,
+                fromLen,
+                ANY_PEER_ADDRESS,
+                0,
+                sendInfo.handle,
+            ) as Long
+        ).toInt()
 
     override fun connStreamRecv(
         conn: QuicheConn,
@@ -917,6 +938,11 @@ internal class FfmQuicheApi private constructor(
     override fun connSendAckEliciting(conn: QuicheConn): Int = (HotCalls.hSendAckEliciting.invokeExact(conn.handle) as Long).toInt()
 
     override fun connProbeNow(conn: QuicheConn): Int = (HotCalls.hProbeNow.invokeExact(conn.handle) as Long).toInt()
+
+    override fun connPathAnswers(
+        conn: QuicheConn,
+        which: Int,
+    ): Long = PathCalls.hPathAnswers.invokeExact(conn.handle, which) as Long
 
     override fun connRequeuePath(
         conn: QuicheConn,
@@ -1616,6 +1642,9 @@ internal class FfmQuicheApi private constructor(
 
         /** What `quiche_pin_monotonic_time_nanos` returns when it pinned. */
         private const val PINNED = 1
+
+        /** A null peer address, which quiche reads as any. */
+        private const val ANY_PEER_ADDRESS = 0L
         private const val CONN_STATS_SIZE = 208L // quiche_stats: 25×8-byte fields + trailing bool, 8-aligned
 
         // quiche_transport_params layout (64-bit): 10 consecutive uint64 fields [0..72], then the

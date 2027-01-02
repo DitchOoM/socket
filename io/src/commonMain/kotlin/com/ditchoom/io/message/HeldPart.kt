@@ -5,7 +5,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -16,7 +15,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  *
  * The reader's alone, but for [leave], which any thread may call at any time: what is held goes back once, by whoever has the turn then.
  */
-@OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+@OptIn(ExperimentalAtomicApi::class)
 internal class HeldPart(
     private val memory: BufferFactory,
 ) : ChannelReader {

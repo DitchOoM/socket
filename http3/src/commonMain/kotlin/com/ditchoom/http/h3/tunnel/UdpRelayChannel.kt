@@ -1,11 +1,4 @@
-@file:OptIn(
-    ExperimentalDatagramApi::class,
-    InternalIoApi::class,
-    InternalSocketApi::class,
-    ExperimentalSansIoApi::class,
-    ExperimentalAtomicApi::class,
-    EngineApi::class,
-)
+@file:OptIn(ExperimentalDatagramApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, EngineApi::class)
 
 package com.ditchoom.http.h3.tunnel
 
@@ -31,7 +24,6 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramSendOptions

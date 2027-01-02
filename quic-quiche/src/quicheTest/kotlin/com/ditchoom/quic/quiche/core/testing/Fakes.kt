@@ -27,6 +27,7 @@ import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -147,6 +148,11 @@ internal class FakeIo : EndpointLinks {
     var probeAnswer = SocketProbe.Open
     var sendCalls = 0
         private set
+
+    /** Which socket [sendBesides] says carries: one socket only, unless a test has several. */
+    var besides = Besides.OneSocket
+
+    override fun sendBesides(batch: SendBatch): Besides = besides
 
     override fun send(batch: SendBatch): BatchSent {
         sendCalls++

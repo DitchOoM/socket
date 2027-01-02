@@ -1,4 +1,4 @@
-@file:OptIn(InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, ExperimentalHttpApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, ExperimentalHttpApi::class)
 
 package com.ditchoom.http.h2
 
@@ -6,7 +6,6 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.RequestEvents
 import com.ditchoom.http.ResponseHead

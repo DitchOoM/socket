@@ -40,7 +40,6 @@ public final class com/ditchoom/transport/network/AllowedRoutes {
 
 public final class com/ditchoom/transport/network/AllowedRoutesKt {
 	public static final fun holderOf (Lcom/ditchoom/network/LinkAddresses;Lcom/ditchoom/address/IpAddress;)Lcom/ditchoom/network/AddressOwner;
-	public static final fun isOvertaken (Lcom/ditchoom/address/AroundVpn;Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/network/NetworkState;)Z
 }
 
 public final class com/ditchoom/transport/network/AskedAt {
@@ -80,19 +79,6 @@ public final class com/ditchoom/transport/network/BindAnswer$Refused : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/transport/network/Bindable {
-}
-
-public final class com/ditchoom/transport/network/Bindable$Not : com/ditchoom/transport/network/Bindable {
-	public fun <init> (Lcom/ditchoom/transport/network/BindingRefusal;)V
-	public final fun getReason ()Lcom/ditchoom/transport/network/BindingRefusal;
-}
-
-public final class com/ditchoom/transport/network/Bindable$To : com/ditchoom/transport/network/Bindable {
-	public fun <init> (Lcom/ditchoom/transport/NetworkPin;)V
-	public final fun getPin ()Lcom/ditchoom/transport/NetworkPin;
-}
-
 public final class com/ditchoom/transport/network/BindingPlatform : java/lang/Enum {
 	public static final field Android Lcom/ditchoom/transport/network/BindingPlatform;
 	public static final field Apple Lcom/ditchoom/transport/network/BindingPlatform;
@@ -105,17 +91,6 @@ public final class com/ditchoom/transport/network/BindingPlatform : java/lang/En
 
 public final class com/ditchoom/transport/network/BindingPlatform_jvmKt {
 	public static final fun getBindingPlatform ()Lcom/ditchoom/transport/network/BindingPlatform;
-}
-
-public final class com/ditchoom/transport/network/BindingRefusal : java/lang/Enum {
-	public static final field HandleOutOfRange Lcom/ditchoom/transport/network/BindingRefusal;
-	public static final field KindNotBindable Lcom/ditchoom/transport/network/BindingRefusal;
-	public static final field KindOnlyCannotPin Lcom/ditchoom/transport/network/BindingRefusal;
-	public static final field PlatformCannotPin Lcom/ditchoom/transport/network/BindingRefusal;
-	public static final field Unidentified Lcom/ditchoom/transport/network/BindingRefusal;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/network/BindingRefusal;
-	public static fun values ()[Lcom/ditchoom/transport/network/BindingRefusal;
 }
 
 public final class com/ditchoom/transport/network/CarryingEnd {
@@ -287,10 +262,6 @@ public final class com/ditchoom/transport/network/IntoVpnKt {
 
 public final class com/ditchoom/transport/network/Network : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/transport/network/Network;
-}
-
-public final class com/ditchoom/transport/network/NetworkBindingsKt {
-	public static final fun pin (Lcom/ditchoom/network/NetworkId;)Lcom/ditchoom/transport/network/Bindable;
 }
 
 public final class com/ditchoom/transport/network/NetworkChanged : com/ditchoom/sansio/Fact, com/ditchoom/transport/network/NetworkObserved {

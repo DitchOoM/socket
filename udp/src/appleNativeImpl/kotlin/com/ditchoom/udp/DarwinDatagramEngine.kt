@@ -1,20 +1,13 @@
-@file:OptIn(
-    InternalIoApi::class,
-    InternalSocketApi::class,
-    InternalDatagramLoopApi::class,
-    ExperimentalSansIoApi::class,
-)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.InternalSocketApi
 import platform.posix.F_GETFD
 import platform.posix.fcntl
 

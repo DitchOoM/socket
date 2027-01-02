@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.tcp.natives.InternalTcpNatApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.tcp.natives.InternalTcpNatApi::class)
 
 package com.ditchoom.tcp
 

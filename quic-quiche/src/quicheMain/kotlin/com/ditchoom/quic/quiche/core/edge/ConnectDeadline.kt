@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.quiche.HandshakeBudget
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -14,7 +13,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  * A connect's one deadline, set at its entry from its timeout: name resolution, the wait for the setup lane, the socket's
  * open, the handshake and the server's check each read what is left of it, and none keeps a timer of its own.
  */
-@OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 internal class ConnectDeadline private constructor(
     private val timeout: Duration,
     private val started: Nanos,

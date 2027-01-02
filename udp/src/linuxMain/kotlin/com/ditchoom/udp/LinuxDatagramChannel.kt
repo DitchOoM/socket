@@ -1,8 +1,4 @@
-@file:OptIn(
-    kotlinx.coroutines.DelicateCoroutinesApi::class,
-    kotlinx.cinterop.ExperimentalForeignApi::class,
-    com.ditchoom.io.InternalIoApi::class,
-)
+@file:OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.cinterop.ExperimentalForeignApi::class, InternalIoApi::class)
 
 package com.ditchoom.udp
 
@@ -18,6 +14,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler

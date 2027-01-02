@@ -1,13 +1,11 @@
-@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class, InternalIoApi::class, InternalQuicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.within
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
 import com.ditchoom.quic.QuicSessionCacheFailed
 import com.ditchoom.quic.SessionCacheCall

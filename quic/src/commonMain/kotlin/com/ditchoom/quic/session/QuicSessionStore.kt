@@ -5,7 +5,6 @@ package com.ditchoom.quic.session
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.InternalQuicApi
@@ -155,7 +154,6 @@ class QuicSessionKey private constructor(
  * server issued for less than [MAX_AGE] is not offered after its own lifetime either: TLS checks it before offering.
  * [timeSource] measures a ticket's age.
  */
-@OptIn(InternalIoApi::class)
 class QuicSessionMemory(
     private val timeSource: TimeSource,
 ) : QuicSessionCache {

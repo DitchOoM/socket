@@ -1,9 +1,6 @@
-@file:OptIn(InternalQuicApi::class)
-
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.SocketOpenRefused
 
 /**

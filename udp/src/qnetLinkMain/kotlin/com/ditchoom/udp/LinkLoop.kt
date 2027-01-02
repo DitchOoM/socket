@@ -1,11 +1,10 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.GaugeTicket
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoops
 import com.ditchoom.io.LookClock
 import com.ditchoom.io.datagram.Arrived

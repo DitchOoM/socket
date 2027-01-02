@@ -1,5 +1,3 @@
-@file:OptIn(InternalQnetApi::class)
-
 package com.ditchoom.udp.natives
 
 /**

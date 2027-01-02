@@ -132,6 +132,29 @@ internal class SendBatch(
         if (length >= TAG_BYTES) storage.putLong(from * limits.maxDatagramSize + length - TAG_BYTES, tag)
     }
 
+    /**
+     * The [from]th pending datagram takes the place of the [to]th, before it, which is gone: how the datagrams a batch still holds close up
+     * once some between them left.
+     */
+    fun moveUp(
+        from: Int,
+        to: Int,
+    ) {
+        if (from == to) return
+        storage.copyFrom(storage, offsetOf(from), offsetOf(to), lengthOf(from))
+        lengths[taken + to] = lengths[taken + from]
+        written[taken + to] = written[taken + from]
+        targets[taken + to] = targets[taken + from]
+        sockets[taken + to] = sockets[taken + from]
+        offers[taken + to] = offers[taken + from]
+    }
+
+    /** Only the first [count] pending datagrams are left: those after them are gone. */
+    fun keepFirst(count: Int) {
+        committed = taken + count
+        took(0)
+    }
+
     /** The socket the [n]th datagram not yet taken leaves from. */
     fun socketOf(n: Int): SocketTicket = SocketTicket(sockets[taken + n])
 

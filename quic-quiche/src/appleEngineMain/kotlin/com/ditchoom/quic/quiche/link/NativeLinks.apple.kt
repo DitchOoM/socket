@@ -1,5 +1,3 @@
-@file:OptIn(InternalDatagramLoopApi::class)
-
 package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.io.datagram.LinkWaits
@@ -8,7 +6,6 @@ import com.ditchoom.io.loop.socketRefOf
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.DarwinDatagramEngine
-import com.ditchoom.udp.InternalDatagramLoopApi
 
 /**
  * Apple: a client's connected socket is a Network.framework connection and a server's any-peer socket a POSIX socket, both opened by

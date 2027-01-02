@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
@@ -81,7 +80,6 @@ internal fun StackSocket.local(): PeerKey =
         is StackSocket.Lent -> local
     }
 
-@OptIn(InternalIoApi::class)
 internal fun StackSocket.granted(): Granted =
     when (this) {
         is StackSocket.Linked ->
@@ -104,7 +102,6 @@ internal fun StackSocket.close() {
 }
 
 /** When the loop reads this socket: when its poller says so, or every pass for one that calls back or reports by completion. */
-@OptIn(InternalIoApi::class)
 internal fun StackSocket.readiness(): Readiness =
     when (this) {
         is StackSocket.Linked ->

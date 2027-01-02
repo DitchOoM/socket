@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 
 /**
  * How many of our decoder's insertions the peer's encoder has been told of, by either instruction that tells it
@@ -12,8 +11,7 @@ import com.ditchoom.http.InternalHttpApi
  * Counts what was sent, in the order it was sent: one caller at a time, from before an instruction's send to after it.
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public class QpackAcknowledgments {
+internal class QpackAcknowledgments {
     private var told = InsertCount.ZERO
 
     /** The instruction that tells the peer of every insertion up to [inserted]; null when it knows (an increment of zero is an error, §4.4.3). */

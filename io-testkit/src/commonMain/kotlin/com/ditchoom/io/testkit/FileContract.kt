@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalIoApi::class)
 
 package com.ditchoom.io.testkit
 
@@ -44,7 +44,6 @@ import com.ditchoom.file.writer
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.Extent
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copy
 import com.ditchoom.io.queue
 import com.ditchoom.io.read

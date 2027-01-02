@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -17,7 +17,6 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
-import com.ditchoom.transport.InternalSocketApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

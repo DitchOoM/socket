@@ -158,3 +158,4 @@ multipath/0213-multipath-last-id.patch	-	KEEP		cargo test -p quiche --lib: socke
 multipath/0214-multipath-answers.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::carry_tests; MultipathCallsTestSuite; multipath/same-packets.sh
 multipath/0215-multipath-room-again.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::close_tests, socket_multipath::move_tests; CoreMultipathVirtualTests; multipath/same-packets.sh
 multipath/0216-multipath-own-acknowledgement.patch	-	KEEP		cargo test -p quiche --lib: socket_multipath::carry_tests, socket_multipath::any_order_tests; multipath/same-packets.sh
+multipath/0217-path-answers-ffi.patch	-	KEEP		QuichePatchPathAnswersTests; VendoredQuicheHeaderSyncTest

@@ -1,8 +1,7 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramSlots
 import com.ditchoom.io.datagram.HostOptions

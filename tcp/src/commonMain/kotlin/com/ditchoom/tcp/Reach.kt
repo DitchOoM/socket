@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -118,7 +118,7 @@ internal fun TcpConfig.allocateServer(reach: Reach): PlatformTcpListener =
  * [config] as a connect or bind through [reach] tells its facts and keeps its time: a simulated network shows everything and
  * gives its clocks and its dispatcher, a real one keeps what [config] chose.
  */
-@OptIn(ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 internal fun disclosedThrough(
     reach: Reach,
     config: TransportConfig,

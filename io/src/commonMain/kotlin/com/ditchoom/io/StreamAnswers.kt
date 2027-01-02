@@ -60,15 +60,15 @@ object UnnamedFailures {
 @InternalIoApi
 fun readFailed(failure: Failure): ReadAtLeastFailed = if (failure is ReadAtLeastFailed) failure else UnnamedFailures.lost("read", failure)
 
-@InternalIoApi
-fun readFramedFailed(failure: Failure): ReadFailed =
+@PublishedApi
+internal fun readFramedFailed(failure: Failure): ReadFailed =
     if (failure is ReadFailed) failure else UnnamedFailures.lost("read with a decoder", failure)
 
 @InternalIoApi
 fun transferFailed(failure: Failure): TransferFailed = if (failure is TransferFailed) failure else UnnamedFailures.lost("transfer", failure)
 
-@InternalIoApi
-fun sendFailed(failure: Failure): SendFailed = if (failure is SendFailed) failure else UnnamedFailures.lost("write", failure)
+@PublishedApi
+internal fun sendFailed(failure: Failure): SendFailed = if (failure is SendFailed) failure else UnnamedFailures.lost("write", failure)
 
 @InternalIoApi
 fun writeFailed(failure: Failure): WriteFailed = if (failure is WriteFailed) failure else UnnamedFailures.lost("write", failure)
@@ -77,11 +77,12 @@ fun writeFailed(failure: Failure): WriteFailed = if (failure is WriteFailed) fai
 fun closeWriteFailed(failure: Failure): CloseWriteFailed =
     if (failure is CloseWriteFailed) failure else UnnamedFailures.lost("closeWrite", failure)
 
-@InternalIoApi
-fun trySendFailed(failure: Failure): TrySendFailed = if (failure is TrySendFailed) failure else UnnamedFailures.lost("trySend", failure)
+internal fun trySendFailed(failure: Failure): TrySendFailed =
+    if (failure is TrySendFailed) failure else UnnamedFailures.lost("trySend", failure)
 
-@InternalIoApi
-fun messageNotSent(failure: Failure): MessageNotSent = if (failure is MessageNotSent) failure else UnnamedFailures.lost("send", failure)
+@PublishedApi
+internal fun messageNotSent(failure: Failure): MessageNotSent =
+    if (failure is MessageNotSent) failure else UnnamedFailures.lost("send", failure)
 
 /**
  * [this] as a failure of a transfer: itself when it is one, and otherwise the link it ended, [End.Lost], with it as its cause. A failure of the

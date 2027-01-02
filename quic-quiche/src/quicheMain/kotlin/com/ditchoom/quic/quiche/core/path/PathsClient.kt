@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.decodePeerKey
 import com.ditchoom.sansio.SystemEntropy
@@ -144,6 +145,21 @@ internal class ClientPaths(
         val spare = machine.spare
         return if (spare !== carrying && q.addressIs(from, spare.key)) ends.of(spare).out else Outgoing.Dropped
     }
+
+    /** [each] of the local addresses this client's paths leave from, as quiche is told them, but the one on the socket [full]. */
+    inline fun eachEndBeside(
+        full: SocketTicket,
+        each: (SockAddr) -> Unit,
+    ) {
+        val carrying = machine.carrying
+        val second = machine.second
+        val spare = machine.spare
+        if (carrying.socket != full) each(sockAddrAt(carrying))
+        if (second !== carrying && second.socket != full) each(sockAddrAt(second))
+        if (spare !== carrying && spare !== second && spare.socket != full) each(sockAddrAt(spare))
+    }
+
+    fun sockAddrAt(end: PathEnd): SockAddr = peer.sockAddrOf(ends.of(end))
 
     /** Where the carrying socket sends, whichever address quiche wrote a datagram for. */
     fun fromSocket(): Outgoing.To = ends.of(machine.carrying).out

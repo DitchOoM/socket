@@ -1,8 +1,5 @@
-@file:OptIn(InternalQuicApi::class)
-
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.describe
 
 /**

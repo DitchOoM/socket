@@ -7,7 +7,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 
 /**
  * The stateful QPACK **encoder** for one connection (RFC 9204): compresses outbound field sections
@@ -55,8 +54,7 @@ import com.ditchoom.http.InternalHttpApi
  * `SETTINGS_QPACK_BLOCKED_STREAMS` (0 ⇒ the encoder stays strictly non-blocking).
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public class QpackEncoder(
+internal class QpackEncoder(
     peerMaxCapacity: ByteCount,
     private val peerMaxBlockedStreams: Long,
 ) {
@@ -583,7 +581,6 @@ public class QpackEncoder(
 
 /** A field section [QpackEncoder.encodeSection] made: [payload] is its HEADERS frame's, the caller's to free. */
 @ExperimentalHttpApi
-@InternalHttpApi
 public class QpackEncodedSection internal constructor(
     public val payload: ReadBuffer,
     internal val streamId: Http3StreamId,

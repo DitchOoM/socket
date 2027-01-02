@@ -1,5 +1,3 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Backlog
@@ -20,7 +18,6 @@ import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.HandshakesTurnedAway
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
@@ -37,7 +34,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-@OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 internal class NodeTcpListener(
     private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,

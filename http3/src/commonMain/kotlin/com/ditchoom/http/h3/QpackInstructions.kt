@@ -53,8 +53,7 @@ public sealed interface QpackEncoderInstruction {
  * §4.4): it tells the encoder which entries are safely referenceable / no longer needed.
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public sealed interface QpackDecoderInstruction {
+internal sealed interface QpackDecoderInstruction {
     /** Section Acknowledgment (§4.4.1): `1` + 7-bit stream id — a field section on that stream decoded. */
     @Value
     public class SectionAck(
@@ -81,8 +80,7 @@ public sealed interface QpackDecoderInstruction {
 
 /** Byte format for [QpackEncoderInstruction] (RFC 9204 §4.3). */
 @ExperimentalHttpApi
-@InternalHttpApi
-public object QpackEncoderInstructionCodec {
+internal object QpackEncoderInstructionCodec {
     private const val INSERT_NAME_REF = 0x80 // 1.......
     private const val INSERT_NAME_REF_STATIC = 0x40 // 1 T (T=1 static)
     private const val INSERT_LITERAL_NAME = 0x40 // 01......
@@ -192,8 +190,7 @@ public object QpackEncoderInstructionCodec {
 
 /** Byte format for [QpackDecoderInstruction] (RFC 9204 §4.4). */
 @ExperimentalHttpApi
-@InternalHttpApi
-public object QpackDecoderInstructionCodec {
+internal object QpackDecoderInstructionCodec {
     private const val SECTION_ACK = 0x80 // 1.......
     private const val STREAM_CANCELLATION = 0x40 // 01......
     // Insert Count Increment is 00...... (no flag bits set above the 6-bit prefix).
@@ -246,8 +243,7 @@ public object QpackDecoderInstructionCodec {
 
 /** A QPACK encoder-stream instruction (RFC 9204 §4.3) written where the QUIC stream encodes it, its exact size first. */
 @ExperimentalHttpApi
-@InternalHttpApi
-public object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction> {
+internal object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction> {
     override fun encode(
         buffer: WriteBuffer,
         value: QpackEncoderInstruction,
@@ -275,8 +271,7 @@ public object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction> 
 
 /** A QPACK decoder-stream instruction (RFC 9204 §4.4) written where the QUIC stream encodes it, its exact size first. */
 @ExperimentalHttpApi
-@InternalHttpApi
-public object QpackDecoderInstructionEncoder : Encoder<QpackDecoderInstruction> {
+internal object QpackDecoderInstructionEncoder : Encoder<QpackDecoderInstruction> {
     override fun encode(
         buffer: WriteBuffer,
         value: QpackDecoderInstruction,

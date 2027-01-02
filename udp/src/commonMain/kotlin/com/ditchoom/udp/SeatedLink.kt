@@ -1,8 +1,4 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.udp
-
-import com.ditchoom.io.InternalIoApi
 
 /**
  * A link whose socket a loop's poller watches, as the loop knows it: the loop is one of the link's parties while it watches, so a close from

@@ -2,7 +2,6 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
 import com.ditchoom.sansio.EngineApi
@@ -54,7 +53,6 @@ import kotlin.time.Duration.Companion.seconds
  * net.shutdown(Shutdown.Graceful(5.seconds))               // Clean, or Incomplete with what did not arrive
  * ```
  */
-@OptIn(InternalSocketApi::class, InternalIoApi::class)
 class ConnectionScope private constructor(
     given: TransportConfig,
     /** What a throw in a block or handler opened here cuts, unless the open says otherwise. */
@@ -559,7 +557,6 @@ suspend fun <R> ConnectionScope.connectionScope(
     block: suspend ConnectionScope.() -> R,
 ): R {
     contract { callsInPlace(block, InvocationKind.EXACTLY_ONCE) }
-    @OptIn(InternalSocketApi::class)
     val child = group(config, onThrow)
     return child.runBlock(whenCancelled, block)
 }

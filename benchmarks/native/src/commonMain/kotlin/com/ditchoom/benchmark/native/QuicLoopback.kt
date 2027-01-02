@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, EngineApi::class, InternalIoApi::class, com.ditchoom.io.ExperimentalIoApi::class)
+@file:OptIn(EngineApi::class, com.ditchoom.io.ExperimentalIoApi::class)
 
 package com.ditchoom.benchmark.native
 
@@ -8,7 +8,6 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.bytes
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.receiveEach
@@ -42,7 +41,6 @@ import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.write
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.testkit.fixtures.pemIdentity
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.coroutines.CompletableDeferred

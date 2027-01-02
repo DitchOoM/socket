@@ -1,5 +1,3 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
@@ -8,7 +6,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ByteLink
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites

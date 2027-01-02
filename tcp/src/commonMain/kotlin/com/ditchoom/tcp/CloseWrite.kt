@@ -1,10 +1,7 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.tcp
 
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.transferFailed
@@ -17,7 +14,6 @@ import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.linkEnd
 import kotlinx.coroutines.CancellationException
@@ -31,7 +27,6 @@ import kotlin.time.Duration
  * that was cancelled with a part out goes on from a copy in the engine's own queue ([writesLeft]). A connection this side closed answers
  * `End.WeClosed`; any other I/O failure ends as a write's does ([linkEnd]); a cancellation is not an outcome.
  */
-@OptIn(InternalIoApi::class)
 internal suspend inline fun TcpConnection.endingOurDirection(
     writesLeft: () -> Unit,
     block: () -> Unit,
@@ -53,7 +48,6 @@ internal suspend inline fun TcpConnection.endingOurDirection(
 }
 
 /** The end of this link's plain writes, for `closeWrite`: once the ones before are over it takes no more, so the FIN follows whole messages only. */
-@OptIn(InternalIoApi::class)
 internal suspend fun PackingWriter.endWrites() = endAfterWrites(TransportException(ClosedFault.WriteFinished))
 
 /**
@@ -61,7 +55,7 @@ internal suspend fun PackingWriter.endWrites() = endAfterWrites(TransportExcepti
  * out whole. One that is not within [limit] (the goodbye's, on [clock]), or whose wait is cancelled, is cut: [cut] resets the connection,
  * since a FIN would tell the peer that the part is all.
  */
-@OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 internal suspend fun PackingWriter.finishWithin(
     limit: Duration,
     clock: Clock,
@@ -80,7 +74,6 @@ internal suspend fun PackingWriter.finishWithin(
  * What a throw from the half-close came to. A closed connection is ours ([End.WeClosed]) only when this side closed it: one the
  * reads already saw lost (platforms close it themselves then) ended with the peer's reset, which is what is answered.
  */
-@OptIn(InternalIoApi::class)
 internal fun TcpConnection.closeWriteEnd(e: Throwable): End =
     if (e is TransportException && e.failure is ClosedFault) {
         when (val lost = lossSeenByReads()) {
@@ -91,7 +84,6 @@ internal fun TcpConnection.closeWriteEnd(e: Throwable): End =
         linkEnd(e)
     }
 
-@OptIn(InternalIoApi::class)
 private fun TcpConnection.lossSeenByReads(): LinkLoss {
     val reads = scopedReads
     return if (reads is ChunkedReads) reads.lossSeen() else LinkLoss.NotSeen

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalContracts::class, InternalIoApi::class)
+@file:OptIn(ExperimentalContracts::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.io

@@ -1,9 +1,9 @@
 @file:OptIn(
     ExperimentalForeignApi::class,
-    InternalIoApi::class,
-    InternalSocketApi::class,
     ExperimentalSansIoApi::class,
     InternalBufferApi::class,
+    InternalIoApi::class,
+    InternalSocketApi::class,
 )
 
 package com.ditchoom.tcp

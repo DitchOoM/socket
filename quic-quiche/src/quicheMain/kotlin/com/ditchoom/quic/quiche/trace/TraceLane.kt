@@ -1,9 +1,8 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.conn.ArenaRead
 import com.ditchoom.quic.quiche.core.conn.FlightArena

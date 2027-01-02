@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -13,7 +13,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.MonotonicClock
@@ -122,8 +121,7 @@ class MemoryLink(
 
     private val reads = Reads()
 
-    @InternalSocketApi
-    val linkReads = TcpReads(reads, Leases, maxFrameBytes, clock, memory)
+    internal val linkReads = TcpReads(reads, Leases, maxFrameBytes, clock, memory)
 
     val scopedReads: ScopedReads get() = linkReads
     private val writes = Writes()

@@ -389,6 +389,17 @@ JNIEXPORT jint JNICALL JNI_FN(nConnSend)(
         (quiche_send_info *)(uintptr_t)send_info);
 }
 
+JNIEXPORT jint JNICALL JNI_FN(nConnSendFrom)(
+    JNIEnv *env, jclass cls, jlong conn, jlong buf, jint buf_len, jlong from_addr, jint from_len, jlong send_info) {
+    /* Only the path that leaves from from_addr, to any address of the peer's. */
+    return (jint)quiche_conn_send_on_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (uint8_t *)(uintptr_t)buf, (size_t)buf_len,
+        (const struct sockaddr *)(uintptr_t)from_addr, (socklen_t)from_len,
+        NULL, 0,
+        (quiche_send_info *)(uintptr_t)send_info);
+}
+
 JNIEXPORT jlong JNICALL JNI_FN(nConnStreamRecv)(
     JNIEnv *env, jclass cls, jlong conn, jlong stream_id, jlong buf, jint buf_len, jlong error_out) {
     bool fin = false;
@@ -969,6 +980,10 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnProbeNow)(JNIEnv *env, jclass cls, jlong con
     /* Queues the PTO's probes for the next send(), past the congestion window (patched-in export).
        Returns 0 on success or a negative quiche error code. */
     return (jlong)quiche_conn_probe_now((quiche_conn *)(uintptr_t)conn);
+}
+
+JNIEXPORT jlong JNICALL JNI_FN(nConnPathAnswers)(JNIEnv *env, jclass cls, jlong conn, jint which) {
+    return (jlong)quiche_conn_path_answers((const quiche_conn *)(uintptr_t)conn, (uint32_t)which);
 }
 
 JNIEXPORT jlong JNICALL JNI_FN(nConnRequeuePath)(

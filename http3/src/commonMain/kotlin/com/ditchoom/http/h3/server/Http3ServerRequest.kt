@@ -14,7 +14,6 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.ReceivedSection
 import com.ditchoom.http.server.ServerRequest
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReceiveStream
 import com.ditchoom.outcome.End
 import kotlin.time.Duration
@@ -27,7 +26,6 @@ import kotlin.time.Duration
  * Backed by the request stream's [Http3StreamReader]: the bytes a [body] read lends are the reader's and valid only while its block
  * runs. The server framework releases the reader when the exchange completes.
  */
-@OptIn(InternalIoApi::class)
 internal class Http3ServerRequest(
     override val head: RequestHead,
     val scheme: Scheme,

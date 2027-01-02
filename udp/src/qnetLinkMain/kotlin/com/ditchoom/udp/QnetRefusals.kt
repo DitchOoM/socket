@@ -1,9 +1,6 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.pinRefusalOf
 

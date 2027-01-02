@@ -10,7 +10,6 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamCode
 import com.ditchoom.io.message.asStream
 import com.ditchoom.io.message.send
@@ -174,7 +173,6 @@ abstract class MessageStreamContract<K, C : StreamCode>(
             assertEquals(code.end, reset.code)
         }
 
-    @OptIn(InternalIoApi::class)
     @Test
     @JupiterTest
     fun theSendingDirectionSaysItIsOverOnceHoweverItEnds() =

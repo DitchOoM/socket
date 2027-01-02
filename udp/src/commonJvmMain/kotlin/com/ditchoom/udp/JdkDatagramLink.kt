@@ -5,7 +5,6 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ChannelWait
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
@@ -56,8 +55,6 @@ import java.nio.channels.UnsupportedAddressTypeException
  * A datagram of the peer the last one came from makes nothing. One of another peer makes the JDK's own sender address and the copy of its
  * bytes the JDK gives out; the address is handed on as bits, so what a datagram costs does not depend on how many peers a link hears.
  */
-@InternalDatagramLoopApi
-@OptIn(InternalIoApi::class)
 internal class JdkDatagramLink(
     initial: DatagramChannel,
     /** Closes the channel it is given and opens its replacement on the same address; it may throw [IOException]. */

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.chunk
 
@@ -110,7 +110,6 @@ enum class EarlyRuns {
  *
  * Shared state is under [lock], a spin lock held for a few instructions plus one encode.
  */
-@InternalIoApi
 internal class PendingRuns(
     private val factory: BufferFactory,
     private val budget: SendBudget,

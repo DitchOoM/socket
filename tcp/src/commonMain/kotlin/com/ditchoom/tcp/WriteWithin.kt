@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.BudgetElapsedCancellation
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.PackingWriter

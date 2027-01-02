@@ -1,5 +1,3 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory

@@ -1,7 +1,8 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, InternalIoApi::class)
 
 package com.ditchoom.io.loop.uring
 
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.LoopRecorder
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.io.loop.uring.linux.*

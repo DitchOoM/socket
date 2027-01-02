@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.datagram.DatagramNegotiation
@@ -58,7 +57,6 @@ import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
@@ -129,7 +127,6 @@ internal class CoreQuicConnection(
 
     override fun isBesideVpn(): Boolean = core.edge.watch.isBesideVpn()
 
-    @OptIn(InternalSocketApi::class)
     override fun observe(
         watch: Watch.On,
         at: Where.Link,

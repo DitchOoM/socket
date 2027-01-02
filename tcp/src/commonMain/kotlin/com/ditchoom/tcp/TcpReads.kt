@@ -1,8 +1,4 @@
-@file:OptIn(
-    InternalSocketApi::class,
-    ExperimentalSansIoApi::class,
-    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
-)
+@file:OptIn(ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
 package com.ditchoom.tcp
 
@@ -24,7 +20,6 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.PassNumber
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.tell
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkCounted
 import com.ditchoom.transport.LinkWatch
 import com.ditchoom.transport.SocketReads
@@ -36,8 +31,7 @@ import kotlin.time.Duration
  * The [SocketReads] of a TCP connection: what the shared socket reads know of a link, and what only TCP has: the unsent limit
  * the connection keeps in the kernel's send queue, the owner it is taken onto, and the counters [TcpConnection.stats] reads.
  */
-@InternalSocketApi
-open class TcpReads(
+internal open class TcpReads(
     source: ChunkReads,
     leases: LeaseTable = Leases,
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,

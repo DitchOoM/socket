@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.observe.traced
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.RefusalNews
 import com.ditchoom.quic.quiche.core.sched.ServeStay
+import com.ditchoom.quic.quiche.core.udp.CarryingRoom
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -178,10 +179,14 @@ internal fun Route.deliver(
 /** Whether an endpoint is still on its loop after a serve. */
 internal enum class Stay { Stays, Left }
 
-/** Serves the route's connections into [out]; the loop stays inside each until [sent]. */
-internal fun Route.turn(out: SendBatch): Collected =
+/** Serves the route's connections into [out], a client's that waits for [room] into [beside]; the loop stays inside each until [sent]. */
+internal fun Route.turn(
+    out: SendBatch,
+    beside: SendBatch,
+    room: CarryingRoom,
+): Collected =
     when (this) {
-        is Route.Fixed -> conn.turn(out)
+        is Route.Fixed -> conn.turn(out, beside, room)
         is Route.Demux -> demux.turn(out)
     }
 
@@ -209,32 +214,59 @@ internal fun Route.sent(): Collected =
     }
 
 /**
- * Serves the route into [send] and hands it to [flush] until nothing more waits. The loop leaves the route's connections
- * only once [send] is empty, every datagram sent or dropped: datagrams a full socket refused keep them the loop's, and a
+ * Serves the route into [out]'s batch and hands it to [flush] until nothing more waits. The loop leaves the route's connections
+ * only once that batch is empty, every datagram sent or dropped: datagrams a full socket refused keep them the loop's, and a
  * caller arriving meanwhile leaves its work for the loop, which sends them first once the socket is writable.
+ *
+ * While datagrams of a client wait for its carrying socket, as [room] says, each serve collects what leaves from its other sockets alone, which
+ * [flushBeside] sends at once: what quiche has for the full one stays with quiche. What waits goes by [drop] once it was overtaken
+ * ([Collected.Overtaken]).
  *
  * Work that keeps coming keeps the loop no longer than its bound ([ServeStay]): the loop's other connections have their turn, and the
  * route the next pass, which [port] is told of. The loop stays inside meanwhile, so nobody enters ahead of it.
  */
 internal inline fun Route.serveAndSend(
-    send: SendBatch,
+    out: Outbox,
     port: LoopPort<LoopWork, ConnEnd>,
-    flush: () -> Unit,
+    room: (waiting: SendBatch) -> CarryingRoom,
+    flush: (SendBatch) -> Unit,
+    flushBeside: (SendBatch) -> Unit,
+    drop: (SendBatch) -> Unit,
 ) {
+    val send = out.batch()
     var served = 0
     var began = Nanos(0L)
     while (true) {
-        val collected = turn(send)
+        val found = room(send)
+        val waited = if (found == CarryingRoom.Open) 0 else send.pending
+        val beside = if (found == CarryingRoom.Open) send else out.beside()
+        val collected = turn(send, beside, found)
         // The readings the serves made: a second serve is common (an ACK that waited for the pass's reply), and costs no reading more.
         val at = turnedAt()
         if (served++ == 0) began = at
         val held = send.pending
-        if (held > 0) flush()
+        // What waited was offered before this serve: it is offered again only with something behind it.
+        if (held > waited) flush(send)
+        if (beside !== send && beside.pending > 0) flushBeside(beside)
         handedOver(held, send.pending)
-        if (send.pending > 0) return
-        // Only now may a caller enter and send: what the loop wrote is on the wire ahead of it.
-        val left = sent()
-        if (collected != Collected.MoreWaiting && left != Collected.MoreWaiting) return
+        when {
+            collected == Collected.HeldBack -> return
+            collected == Collected.Overtaken -> {
+                drop(send)
+                // Lanes still on their way to the loop hold it back until the pass they bring.
+                if (room(send) != CarryingRoom.Open) return
+            }
+            send.pending > 0 -> {
+                if (this is Route.Demux || collected != Collected.MoreWaiting) return
+                // What quiche has for other sockets, and its timer, are still to be asked: a batch that filled, or an ACK put off, kept them waiting.
+                out.served()
+            }
+            else -> {
+                // Only now may a caller enter and send: what the loop wrote is on the wire ahead of it.
+                val left = sent()
+                if (collected != Collected.MoreWaiting && left != Collected.MoreWaiting) return
+            }
+        }
         if (ServeStay.after(served, began, at) == ServeStay.Leaves) return port.poke()
     }
 }

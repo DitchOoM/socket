@@ -141,7 +141,6 @@ sealed class Spin(
  *
  * Allocation-free per message once warm.
  */
-@OptIn(InternalIoApi::class)
 internal class DriverLane(
     private val machine: Machine,
     private val link: ByteLink,

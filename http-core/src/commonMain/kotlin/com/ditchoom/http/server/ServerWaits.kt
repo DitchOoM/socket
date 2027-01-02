@@ -1,9 +1,6 @@
-@file:OptIn(InternalHttpApi::class)
-
 package com.ditchoom.http.server
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.positiveWait
 import com.ditchoom.io.Deadline
 import kotlin.time.Duration

@@ -26,7 +26,6 @@ import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldNotAllowed
 import com.ditchoom.http.HeadTooLarge
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.LaneStart
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NamedFields
@@ -142,7 +141,6 @@ import kotlin.concurrent.atomics.AtomicReference
  * The caller's cancellation is the scope's: an exchange whose coroutine is cancelled resets its stream with `H3_REQUEST_CANCELLED`
  * and ends with `End.WeReset`.
  */
-@InternalHttpApi
 internal class Http3Lane(
     private val connection: Http3Connection,
     private val scope: CoroutineScope,

@@ -233,6 +233,15 @@ internal object JniQuicheApi : QuicheApi {
         sendInfo: QuicheSendInfo,
     ): Int = nConnSend(conn.handle, buf, bufLen, sendInfo.handle)
 
+    override fun connSendFrom(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+        fromAddr: Long,
+        fromLen: Int,
+        sendInfo: QuicheSendInfo,
+    ): Int = nConnSendFrom(conn.handle, buf, bufLen, fromAddr, fromLen, sendInfo.handle)
+
     override fun connStreamRecv(
         conn: QuicheConn,
         streamId: QuicStreamId,
@@ -696,6 +705,11 @@ internal object JniQuicheApi : QuicheApi {
     override fun connSendAckEliciting(conn: QuicheConn): Int = nConnSendAckEliciting(conn.handle).toInt()
 
     override fun connProbeNow(conn: QuicheConn): Int = nConnProbeNow(conn.handle).toInt()
+
+    override fun connPathAnswers(
+        conn: QuicheConn,
+        which: Int,
+    ): Long = nConnPathAnswers(conn.handle, which)
 
     override fun connRequeuePath(
         conn: QuicheConn,
@@ -1318,6 +1332,17 @@ internal object JniQuicheApi : QuicheApi {
 
     @FastNative
     @JvmStatic
+    private external fun nConnSendFrom(
+        conn: Long,
+        buf: Long,
+        bufLen: Int,
+        fromAddr: Long,
+        fromLen: Int,
+        sendInfo: Long,
+    ): Int
+
+    @FastNative
+    @JvmStatic
     private external fun nConnStreamRecv(
         conn: Long,
         streamId: Long,
@@ -1580,6 +1605,11 @@ internal object JniQuicheApi : QuicheApi {
     @JvmStatic private external fun nConnProbeNow(conn: Long): Long
 
     @JvmStatic private external fun nConnActivePathProbes(conn: Long): Long
+
+    @JvmStatic private external fun nConnPathAnswers(
+        conn: Long,
+        which: Int,
+    ): Long
 
     @JvmStatic private external fun nConnRequeuePath(
         conn: Long,

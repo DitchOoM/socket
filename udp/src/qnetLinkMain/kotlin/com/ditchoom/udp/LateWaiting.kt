@@ -1,8 +1,5 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
-
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue

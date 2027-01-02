@@ -117,7 +117,20 @@ internal suspend fun runBench(
         repeat(iterations) { results += iterate(bench, iterationMillis) }
         val gc = GcSummary(platform.collectionCount() - before, platform.heapBytesAfterLastCollection(), platform.cpuSeconds() - cpuBefore)
         val alloc =
-            if (allocation) platform.countAllocation(if (bench.kind == Bench.Kind.Latency) bench.allocationOps else ALLOCATION_BULK_OPS, 8) { bench.op() } else null
+            if (allocation) {
+                platform.countAllocation(
+                    if (bench.kind ==
+                        Bench.Kind.Latency
+                    ) {
+                        bench.allocationOps
+                    } else {
+                        ALLOCATION_BULK_OPS
+                    },
+                    8,
+                ) { bench.op() }
+            } else {
+                null
+            }
         return json(bench, platform, warmupMillis, iterationMillis, results, gc, alloc)
     } finally {
         bench.tearDown()
@@ -187,13 +200,25 @@ private fun json(
             append(",\"beside_mib_s\":").append(it.besideMibPerSecond)
             append(",\"units_per_s\":").append(it.unitsPerSecond).append('}')
         }
-        append("],\"gc\":{\"collections\":").append(gc.collections).append(",\"heap_bytes_after_last\":").append(gc.heapBytesAfterLast).append(",\"cpu_s\":").append(gc.cpuSeconds).append('}')
+        append(
+            "],\"gc\":{\"collections\":",
+        ).append(
+            gc.collections,
+        ).append(",\"heap_bytes_after_last\":")
+            .append(gc.heapBytesAfterLast)
+            .append(",\"cpu_s\":")
+            .append(gc.cpuSeconds)
+            .append('}')
         if (alloc != null) {
             append(",\"alloc\":{\"objects_per_op_min\":").append(if (alloc.objectsMin.isNaN()) "null" else alloc.objectsMin.toString())
             append(",\"objects_per_op_median\":").append(if (alloc.objectsMedian.isNaN()) "null" else alloc.objectsMedian.toString())
             append(",\"objects_per_op_max\":").append(if (alloc.objectsMax.isNaN()) "null" else alloc.objectsMax.toString())
             if (alloc.bytesMedian != null) append(",\"bytes_per_op_median\":").append(alloc.bytesMedian)
-            append(",\"rounds\":").append(alloc.rounds).append(",\"interrupted\":").append(alloc.interrupted).append('}')
+            append(",\"rounds\":")
+                .append(alloc.rounds)
+                .append(",\"interrupted\":")
+                .append(alloc.interrupted)
+                .append('}')
         }
         append('}')
     }

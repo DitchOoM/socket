@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalDatagramApi::class)
 
 package com.ditchoom.testsuite.udptoxi
 
@@ -37,7 +37,6 @@ import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.asWriteException
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

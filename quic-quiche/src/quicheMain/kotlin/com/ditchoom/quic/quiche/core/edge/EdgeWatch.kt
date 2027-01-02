@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -22,7 +22,6 @@ import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.BufferSeat
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkTotals
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

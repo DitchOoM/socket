@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.io.Begins
@@ -35,7 +37,7 @@ import kotlin.concurrent.AtomicReference
  * No thread waits and a connection holds no memory for it: every drain receives into the one [DropSink]. A receive in flight is
  * cancelled and its completion awaited before [onEnded] runs, so the kernel never writes into memory after it is freed.
  */
-@OptIn(ExperimentalForeignApi::class, InternalIoApi::class)
+@OptIn(ExperimentalForeignApi::class)
 internal class CloseDrain(
     private val fd: Int,
     /** The moment the drain ends at the latest, whatever the peer still sends: fixed by the close, the same for every receive. */

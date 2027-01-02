@@ -1,5 +1,5 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.udp
 
@@ -10,7 +10,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
 import com.ditchoom.io.datagram.DatagramHandler

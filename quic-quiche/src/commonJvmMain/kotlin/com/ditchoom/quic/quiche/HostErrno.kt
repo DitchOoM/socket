@@ -1,8 +1,5 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
 
 /**
@@ -12,5 +9,4 @@ import com.ditchoom.io.JdkErrnoTable
 internal expect fun hostErrnoTable(): JdkErrnoTable
 
 /** Builds the table [hostErrnoTable] reads, where there is one to build: before a socket is opened, never where a failure is mapped. */
-@OptIn(com.ditchoom.io.InternalIoApi::class)
 internal expect fun prepareHostErrnoTable(on: com.ditchoom.io.OffCaller): Boolean

@@ -211,8 +211,7 @@ public object FieldRules {
  * Throws what [FieldList.add] throws for a field that broke the grammar: [InvalidSyntax] of name or value, at the offset
  * the verdict names. For the callers that report a bad field to their own caller as that exception.
  */
-@InternalHttpApi
-public fun FieldVerdict.requireSyntax() {
+internal fun FieldVerdict.requireSyntax() {
     when (this) {
         is FieldVerdict.NotAToken -> throw InvalidSyntax(SyntaxKind.FieldName, at)
         is FieldVerdict.NotLowerCase -> throw InvalidSyntax(SyntaxKind.FieldName, at)

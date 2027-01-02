@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicTimerLate
 import com.ditchoom.quic.quiche.core.observe.warning
 import com.ditchoom.quic.quiche.core.path.PathEvent
@@ -69,7 +68,6 @@ internal fun ConnParts.rearmEnded(
  * expiries. A deadline armed from a turn's start falls due before quiche's timer does; a replay that ran its timer
  * there would probe where this endpoint did nothing.
  */
-@OptIn(InternalQuicApi::class)
 internal fun ConnParts.expired(
     now: Nanos,
     paths: Paths,
@@ -83,6 +81,7 @@ internal fun ConnParts.expired(
             slots.ack.mustWrite()
             flight.timerFired(now)
             timer.expire()
+            egress.timerRan()
             if (flight.facts.info) {
                 when (val read = paths.read()) {
                     is PathRead.Read -> flight.facts.lossesSeen(read.lost, read.probes)

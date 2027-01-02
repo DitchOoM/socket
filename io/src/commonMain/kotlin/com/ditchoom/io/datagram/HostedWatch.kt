@@ -3,7 +3,6 @@
 package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.PassCounter
@@ -17,7 +16,6 @@ import kotlin.time.Duration.Companion.nanoseconds
  * wait, batching, route epoch) so a change is told once. Plain numbers, set in the host's own turn; nothing here allocates unless a
  * fact is made, and a host with no observer never calls the counting verbs.
  */
-@InternalIoApi
 internal class HostedWatch(
     val at: com.ditchoom.sansio.Where.Link,
     link: DatagramLink,

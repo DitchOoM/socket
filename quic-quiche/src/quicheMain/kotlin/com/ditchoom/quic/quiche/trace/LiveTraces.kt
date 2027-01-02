@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.startOwed

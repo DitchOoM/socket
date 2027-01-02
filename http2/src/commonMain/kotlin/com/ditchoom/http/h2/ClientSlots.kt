@@ -1,5 +1,4 @@
 @file:OptIn(
-    InternalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.sansio.InternalSansIoApi::class,
     com.ditchoom.buffer.InternalBufferApi::class,
@@ -12,7 +11,6 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.Method
 import com.ditchoom.http.NoExchangeOutlet

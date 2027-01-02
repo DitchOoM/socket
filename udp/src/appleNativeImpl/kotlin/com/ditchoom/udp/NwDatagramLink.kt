@@ -1,15 +1,8 @@
-@file:OptIn(
-    ExperimentalSansIoApi::class,
-    ExperimentalForeignApi::class,
-    ExperimentalAtomicApi::class,
-    InternalIoApi::class,
-    InternalDatagramLoopApi::class,
-)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EarlyRefusal

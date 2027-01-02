@@ -10,14 +10,12 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlin.time.Duration
 
 /** A link whose own [write] takes a buffer whole and orders its callers. What either function throws is the write's failure. */
-@InternalSocketApi
-class OrderedWrites(
+internal class OrderedWrites(
     /** The clock of the link's config. */
     override val clock: Clock,
     private val write: suspend (ReadBuffer, Duration) -> Unit,
@@ -54,8 +52,7 @@ class OrderedWrites(
 }
 
 /** How a link that seals its bytes writes a [Portion]: a step of the portion's for each read of its memory. */
-@InternalSocketApi
-sealed interface PortionSealing {
+internal sealed interface PortionSealing {
     data object Never : PortionSealing
 
     /** [write] writes all of a portion, or takes none of it and answers false: it is not sealing now. */
@@ -76,5 +73,5 @@ internal inline fun writeInOrder(
 }
 
 /** A link that took none of the bytes of a write within [deadline], and has not failed. */
-@InternalSocketApi
-fun notTaken(deadline: Duration) = TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, bytesTaken = 0))
+internal fun notTaken(deadline: Duration) =
+    TransportException(TransportFailure.Timeout.Write(deadline, LocalStall.Unsupported, bytesTaken = 0))

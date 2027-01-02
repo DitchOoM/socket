@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.file
@@ -6,7 +6,6 @@ package com.ditchoom.file
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
 
 package com.ditchoom.http.h2
 
@@ -10,7 +10,6 @@ import com.ditchoom.http.AuthorityRules
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ProtocolName

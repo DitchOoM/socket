@@ -390,6 +390,10 @@ class ClientMachineTests {
 
         override fun ackedBytes() = acked
 
+        override fun nextPacket() = 0L
+
+        override fun answeredTo() = 1L
+
         override fun peerTerms() = PeerTerms(PeerMigrationPermission.Permitted, Span(0L))
     }
 

@@ -1,10 +1,7 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError

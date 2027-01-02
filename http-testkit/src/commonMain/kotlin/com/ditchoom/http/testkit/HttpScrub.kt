@@ -67,7 +67,6 @@ import com.ditchoom.sansio.Origin as RecordedOrigin
 @OptIn(
     ExperimentalHttpApi::class,
     ExperimentalSansIoApi::class,
-    com.ditchoom.transport.InternalSocketApi::class,
     com.ditchoom.http.client.HttpBindingApi::class,
     kotlinx.coroutines.ExperimentalCoroutinesApi::class,
 )

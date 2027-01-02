@@ -1,4 +1,4 @@
-package com.ditchoom.tcp
+package com.ditchoom.io
 
 import android.os.Looper
 
@@ -19,7 +19,7 @@ private val mainThread: MainThread =
     }
 
 /** The main looper's thread, asked of the platform once; a reference comparison per call. */
-internal actual fun onAndroidMainThread(): Boolean =
+actual fun onAndroidMainThread(): Boolean =
     when (val main = mainThread) {
         is MainThread.Known -> Thread.currentThread() === main.thread
         MainThread.Unknown -> false

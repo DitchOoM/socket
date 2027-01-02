@@ -1,10 +1,7 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.io.datagram.PeerKey
 

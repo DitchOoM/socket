@@ -1,18 +1,14 @@
-@file:OptIn(InternalQuicApi::class, InternalSocketApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Arrival
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.BesideTheVpn
 import com.ditchoom.quic.EarlyQuicConnection
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.PeerRoom
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Tallied
 
 /** The connection of a server that accepts 0-RTT ([Serves.Early]): [core], and the two calls that hand a stream over as it arrives. */

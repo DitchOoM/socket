@@ -474,6 +474,41 @@ internal class RecordingQuicheApi(
         }
     }
 
+    override fun connPathAnswers(conn: QuicheConn, which: Int): Long {
+        tape.open(TapeOp.connPathAnswers)
+        tape.arg(conn.handle)
+        tape.arg(which.toLong())
+        var threw = true
+        try {
+            val r = inner.connPathAnswers(conn, which)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
+    override fun connSendFrom(conn: QuicheConn, buf: Long, bufLen: Int, fromAddr: Long, fromLen: Int, sendInfo: QuicheSendInfo): Int {
+        tape.open(TapeOp.connSendFrom)
+        tape.arg(conn.handle)
+        tape.arg(buf)
+        tape.arg(bufLen.toLong())
+        tape.arg(fromAddr)
+        tape.arg(fromLen.toLong())
+        tape.arg(sendInfo.handle)
+        var threw = true
+        try {
+            val r = inner.connSendFrom(conn, buf, bufLen, fromAddr, fromLen, sendInfo)
+            tape.segment(SegmentKind.OUT, 1, buf, (if (r > 0) r else 0), limit = DATAGRAM_HEAD_BYTES)
+            tape.answer(r)
+            threw = false
+            return r
+        } finally {
+            tape.close(threw)
+        }
+    }
+
     override fun connStreamRecv(conn: QuicheConn, streamId: QuicStreamId, buf: Long, bufLen: Int): StreamRecvResult {
         tape.open(TapeOp.connStreamRecv)
         tape.arg(conn.handle)

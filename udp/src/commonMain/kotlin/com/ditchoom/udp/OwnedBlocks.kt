@@ -1,8 +1,5 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.udp
 
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable

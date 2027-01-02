@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
@@ -24,7 +23,6 @@ import com.ditchoom.transport.SocketOperation
 // until it is said what it means, and a new leaf means what its parent does.
 
 /** What a system's answer to a read says. */
-@OptIn(InternalIoApi::class)
 internal sealed interface ReadSays {
     /** Word of an earlier datagram or of the path: the socket reads on. */
     class Notice(
@@ -43,7 +41,6 @@ internal sealed interface ReadSays {
 }
 
 /** This answer to a read. */
-@OptIn(InternalIoApi::class)
 internal fun DatagramRefusal.onARead(): ReadSays =
     when (this) {
         is DatagramRefusal.PeerRefusal -> ReadSays.Notice(this)
@@ -63,7 +60,6 @@ internal fun DatagramRefusal.onARead(): ReadSays =
     }
 
 /** How a channel ends that this answer ended: the system took its socket, or a layer or the socket itself failed, by the platform's own [code]. */
-@OptIn(InternalIoApi::class)
 internal fun ReadSays.Ends.end(code: PlatformCode): End =
     when (val refusal = refusal) {
         is DatagramRefusal.LinkRefusal.Broken.Taken -> LinkFailures.takenByOs
@@ -76,7 +72,6 @@ internal fun ReadSays.Ends.end(code: PlatformCode): End =
     }
 
 /** This answer to a link's read, on a socket connected to [peer]; a socket of any peer cannot say whose a notice is ([PeerKey.Unknown]), and reads nothing. */
-@OptIn(InternalIoApi::class)
 internal fun DatagramRefusal.asReceiveResult(peer: PeerKey): ReceiveResult =
     when (val says = onARead()) {
         is ReadSays.Notice -> if (peer == PeerKey.Unknown) ReceiveResult.Empty else ReceiveResult.PeerRefused(peer, says.why)
@@ -89,7 +84,6 @@ internal fun DatagramRefusal.asReceiveResult(peer: PeerKey): ReceiveResult =
  * link goes on. A local address the system no longer has (Linux: an invalid argument) is the path's too, since the address may come back.
  * A shortage of memory passes, as a full queue does, and what no leaf names is that datagram's. What is left is the socket's.
  */
-@OptIn(InternalIoApi::class)
 internal fun DatagramRefusal.forRecordOfOnePeer(): DatagramRefusal =
     when (this) {
         is DatagramRefusal.PeerRefusal, is DatagramRefusal.NotNow -> this
@@ -107,7 +101,6 @@ internal fun DatagramRefusal.forRecordOfOnePeer(): DatagramRefusal =
     }
 
 /** This answer as the refusal of a whole pass: an address that is gone under a socket is the network gone; a leaf that is about one peer or only about open has no meaning for a pass. */
-@OptIn(InternalIoApi::class)
 internal fun DatagramRefusal.forPass(): DatagramRefusal.PassRefusal =
     when (this) {
         is DatagramRefusal.PassRefusal -> this
@@ -123,7 +116,6 @@ internal fun DatagramRefusal.forPass(): DatagramRefusal.PassRefusal =
  * passes, as a full queue does. What is left ends the link: the socket is closed, or the platform has no such call. A socket that is broken
  * in any other way says so to its next read.
  */
-@OptIn(InternalIoApi::class)
 internal fun DatagramRefusal.forRecordOfAnyPeer(): DatagramRefusal =
     when (this) {
         is DatagramRefusal.PeerRefusal, is DatagramRefusal.NotNow -> this
@@ -142,7 +134,6 @@ internal fun DatagramRefusal.forRecordOfAnyPeer(): DatagramRefusal =
     }
 
 /** This answer as the refusal of a close: only a socket's own refusals make sense. */
-@OptIn(InternalIoApi::class)
 internal fun DatagramRefusal.forClose(): DatagramRefusal.LinkRefusal =
     when (this) {
         is DatagramRefusal.LinkRefusal -> this
@@ -153,7 +144,6 @@ internal fun DatagramRefusal.forClose(): DatagramRefusal.LinkRefusal =
     }
 
 /** This answer as the refusal of an open (or of a re-open): a leaf that only a running socket can say is the platform's own unnamed error. */
-@OptIn(InternalIoApi::class)
 internal fun DatagramRefusal.forOpen(): DatagramRefusal.OpenRefusal =
     when (this) {
         is DatagramRefusal.OpenRefusal -> this

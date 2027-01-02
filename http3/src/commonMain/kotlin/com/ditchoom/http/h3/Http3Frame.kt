@@ -256,8 +256,7 @@ public data class Http3Setting(
 
 /** Known SETTINGS identifiers (RFC 9114 §7.2.4.1 / RFC 9204 §5). */
 @ExperimentalHttpApi
-@InternalHttpApi
-public object Http3SettingId {
+internal object Http3SettingId {
     public const val QPACK_MAX_TABLE_CAPACITY: Long = 0x01
     public const val MAX_FIELD_SECTION_SIZE: Long = 0x06
     public const val QPACK_BLOCKED_STREAMS: Long = 0x07
@@ -313,8 +312,7 @@ public object Http3SettingId {
  * server opens its own set. Unknown types are reserved/GREASE and ignored.
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public object Http3StreamType {
+internal object Http3StreamType {
     public const val CONTROL: Long = 0x00
     public const val PUSH: Long = 0x01
     public const val QPACK_ENCODER: Long = 0x02

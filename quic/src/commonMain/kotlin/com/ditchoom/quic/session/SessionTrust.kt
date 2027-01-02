@@ -13,7 +13,6 @@ import com.ditchoom.buffer.crypto.Sha256Digest
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.InternalQuicApi
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.CertificateHash
 import com.ditchoom.transport.tls.HostnameCheck
@@ -130,7 +129,6 @@ private class CheckDigest {
         update(out)
     }
 
-    @OptIn(InternalSocketApi::class)
     fun roots(roots: TrustedRoots) =
         when (roots) {
             TrustedRoots.System -> number(1)

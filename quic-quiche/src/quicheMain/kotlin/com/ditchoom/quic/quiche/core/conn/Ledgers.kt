@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.quiche.link.LinkLedger
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Tallied
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -13,7 +12,6 @@ import kotlin.coroutines.CoroutineContext
  * to read an endpoint's tallies makes them first and runs the connect or serve under them (`withContext(ledgers) { ... }`);
  * a connect or serve that finds none makes its own.
  */
-@OptIn(InternalSocketApi::class)
 internal class Ledgers(
     val links: LinkLedger = LinkLedger(),
     val conns: ConnLedger = ConnLedger(),

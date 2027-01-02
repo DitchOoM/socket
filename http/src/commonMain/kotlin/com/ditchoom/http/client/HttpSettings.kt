@@ -412,8 +412,7 @@ public class HttpSettings private constructor(
 /** A setting of the client was given a value it cannot have: [setting] was given [given], and takes [allowed]. */
 @ExperimentalHttpApi
 public class HttpSettingOutOfRange
-    @InternalHttpApi
-    constructor(
+    internal constructor(
         public val setting: String,
         public val given: String,
         public val allowed: String,

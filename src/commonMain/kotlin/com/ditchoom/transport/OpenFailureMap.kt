@@ -1,16 +1,14 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalOutcomeApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.transport
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dialed
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.UnnamedFailures
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
-import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
 
@@ -339,8 +337,7 @@ private fun notBoundSaid(
  * is told to [UnnamedFailures] (which the test kits make a failure of the test) and the open answers [NotOpened.NotKnown.SystemSaid], so that
  * nothing is lost and no app is given an exception.
  */
-@InternalSocketApi
-fun notOpenedOf(
+internal fun notOpenedOf(
     failure: Failure,
     dialed: Dialed,
 ): NotOpened =
@@ -355,8 +352,7 @@ fun notOpenedOf(
     }
 
 /** [notOpenedOf] for a datagram open: the groups that need a peer to answer are not what a datagram socket can have, so such a case is an engine's defect too. */
-@InternalSocketApi
-fun udpNotOpenedOf(
+internal fun udpNotOpenedOf(
     failure: Failure,
     dialed: Dialed,
 ): UdpNotOpened =
@@ -369,8 +365,7 @@ fun udpNotOpenedOf(
     }
 
 /** The case of a bind at [at] that [failure] is, as [notOpenedOf] says for an open. */
-@InternalSocketApi
-fun notBoundOf(
+internal fun notBoundOf(
     failure: Failure,
     at: BindTo,
 ): NotBound =

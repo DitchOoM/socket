@@ -1,5 +1,3 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
@@ -10,7 +8,6 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteLink
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites

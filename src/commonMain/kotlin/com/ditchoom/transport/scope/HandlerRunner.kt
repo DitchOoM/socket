@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.transport
 
 import com.ditchoom.address.Port
 import com.ditchoom.io.Begins
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.takeOnce
 import com.ditchoom.sansio.ExperimentalSansIoApi

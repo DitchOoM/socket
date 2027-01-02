@@ -1,11 +1,10 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.io.ByteLink
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.Portion

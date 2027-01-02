@@ -52,10 +52,12 @@ import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.ServerCheckedBy
 import com.ditchoom.quic.quiche.core.loop.Endpoint
 import com.ditchoom.quic.quiche.core.loop.Loop
-import com.ditchoom.quic.quiche.core.loop.OwnBatch
+import com.ditchoom.quic.quiche.core.loop.LoopSend
 import com.ditchoom.quic.quiche.core.loop.Route
+import com.ditchoom.quic.quiche.core.loop.SharedBatch
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.loop.SocketRefs
+import com.ditchoom.quic.quiche.core.loop.SpareMade
 import com.ditchoom.quic.quiche.core.loop.rehome
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
@@ -249,7 +251,7 @@ internal class ConnRig(
     rules: SlotRules = CoreTestRules,
     val io: EndpointLinks = FakeIo(),
     target: SendTarget = SendTarget.ConnectedPeer,
-    maxDatagrams: Int = 64,
+    private val maxDatagrams: Int = 64,
     capture: TraceCapture = TraceCapture.Off,
     val clock: VirtualClock = VirtualClock(),
     poller: Poller = FakePoller(),
@@ -285,13 +287,16 @@ internal class ConnRig(
             socket,
             Route.Fixed(
                 conn,
-                OwnBatch(SendBatch(own.native(maxDatagrams * 1500), BatchLimits(maxDatagrams, 1500))),
+                SharedBatch(LoopSend(batch()) { SpareMade.Made(batch()) }),
                 carried,
                 unwatchedRest(loop),
             ),
             onLeft,
             ownership = ownership,
         )
+
+    /** A batch of the loop's, the first or a spare: a client collects into those its loop shares, as in production. */
+    private fun batch() = SendBatch(own.native(maxDatagrams * 1500), BatchLimits(maxDatagrams, 1500))
 
     /** The address of the socket the loop says carries is on a network none was on before: asked of the loop. */
     fun rehome() = loop.rehome(endpoint, carried.read().ticket, NetworkId.Link(NetworkKind.Cellular, ++networks))

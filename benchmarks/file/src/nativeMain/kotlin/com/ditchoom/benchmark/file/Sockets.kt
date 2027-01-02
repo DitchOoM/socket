@@ -215,7 +215,6 @@ internal class StoreSocket(
 }
 
 /** Each read goes to one of four threads and back. */
-@OptIn(com.ditchoom.io.InternalIoApi::class)
 private class HandingOver(
     private val file: ReadScope,
 ) : ReadScope by file {

@@ -1,8 +1,5 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.NetworkInterface

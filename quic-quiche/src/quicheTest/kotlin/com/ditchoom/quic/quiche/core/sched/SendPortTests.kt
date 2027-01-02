@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.testing.batchWith
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.unnamedRefusal
 import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.OnSocketLoss
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketFault
@@ -327,6 +328,47 @@ class SendPortTests {
         assertEquals(false, socket.hasWaiting())
         assertEquals(2, lanes.pool.available())
         assertEquals(0, lane.batch.pending)
+    }
+
+    /**
+     * A batch that waits for the carrying socket keeps its datagrams alone, in their order and with their bytes: those of other sockets leave at once,
+     * recorded, and the gate, which is the carrying socket's, stays closed.
+     */
+    @Test
+    fun aBatchThatWaitsKeepsOnlyTheCarryingSocketsDatagrams() {
+        val other = SocketTicket(1)
+        val batch = batchWith(0)
+        listOf(SocketTicket.FIRST, other, SocketTicket.FIRST, other, SocketTicket.FIRST).forEachIndexed { i, socket ->
+            batch.storage.putLong(batch.nextOffset(), 70L + i)
+            batch.commit(100 + i, 10L * i, com.ditchoom.quic.quiche.SendTarget.ConnectedPeer, socket)
+        }
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock) }
+        io.besides = Besides.sentAllBut(SocketTicket.FIRST)
+        assertEquals(Flushed.Full, socket.flush(batch, flight, clock.at))
+        assertEquals(listOf(100, 102, 104), List(batch.pending) { batch.lengthOf(it) })
+        assertEquals(listOf(70L, 72L, 74L), List(batch.pending) { batch.storage.longAt(batch.offsetOf(it)) })
+        assertEquals(listOf(0L, 20L, 40L), List(batch.pending) { batch.writtenOf(it) })
+        assertEquals(List(3) { SocketTicket.FIRST }, List(batch.pending) { batch.socketOf(it) })
+        assertEquals(2L, loopCounts.datagramsOut, "the other socket's two")
+        assertEquals(GateState.Full, socket.room())
+    }
+
+    /** A caller's lane that goes behind an earlier one keeps nothing of another socket's either, and one that held nothing else is not handed over. */
+    @Test
+    fun aLaneBehindAnotherStillSendsWhatIsForOtherSockets() {
+        io.onSend = { BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock) }
+        io.besides = Besides.sentAllBut(SocketTicket.FIRST)
+        val first = assertIs<CallerSend>(socket.takeLane())
+        first.batch.commit(100, 0L, com.ditchoom.quic.quiche.SendTarget.ConnectedPeer)
+        assertEquals(LaneSent.Deferred, socket.sendInPlace(first, flight, clock.at))
+        val second = assertIs<CallerSend>(socket.takeLane())
+        second.batch.commit(100, 0L, com.ditchoom.quic.quiche.SendTarget.ConnectedPeer, SocketTicket(1))
+        assertEquals(
+            LaneSent.Sent,
+            socket.sendInPlace(second, flight, clock.at),
+            "a probe for another socket waited behind a lane of the full one",
+        )
+        assertEquals(1L, callerCounts.datagramsInPlace)
     }
 
     /**

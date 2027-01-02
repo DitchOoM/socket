@@ -11,7 +11,6 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.OnePeerDatagramChannel
@@ -51,7 +50,6 @@ import kotlin.jvm.JvmInline
  * sandbox, a `getsockname` that fails) which cannot be provoked on a real socket on demand, and a
  * decision no test can drive stays wrong under a green suite.
  */
-@OptIn(InternalQuicApi::class)
 internal open class UdpSocketChannelFactory(
     protected val peer: SocketAddress,
     protected val codec: SocketAddressCodec,

@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import java.net.Inet4Address
@@ -9,7 +8,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 
 /** The [PeerKey] of this address: IPv4 as `0xAABBCCDD`, IPv6 as two network-order words, the scope id kept. */
-@OptIn(InternalIoApi::class)
 internal fun InetSocketAddress.toPeerKey(): PeerKey {
     val ip = address ?: return PeerKey.Unknown
 
@@ -30,7 +28,6 @@ internal fun scopeOf(ip: InetAddress): Int = if (ip is Inet6Address) ip.scopeId 
  * The bits of the sender a channel named last. The JDK answers the same address object for as long as the same peer sends, and gives its
  * bytes out only as a new array: they are read once per object, not once per datagram.
  */
-@OptIn(InternalIoApi::class)
 internal class LastSender {
     private var named = InetSocketAddress(0)
 
@@ -68,7 +65,6 @@ internal class LastSender {
 }
 
 /** The socket address of this key, or null for [PeerFamily.Unknown], which names no address. */
-@OptIn(InternalIoApi::class)
 internal fun PeerKey.toInetSocketAddress(): InetSocketAddress? =
     when (family) {
         PeerFamily.Unknown -> null

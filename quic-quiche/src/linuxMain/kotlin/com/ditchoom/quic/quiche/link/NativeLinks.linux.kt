@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalForeignApi::class, InternalDatagramLoopApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.link
 
@@ -15,7 +15,6 @@ import platform.posix.F_GETFD
 import platform.posix.fcntl
 
 /** Kotlin/Native Linux: the epoll engine, one socket per link, its descriptor watched by the loop's poller. */
-@OptIn(InternalIoApi::class)
 internal actual fun nativeLinks(stack: NetStack.Native): NativeLinks =
     NativeLinks(
         PosixDatagramEngine(),

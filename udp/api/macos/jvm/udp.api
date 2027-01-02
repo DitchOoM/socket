@@ -517,10 +517,6 @@ public final class com/ditchoom/udp/JdkDatagramEngine : com/ditchoom/udp/Datagra
 	public fun openWithoutWaiting (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opening;
 }
 
-public final class com/ditchoom/udp/JvmSendErrorsKt {
-	public static final fun jvmSendErrorOf-IUbYNMs (Ljava/io/IOException;JJ)Lcom/ditchoom/io/datagram/DatagramSendError;
-}
-
 public abstract interface class com/ditchoom/udp/LinkBind {
 }
 
@@ -981,15 +977,6 @@ public final class com/ditchoom/udp/QnetEngineLoad$Ready : com/ditchoom/udp/Qnet
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/udp/Queued : java/lang/Enum {
-	public static final field Closed Lcom/ditchoom/udp/Queued;
-	public static final field Full Lcom/ditchoom/udp/Queued;
-	public static final field Taken Lcom/ditchoom/udp/Queued;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/Queued;
-	public static fun values ()[Lcom/ditchoom/udp/Queued;
-}
-
 public abstract interface class com/ditchoom/udp/Reopened {
 }
 
@@ -1099,7 +1086,6 @@ public final class com/ditchoom/udp/ShareRejected$DefaultImpls {
 }
 
 public final class com/ditchoom/udp/SharedDropCounts {
-	public fun <init> (JJJLjava/util/Map;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getByClaim ()Ljava/util/Map;
 	public final fun getEmpty ()J

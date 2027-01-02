@@ -11,7 +11,6 @@ import kotlin.jvm.JvmInline
  *
  * @throws InvalidSyntax when [token] is not a token.
  */
-@InternalHttpApi
 @ExperimentalHttpApi
 @JvmInline
 public value class ContentCoding private constructor(
@@ -68,9 +67,8 @@ public value class ContentCoding private constructor(
  * A content coding the HTTP client and server apply to bodies (gzip, br, zstd), supplied by the application or a
  * codec module, so `http-core` carries no compression library. One user-implemented type (stability rule R1).
  */
-@InternalHttpApi
 @ExperimentalHttpApi
-public interface ContentCodec {
+internal interface ContentCodec {
     /** The coding this codec reads and writes. */
     public val coding: ContentCoding
 
@@ -84,9 +82,8 @@ public interface ContentCodec {
 /**
  * One direction of a coding over one body, fed in pieces. Confined, like a machine: no I/O, no blocking, no user code.
  */
-@InternalHttpApi
 @ExperimentalHttpApi
-public interface CodingStep {
+internal interface CodingStep {
     /**
      * Reads what it can of [input] and writes what it can into [output]; positions on return say how much. [mark] is
      * [Mark.Finished] with the body's last piece, so the step writes its trailer once [input] is drained. Answers
@@ -100,7 +97,6 @@ public interface CodingStep {
 }
 
 /** Whether a [CodingStep] still owes output for the input it took. */
-@InternalHttpApi
 @ExperimentalHttpApi
 @JvmInline
 public value class Owed private constructor(

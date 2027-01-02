@@ -19,6 +19,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.datagram.ERRNO_NOT_SURFACED
 import com.ditchoom.io.datagram.LocalAddress
+import com.ditchoom.io.offTheAndroidMainThread
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -286,6 +287,5 @@ actual object UdpSocket {
 }
 
 /** JVM and Android: the native-first engine (qnet's batched calls where the host has the library, the JDK's channel where it does not, told once). */
-@OptIn(InternalDatagramLoopApi::class)
 internal actual fun engineOfThisHost(factory: com.ditchoom.buffer.BufferFactory): EngineFound =
     readyWith(NativeFirstDatagramEngine(factory), factory)

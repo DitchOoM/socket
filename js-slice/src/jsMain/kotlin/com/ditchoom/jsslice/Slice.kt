@@ -1,17 +1,10 @@
-@file:OptIn(
-    ExperimentalJsExport::class,
-    InternalIoApi::class,
-    InternalSocketApi::class,
-    ExperimentalIoApi::class,
-    DelicateCoroutinesApi::class, EngineApi::class)
+@file:OptIn(ExperimentalJsExport::class, ExperimentalIoApi::class, DelicateCoroutinesApi::class, EngineApi::class)
 
 package com.ditchoom.jsslice
 
 import com.ditchoom.address.Dial
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
@@ -23,7 +16,6 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.ScopeEnded
@@ -142,7 +134,11 @@ class Connection internal constructor(
             out
         }
 
-    fun close(): Promise<Unit> = cancellable(null) { tcp.close(); Unit }
+    fun close(): Promise<Unit> =
+        cancellable(null) {
+            tcp.close()
+            Unit
+        }
 }
 
 @JsExport

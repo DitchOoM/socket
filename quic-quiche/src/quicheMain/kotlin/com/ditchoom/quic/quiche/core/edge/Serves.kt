@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.EarlyDataRule
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicServerOptions
 import com.ditchoom.quic.quiche.HandshakeRecord
@@ -10,7 +9,6 @@ import com.ditchoom.quic.quiche.HandshakeRecord
  * Which of the two servers one is: what it accepts of a resuming client, and the connection it hands out. The two go together, so the connection of a
  * server that refuses 0-RTT has no call that hands over a stream before its handshake completed.
  */
-@OptIn(InternalQuicApi::class)
 internal sealed class Serves<C : QuicConnection>(
     private val rule: EarlyDataRule,
 ) {

@@ -12,7 +12,6 @@ import com.ditchoom.sansio.LinkMemory
  * Bytes a read leaves are the next one's, whichever of these it is. A link has one reader at a time: a read started while another runs, its block included, throws
  * [ReadInProgress].
  */
-@OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalIoApi::class)
 interface ByteIn {
     /** How long a read waits for bytes when the call names no other policy. */
@@ -50,7 +49,6 @@ interface ByteIn {
  * any of it went sends nothing, and the link goes on. With a part of it gone, either the rest still goes or the direction is cut: the
  * peer reads a reset or the connection's end, never the next message and never a clean end, and later writes fail with that end.
  */
-@OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalIoApi::class)
 interface ByteOut : LinkMemory {
     /** How long a send waits for the peer to take bytes when the call names no other policy. */

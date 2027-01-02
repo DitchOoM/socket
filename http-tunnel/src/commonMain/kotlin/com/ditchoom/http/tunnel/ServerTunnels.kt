@@ -1,4 +1,3 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.http.tunnel

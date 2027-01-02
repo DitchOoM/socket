@@ -1,10 +1,4 @@
-@file:OptIn(
-    DelicateCoroutinesApi::class,
-    InternalSocketApi::class,
-    InternalIoApi::class,
-    ExperimentalSansIoApi::class,
-    ExperimentalDatagramApi::class,
-)
+@file:OptIn(DelicateCoroutinesApi::class, ExperimentalSansIoApi::class, ExperimentalDatagramApi::class, InternalSocketApi::class)
 
 package com.ditchoom.jscheck
 
@@ -12,7 +6,6 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.network.listNetworkInterfaces

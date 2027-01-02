@@ -16,8 +16,7 @@ import kotlinx.coroutines.launch
  * What the owner of a TCP connection holds of it, which the connection's own code (the frame callback, the frame handler) asks
  * of it when code of the app's throws. Set on the connection's reads when the connection is taken onto an owner.
  */
-@InternalSocketApi
-interface TcpOwnership {
+internal interface TcpOwnership {
     /** What a throw out of the connection's block or handler does: resolved once, when the connection was opened. */
     val onThrow: OnThrow
 
@@ -33,8 +32,7 @@ interface TcpOwnership {
 private val background = CoroutineScope(SupervisorJob() + TransportConfig.Default.endWork + CoroutineName("tcp-background"))
 
 /** Runs [work] in the background, on the library's IO dispatcher. For ends the caller cannot wait for (a cancel, a throw out of a callback). */
-@InternalSocketApi
-fun inBackground(work: suspend () -> Unit) {
+internal fun inBackground(work: suspend () -> Unit) {
     background.launch { work() }
 }
 
@@ -43,8 +41,7 @@ fun inBackground(work: suspend () -> Unit) {
  * the kernel's send queue (`SIOCOUTQ`), Apple what Network.framework still holds. A connection that cannot (JVM, Android,
  * Node: the system shows no ack counter) does not implement it, and its owner reports `Counted.NotVisible`, never a guess.
  */
-@InternalSocketApi
-interface KernelAcks {
+internal interface KernelAcks {
     /** Bytes handed to the system and not yet acknowledged by the peer, now; any thread; never suspends. Negative when it cannot be read. */
     fun unackedBytes(): Long
 }

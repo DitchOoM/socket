@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalQuicApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic
 

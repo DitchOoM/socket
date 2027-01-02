@@ -1,5 +1,5 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class, InternalIoApi::class)
+@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -11,7 +11,6 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.quic.QuicCandidateRace

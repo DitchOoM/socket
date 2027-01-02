@@ -1,5 +1,3 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
-
 package com.ditchoom.http.h1.server
 
 import com.ditchoom.http.AbsoluteTarget

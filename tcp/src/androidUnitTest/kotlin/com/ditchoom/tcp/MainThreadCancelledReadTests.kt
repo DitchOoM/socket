@@ -6,6 +6,7 @@ import android.os.Looper
 import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.onAndroidMainThread
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked

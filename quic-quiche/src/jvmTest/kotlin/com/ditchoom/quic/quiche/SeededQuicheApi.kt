@@ -69,6 +69,15 @@ internal class SeededQuicheApi(
         sendInfo: QuicheSendInfo,
     ): Int = seeded { delegate.connSend(conn, buf, bufLen, sendInfo) }
 
+    override fun connSendFrom(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+        fromAddr: Long,
+        fromLen: Int,
+        sendInfo: QuicheSendInfo,
+    ): Int = seeded { delegate.connSendFrom(conn, buf, bufLen, fromAddr, fromLen, sendInfo) }
+
     override fun connStreamRecv(
         conn: QuicheConn,
         streamId: QuicStreamId,

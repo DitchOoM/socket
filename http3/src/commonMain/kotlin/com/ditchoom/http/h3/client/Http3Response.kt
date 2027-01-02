@@ -16,7 +16,6 @@ import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.ReceivedSection
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.io.ByteIn
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.StreamPriority
 import com.ditchoom.sansio.Fields
@@ -36,7 +35,6 @@ import kotlin.time.Duration
  */
 @ExperimentalHttpApi
 @IoDsl
-@OptIn(InternalIoApi::class)
 public class Http3Response internal constructor(
     public val status: Status,
     private val headerFields: H3Fields,

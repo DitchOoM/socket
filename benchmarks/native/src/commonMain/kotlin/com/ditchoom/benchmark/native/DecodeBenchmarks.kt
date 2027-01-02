@@ -93,7 +93,10 @@ internal class DecodeString(
 internal class DecodeAesGcm(
     size: Int,
 ) : DecodeBench("decodeAesGcm$size", size) {
-    private val ops by lazy { (CryptoCapabilities.aesGcm as? Aead.Blocking)?.ops ?: error("this platform has no blocking AES-GCM in buffer-crypto") }
+    private val ops by lazy {
+        (CryptoCapabilities.aesGcm as? Aead.Blocking)?.ops
+            ?: error("this platform has no blocking AES-GCM in buffer-crypto")
+    }
     private val key by lazy { AesGcmKey.of(BufferFactory.Default.wrap(ByteArray(16) { it.toByte() })) }
     private lateinit var cipher: ByteArray
     private val nonce = ByteArray(12) { (it + 1).toByte() }
@@ -103,7 +106,12 @@ internal class DecodeAesGcm(
     override suspend fun setUp(config: Config) {
         val plain = ByteArray(size) { (it * 7).toByte() }
         val sealed =
-            ops.sealWithNonceBlocking(key, BufferFactory.Default.wrap(nonce), BufferFactory.Default.wrap(plain), Aad.Of(BufferFactory.Default.wrap(aad)))
+            ops.sealWithNonceBlocking(
+                key,
+                BufferFactory.Default.wrap(nonce),
+                BufferFactory.Default.wrap(plain),
+                Aad.Of(BufferFactory.Default.wrap(aad)),
+            )
         cipher = sealed.readByteArray(sealed.remaining())
     }
 

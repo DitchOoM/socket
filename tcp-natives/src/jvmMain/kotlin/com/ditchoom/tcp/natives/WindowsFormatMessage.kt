@@ -10,8 +10,7 @@ import com.ditchoom.io.JdkErrnoTable
  * (documented: a non-English Windows on JDK 17 sees an unmapped failure where a full descriptor table, a refusal or a reset is meant).
  * The JDK 21 tier shadows this class and asks kernel32.
  */
-@InternalTcpNatApi
-object WindowsFormatMessage {
+internal object WindowsFormatMessage {
     fun table(): JdkErrnoTable =
         JdkErrnoTable.Unavailable("the Windows message table needs JDK 21 (java.lang.foreign); the JDK's English words are read")
 }

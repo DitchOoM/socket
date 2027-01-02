@@ -4,7 +4,6 @@ import com.ditchoom.http.ClientConnection
 import com.ditchoom.http.ClientConnector
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestNotSent
 import com.ditchoom.http.TlsDemand
@@ -14,7 +13,6 @@ import com.ditchoom.http.client.ConnectorOf
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.h3.client.Http3Connector
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.showsAClientCertificate
@@ -49,7 +47,7 @@ public fun HttpSettings.withHttp3Only(
     options: Http3QuicOptions = Http3QuicOptions.Default,
 ): HttpSettings = dialing(engine, options).withVersions(Versions.Only(HttpVersion.Http3))
 
-@OptIn(ExperimentalHttpApi::class, InternalHttpApi::class, InternalQuicApi::class)
+@OptIn(ExperimentalHttpApi::class)
 private fun HttpSettings.dialing(
     engine: QuicEngine,
     options: Http3QuicOptions,
@@ -61,7 +59,7 @@ private fun HttpSettings.dialing(
     )
 
 /** [http3] for the origins it can show the client to: one that asks for a client certificate is not dialled over QUIC. */
-@OptIn(ExperimentalHttpApi::class, InternalHttpApi::class, InternalSocketApi::class)
+@OptIn(ExperimentalHttpApi::class, InternalSocketApi::class)
 private class WithoutClientCertificate(
     private val http3: ClientConnector,
     private val tls: (Origin.Https) -> TlsConfig,

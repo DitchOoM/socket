@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Backlog
@@ -97,7 +99,7 @@ internal interface ListenerEngine {
 /**
  * A listener's binding, its answer to every errno of an accept, and what becomes of an accepted connection: one logic for both engines.
  */
-@OptIn(ExperimentalForeignApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalSocketApi::class)
+@OptIn(ExperimentalForeignApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class LinuxAccepting(
     private val config: TcpConfig,
     private val engine: ListenerEngine,
@@ -435,7 +437,7 @@ internal val ACCEPT_SHORTAGES = setOf(EMFILE, ENFILE, ENOBUFS, ENOMEM)
  * What the observer is told when an accept dropped a connection with [errno]: the connection from a peer whose port is not known (the
  * accept gave no address), failed as the errno's own leaf, with the code in its text. The listener keeps accepting.
  */
-@OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal fun droppedAcceptFact(
     errno: Int,
     serverPort: Int,

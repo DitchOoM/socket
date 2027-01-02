@@ -152,7 +152,8 @@ internal class Demux(
                     first = if (out.pending > before) i + 1 else i
                     return Collected.MoreWaiting
                 }
-                Collected.Everything, Collected.Abandoned, Collected.CloseOut -> Unit
+                // A server's one socket carries every connection: what it has no room for holds none of them back.
+                Collected.Everything, Collected.Abandoned, Collected.CloseOut, Collected.HeldBack, Collected.Overtaken -> Unit
             }
             if (peer.conn.life() is Life.Ended) {
                 unroute(peer)

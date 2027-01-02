@@ -24,7 +24,6 @@ import kotlinx.coroutines.awaitCancellation
  * A test's network (`:testkit`'s `FakeNetwork`) answers with sockets whose peers are other sockets in the same
  * process, so an app's client and server run together with no real sockets. Only the opens of `:testkit` read it.
  */
-@OptIn(com.ditchoom.io.InternalIoApi::class)
 @InternalSocketApi
 interface SocketNetwork {
     /** The socket a connect with [config] opens, not yet connected, which goes out by [route]. */

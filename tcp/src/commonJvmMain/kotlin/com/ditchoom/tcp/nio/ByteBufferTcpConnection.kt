@@ -15,6 +15,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkLoss
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.StagedPieces
+import com.ditchoom.io.offTheAndroidMainThread
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.TransferFailed
 import com.ditchoom.sansio.CloseWaits
@@ -43,10 +44,8 @@ import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.internal.seat.sharedPartialRecords
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
-import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TlsFault
@@ -69,7 +68,7 @@ import java.nio.channels.NetworkChannel
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
-@OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TcpConfig = TcpConfig.Default,

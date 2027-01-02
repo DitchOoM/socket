@@ -1,5 +1,3 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
-
 package com.ditchoom.http.tunnel.testkit
 
 import com.ditchoom.buffer.BufferFactory

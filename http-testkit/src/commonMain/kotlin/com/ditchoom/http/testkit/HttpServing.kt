@@ -120,12 +120,7 @@ internal class ReplayAnswers(
 }
 
 /** The server side of one accepted connection: an [H1Server] session whose requests are answered as [answers] says. */
-@OptIn(
-    ExperimentalSansIoApi::class,
-    ExperimentalHttpApi::class,
-    com.ditchoom.transport.InternalSocketApi::class,
-    ExperimentalAtomicApi::class,
-)
+@OptIn(ExperimentalSansIoApi::class, ExperimentalHttpApi::class, ExperimentalAtomicApi::class)
 internal class HttpServing(
     private val answers: Answers,
     private val on: ServingOn,

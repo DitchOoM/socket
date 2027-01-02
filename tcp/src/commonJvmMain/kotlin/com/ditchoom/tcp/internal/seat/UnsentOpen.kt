@@ -1,10 +1,7 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.TcpReads
-import com.ditchoom.transport.InternalSocketApi
 import java.nio.channels.SocketChannel
 
 /** What opening a [SocketChannel]'s unsent calls came to: the calls, or the reason there are none. */

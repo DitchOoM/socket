@@ -19,7 +19,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.Value
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineScope
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -297,8 +296,7 @@ class ShareLimits private constructor(
 /** What a shared port dropped, by cause. A port that "went quiet" is diagnosed here. */
 @Value
 class SharedDropCounts
-    @InternalSocketApi
-    constructor(
+    internal constructor(
         /** Datagrams no claim covered, dropped by [Unclaimed.Drop]. */
         val unclaimed: Long,
         /** Zero-length datagrams: legal UDP, with no first byte to route. */

@@ -86,6 +86,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_new_scid
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_new_scid_on_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_on_timeout
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_open_path
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_answers
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_event_next
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_state
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_path_stats
@@ -118,6 +119,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_scids_left_on_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_send
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_send_ack_eliciting
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_send_new_token
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_send_on_path
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_session
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_handshake_pto_ceiling
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_set_keylog_path
@@ -422,6 +424,26 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
             conn.handle.toCPointer()!!,
             buf.toCPointer<ByteVar>()!!.reinterpret(),
             bufLen.convert(),
+            sendInfo.handle.toCPointer()!!,
+        ).toInt()
+
+    override fun connSendFrom(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+        fromAddr: Long,
+        fromLen: Int,
+        sendInfo: QuicheSendInfo,
+    ): Int =
+        quiche_conn_send_on_path(
+            conn.handle.toCPointer()!!,
+            buf.toCPointer<ByteVar>()!!.reinterpret(),
+            bufLen.convert(),
+            fromAddr.toCPointer()!!,
+            fromLen.convert(),
+            // To any address of the peer's.
+            null,
+            0.convert(),
             sendInfo.handle.toCPointer()!!,
         ).toInt()
 
@@ -984,6 +1006,11 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
     override fun connSendAckEliciting(conn: QuicheConn): Int = quiche_conn_send_ack_eliciting(conn.handle.toCPointer()!!).toInt()
 
     override fun connProbeNow(conn: QuicheConn): Int = quiche_conn_probe_now(conn.handle.toCPointer()!!).toInt()
+
+    override fun connPathAnswers(
+        conn: QuicheConn,
+        which: Int,
+    ): Long = quiche_conn_path_answers(conn.handle.toCPointer()!!, which.toUInt()).toLong()
 
     override fun connRequeuePath(
         conn: QuicheConn,

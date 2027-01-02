@@ -13,7 +13,6 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Zone
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.candidatesFor
 import kotlinx.cinterop.ByteVar
@@ -198,7 +197,6 @@ internal fun sockaddrToAppleEndpoint(addr: CPointer<sockaddr>): AppleEndpoint? {
  * ([NameResolution.Platform]), and its first IPv4 address taken, else its first. The result owns its resolved address for zero-alloc reuse
  * as a send target.
  */
-@OptIn(InternalSocketApi::class)
 @ExperimentalDatagramApi
 internal object AppleSocketAddressResolver {
     suspend fun resolve(

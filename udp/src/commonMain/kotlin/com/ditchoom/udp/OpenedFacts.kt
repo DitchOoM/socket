@@ -1,8 +1,7 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.LinkBindRefused
 import com.ditchoom.io.datagram.LinkOpened
@@ -15,7 +14,6 @@ import com.ditchoom.sansio.tell
  * watch [spec] names, and answers the same [Opened]. Every engine ends its `open` with it, so every engine tells the same facts;
  * with [com.ditchoom.sansio.Watch.Off] it costs one type check.
  */
-@InternalDatagramLoopApi
 internal fun Opened.told(spec: LinkSpec): Opened {
     when (this) {
         is Opened.Link ->

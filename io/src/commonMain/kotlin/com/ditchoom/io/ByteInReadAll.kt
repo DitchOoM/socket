@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalAtomicApi::class, com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, com.ditchoom.buffer.InternalBufferApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.io
@@ -91,8 +91,7 @@ class KeptBytes
 
 /** [KeptBytes] were used after they were closed: [KeptBytes.contiguous] what must outlive them first. */
 class KeptBytesClosed
-    @InternalIoApi
-    constructor() : IllegalStateException() {
+    internal constructor() : IllegalStateException() {
         override val message: String get() = "kept bytes were used after they were closed: contiguous() what must outlive them"
     }
 

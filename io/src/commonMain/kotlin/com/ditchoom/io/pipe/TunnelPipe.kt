@@ -1,6 +1,5 @@
 @file:OptIn(
     com.ditchoom.buffer.InternalBufferApi::class,
-    com.ditchoom.io.InternalIoApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
 )

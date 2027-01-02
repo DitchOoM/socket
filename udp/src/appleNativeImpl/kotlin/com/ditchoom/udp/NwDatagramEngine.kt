@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, InternalSocketApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 
 package com.ditchoom.udp
 
@@ -6,7 +6,6 @@ import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.InterfaceKind
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Zone
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
@@ -14,7 +13,6 @@ import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkPin
 import com.ditchoom.udp.nw.nw_udp_create

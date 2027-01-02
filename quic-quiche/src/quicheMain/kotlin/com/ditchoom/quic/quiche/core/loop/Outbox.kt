@@ -33,6 +33,8 @@ internal class SharedBatch(
             is Kept.Refused -> now.batch
         }
 
+    fun beside(): SendBatch = loop.batch()
+
     fun served() {
         when (val now = kept) {
             is Kept.Nothing -> {
@@ -85,6 +87,16 @@ internal fun Outbox.batch(): SendBatch =
     when (this) {
         is OwnBatch -> batch
         is SharedBatch -> collecting()
+    }
+
+/**
+ * Where a serve collects what leaves from other sockets while [batch] waits for room on the one that carries: the loop's own batch, which the
+ * waiting one is not. Emptied before the serve ends ([com.ditchoom.quic.quiche.core.sched.SendPort.flushBeside]).
+ */
+internal fun Outbox.beside(): SendBatch =
+    when (this) {
+        is OwnBatch -> batch
+        is SharedBatch -> beside()
     }
 
 /** Whether a server reads on: its batch is empty, or holds the stateless answers that one more read of [read] datagrams can owe. */

@@ -1,8 +1,5 @@
-@file:OptIn(InternalHttpApi::class)
-
 package com.ditchoom.http.h2
 
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.ResponseHead
 
 /** A response's head as HPACK `:status` and fields (RFC 9113 §8.3.2), written into [encoder]'s block. */

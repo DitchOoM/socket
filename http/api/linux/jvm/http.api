@@ -411,7 +411,6 @@ public final class com/ditchoom/http/client/HttpResultsKt {
 }
 
 public final class com/ditchoom/http/client/HttpSettingOutOfRange : java/lang/IllegalArgumentException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getAllowed ()Ljava/lang/String;
 	public final fun getGiven ()Ljava/lang/String;
 	public final fun getSetting ()Ljava/lang/String;

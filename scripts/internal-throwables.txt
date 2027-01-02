@@ -28,6 +28,7 @@ quic/QuicVarInt.kt:QuicVarIntOutOfRange defect a number no QUIC integer can hold
 
 # HTTP
 http2/Sending.kt:HeadTooLarge caught ClientWrite.kt the request answers that its head is too large
+http3/QpackPrefixedInteger.kt:PrefixedIntegerRefused defect a call of ours with a prefix outside 1..8, a negative value or flags over the prefix: never wire input
 http3/Qpack.kt:FieldSectionOverrun caught QpackDecoder.kt the stream or the connection ends with its HTTP/3 code
 http3/QpackDecoderDriver.kt:WaitPassed caught QuicSeam.kt the call says which of its waits is over
 http3/Http3ServerExchange.kt:Over caught Http3ServerExchange.kt a write into an answer that is over answers how it ended

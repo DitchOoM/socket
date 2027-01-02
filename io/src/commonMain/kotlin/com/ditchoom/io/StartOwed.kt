@@ -181,7 +181,6 @@ inline fun CoroutineScope.startOwed(
  * there. What is owed is then done on [ownWork] by a child, because this coroutine cannot suspend any more: whatever wakes it is
  * refused too. On the JVM a closed executor does the same by itself, on `Dispatchers.IO`.
  */
-@InternalIoApi
 @PublishedApi
 internal suspend fun handedToItsDispatcher(): Boolean =
     suspendCoroutineUninterceptedOrReturn { me ->
@@ -196,7 +195,6 @@ internal suspend fun handedToItsDispatcher(): Boolean =
     }
 
 /** Runs [owed] as a child of the calling coroutine, whose dispatcher takes no work, on a thread that is there. */
-@InternalIoApi
 @PublishedApi
 internal suspend fun doneElsewhere(owed: suspend () -> Unit) {
     @Suppress("ATOMIC_START") // the inside of startOwed itself: the job is already cancelled here and the owed work must still run
@@ -205,7 +203,6 @@ internal suspend fun doneElsewhere(owed: suspend () -> Unit) {
 }
 
 /** The body of a start, for a coroutine that is done elsewhere. The starts write it out: a call of this costs each of them 16 to 32 B. */
-@InternalIoApi
 @PublishedApi
 internal suspend inline fun owe(
     holds: Droppable,
@@ -271,12 +268,10 @@ private fun OwedWork.endedBy(thrown: Throwable): Throwable {
     return thrown
 }
 
-@InternalIoApi
 @PublishedApi
 internal fun endOf(thrown: Throwable): WorkEnd = if (thrown is CancellationException) WorkEnd.Cancelled(thrown) else WorkEnd.Threw(thrown)
 
 /** What the scope hears when [late] was thrown after this end: the work's own throw first. */
-@InternalIoApi
 @PublishedApi
 internal fun WorkEnd.raisedWith(late: Throwable): Throwable {
     if (this !is WorkEnd.Threw) return late

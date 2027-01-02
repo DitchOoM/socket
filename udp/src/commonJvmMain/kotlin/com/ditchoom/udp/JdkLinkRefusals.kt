@@ -1,7 +1,6 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramSendError
@@ -14,7 +13,6 @@ import java.nio.channels.ClosedChannelException
  * exception types and the system's error phrases once; this folds its answer into the one set every engine reports.
  * [limit] is the most a datagram carries, for a refusal as too large (zero where the link does not know it).
  */
-@OptIn(InternalIoApi::class)
 internal fun refusalOf(
     e: IOException,
     limit: Int,
@@ -35,7 +33,6 @@ internal fun refusalOf(
  * [refusalOf] an exception a read threw. "Operation not permitted" is no filter's word on a datagram that leaves there but the socket's
  * own: an ICMP answer reads as "Permission denied".
  */
-@OptIn(InternalIoApi::class)
 internal fun readRefusalOf(
     e: IOException,
     errnos: JdkErrnoTable = HostErrnoTable.current,
@@ -51,7 +48,6 @@ internal fun readRefusalOf(
  * The errno behind [e]'s words, in Linux's numbers ([UdpErrnos]): this host's own libc table first (a translated libc's words match no
  * English phrase), then the English words, which are the same on Darwin, glibc and bionic.
  */
-@OptIn(InternalIoApi::class)
 private fun udpErrnoOf(
     e: IOException,
     errnos: JdkErrnoTable,
@@ -64,7 +60,6 @@ private fun udpErrnoOf(
         ?.value ?: JdkErrnoTable.NO_ERRNO
 }
 
-@OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
 private fun sendRefusalOf(
     e: IOException,
     limit: Int,
@@ -88,7 +83,6 @@ private fun sendRefusalOf(
         else -> sendRefusalByPhrase(e, limit)
     }
 
-@OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
 private fun sendRefusalByPhrase(
     e: IOException,
     limit: Int,

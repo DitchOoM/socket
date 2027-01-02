@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -11,7 +11,6 @@ import com.ditchoom.quic.quiche.core.conn.RestRoom
 import com.ditchoom.quic.quiche.core.conn.RestSeat
 import com.ditchoom.quic.quiche.isProcessNetworkFactory
 import com.ditchoom.transport.BufferSeat
-import com.ditchoom.transport.InternalSocketApi
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference

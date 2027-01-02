@@ -98,8 +98,7 @@ import java.nio.channels.ClosedChannelException
  *
  * [attempted] and [limit] are only consulted for `EMSGSIZE`, as in `sendErrnoToError`.
  */
-@InternalDatagramLoopApi
-fun jvmSendErrorOf(
+internal fun jvmSendErrorOf(
     e: IOException,
     attempted: ByteCount,
     limit: ByteCount,

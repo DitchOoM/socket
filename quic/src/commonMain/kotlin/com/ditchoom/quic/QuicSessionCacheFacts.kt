@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic
 
@@ -10,7 +10,6 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
-import com.ditchoom.transport.InternalSocketApi
 import kotlin.time.Duration
 
 /**

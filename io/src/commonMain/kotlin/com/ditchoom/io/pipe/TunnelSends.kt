@@ -1,5 +1,3 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
-
 package com.ditchoom.io.pipe
 
 import com.ditchoom.buffer.BufferFactory
@@ -10,7 +8,6 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OneByOneSends
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.NotNow
@@ -24,7 +21,6 @@ import kotlin.coroutines.CoroutineContext
  * wait for it ([TunnelPipe.lentWrite]). Everything else (a bound, a second writer, staged and queued ones) is [slow], the chunked
  * sends over the pipe's turn-taking write, so order and memory are as every link's.
  */
-@InternalIoApi
 class TunnelSends internal constructor(
     private val pipe: TunnelPipe,
     private val slow: OneByOneSends,

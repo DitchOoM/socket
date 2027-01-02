@@ -22,14 +22,13 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionArrival
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.Tallied
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.supervisorScope
 
 /** A [CoreServer] as the public [QuicListener]: each accepted connection in its public shape. */
-@OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 internal class CoreListener<C : QuicConnection>(
     private val server: CoreServer,
     private val serves: Serves<C>,

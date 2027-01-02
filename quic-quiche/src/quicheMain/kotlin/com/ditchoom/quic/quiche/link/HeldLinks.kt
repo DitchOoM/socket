@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.link
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.LinkWaits
@@ -17,6 +16,7 @@ import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.HeardKeys
 import com.ditchoom.quic.quiche.core.udp.LeftWrites
@@ -151,7 +151,7 @@ private sealed interface Alongside {
  * Sends from several lanes at once are serialized here: a link is used by one thread at a time, and the lanes of one socket are not.
  */
 @LoopOnly
-@OptIn(InternalIoApi::class, ExperimentalAtomicApi::class)
+@OptIn(ExperimentalAtomicApi::class)
 internal class HeldLinks(
     first: BoundLink,
     /** The endpoint's tally of open sockets: every link held here is counted in it. */
@@ -225,6 +225,20 @@ internal class HeldLinks(
         while (!sending.compareAndSet(0, 1)) Unit
         try {
             return sendHeld(batch)
+        } finally {
+            sending.store(0)
+        }
+    }
+
+    override fun sendBesides(batch: SendBatch): Besides {
+        while (!sending.compareAndSet(0, 1)) Unit
+        try {
+            val now = links.load()
+            for (n in 0 until batch.pending) {
+                val ticket = batch.socketOf(n)
+                if (ticket != now.carrying.ticket) sendBeside(now.beside, ticket, batch, n)
+            }
+            return Besides.sentAllBut(now.carrying.ticket)
         } finally {
             sending.store(0)
         }

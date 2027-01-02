@@ -120,18 +120,6 @@ final enum class com.ditchoom.udp/MulticastOperation : kotlin/Enum<com.ditchoom.
     final fun values(): kotlin/Array<com.ditchoom.udp/MulticastOperation> // com.ditchoom.udp/MulticastOperation.values|values#static(){}[0]
 }
 
-final enum class com.ditchoom.udp/Queued : kotlin/Enum<com.ditchoom.udp/Queued> { // com.ditchoom.udp/Queued|null[0]
-    enum entry Closed // com.ditchoom.udp/Queued.Closed|null[0]
-    enum entry Full // com.ditchoom.udp/Queued.Full|null[0]
-    enum entry Taken // com.ditchoom.udp/Queued.Taken|null[0]
-
-    final val entries // com.ditchoom.udp/Queued.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.udp/Queued> // com.ditchoom.udp/Queued.entries.<get-entries>|<get-entries>#static(){}[0]
-
-    final fun valueOf(kotlin/String): com.ditchoom.udp/Queued // com.ditchoom.udp/Queued.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.udp/Queued> // com.ditchoom.udp/Queued.values|values#static(){}[0]
-}
-
 final enum class com.ditchoom.udp/SockAddrHeader : kotlin/Enum<com.ditchoom.udp/SockAddrHeader> { // com.ditchoom.udp/SockAddrHeader|null[0]
     enum entry FamilyU16 // com.ditchoom.udp/SockAddrHeader.FamilyU16|null[0]
     enum entry LengthByte // com.ditchoom.udp/SockAddrHeader.LengthByte|null[0]
@@ -1426,8 +1414,6 @@ final class com.ditchoom.udp/ShareLimits { // com.ditchoom.udp/ShareLimits|null[
 }
 
 final class com.ditchoom.udp/SharedDropCounts { // com.ditchoom.udp/SharedDropCounts|null[0]
-    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long, kotlin.collections/Map<kotlin/String, kotlin/Long>) // com.ditchoom.udp/SharedDropCounts.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.collections.Map<kotlin.String,kotlin.Long>){}[0]
-
     final val byClaim // com.ditchoom.udp/SharedDropCounts.byClaim|{}byClaim[0]
         final fun <get-byClaim>(): kotlin.collections/Map<kotlin/String, kotlin/Long> // com.ditchoom.udp/SharedDropCounts.byClaim.<get-byClaim>|<get-byClaim>(){}[0]
     final val empty // com.ditchoom.udp/SharedDropCounts.empty|{}empty[0]

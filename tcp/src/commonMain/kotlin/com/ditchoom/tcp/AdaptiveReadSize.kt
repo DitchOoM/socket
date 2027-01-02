@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 
 /**
@@ -23,8 +22,7 @@ import com.ditchoom.transport.IoTuning
  *
  * One reader at a time (as the reads of a connection already are); a hand-off between threads publishes the state.
  */
-@InternalSocketApi
-class AdaptiveReadSize(
+internal class AdaptiveReadSize(
     val floor: ByteCount,
     val ceiling: ByteCount = floor * 2,
 ) {

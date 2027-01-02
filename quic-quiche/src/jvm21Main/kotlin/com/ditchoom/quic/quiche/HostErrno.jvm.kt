@@ -1,9 +1,7 @@
 @file:Suppress("unused") // Loaded at runtime via multi-release JAR, shadows the jvmMain version
-@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.PreparedErrnoTable
 import com.ditchoom.io.WindowsErrnoTable

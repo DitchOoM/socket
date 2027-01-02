@@ -201,10 +201,6 @@ public abstract interface class com/ditchoom/http/ClientLane {
 	public abstract fun start (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/MessageContent;Lcom/ditchoom/http/ResponseEvents;)Lcom/ditchoom/http/LaneStart;
 }
 
-public abstract interface class com/ditchoom/http/CodingStep {
-	public abstract fun step-vFX7xzg (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;I)I
-}
-
 public abstract interface class com/ditchoom/http/ConnectionStanding {
 }
 
@@ -228,12 +224,6 @@ public final class com/ditchoom/http/ConnectionStanding$Suspect : com/ditchoom/h
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getWorthWaiting-KZdvzcA ()J
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/http/ContentCodec {
-	public abstract fun decoder ()Lcom/ditchoom/http/CodingStep;
-	public abstract fun encoder ()Lcom/ditchoom/http/CodingStep;
-	public abstract fun getCoding-vsr-oqI ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/ContentCoding {
@@ -404,6 +394,11 @@ public final class com/ditchoom/http/FieldLengths$Companion {
 	public final fun of-kAin9hk (II)J
 }
 
+public final class com/ditchoom/http/FieldLengthsKt {
+	public static final fun copyField (Lcom/ditchoom/buffer/ReadBuffer;IIIILcom/ditchoom/buffer/WriteBuffer;)J
+	public static final fun copyField (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/WriteBuffer;)J
+}
+
 public final class com/ditchoom/http/FieldList : com/ditchoom/sansio/Fields, com/ditchoom/sansio/FieldsWriter {
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
 	public fun add-kN7b4hw (Ljava/lang/String;Ljava/lang/CharSequence;)V
@@ -548,10 +543,6 @@ public final class com/ditchoom/http/FieldRules {
 	public final fun isConnectionSpecificName-fJ7ppB8 (Ljava/lang/String;)Z
 }
 
-public final class com/ditchoom/http/FieldRulesKt {
-	public static final fun requireSyntax (Lcom/ditchoom/http/FieldVerdict;)V
-}
-
 public abstract interface class com/ditchoom/http/FieldVerdict {
 }
 
@@ -620,18 +611,6 @@ public final class com/ditchoom/http/HeadLimits$Companion {
 	public final fun getDefault ()Lcom/ditchoom/http/HeadLimits;
 }
 
-public final class com/ditchoom/http/HeadOctets {
-	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
-	public final fun fields (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/FieldList;
-	public final fun keep (Lcom/ditchoom/http/NamedFields;)V
-	public final fun release ()V
-}
-
-public final class com/ditchoom/http/HeadOctetsKt {
-	public static final fun copyField (Lcom/ditchoom/buffer/ReadBuffer;IIIILcom/ditchoom/buffer/WriteBuffer;)J
-	public static final fun copyField (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/WriteBuffer;)J
-}
-
 public final class com/ditchoom/http/HeadTooLarge : com/ditchoom/http/HttpFailure, com/ditchoom/http/RequestNotSent$BadCall, com/ditchoom/http/ResponseLost$NotUnderstood {
 	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAllowed ()J
@@ -669,11 +648,6 @@ public final class com/ditchoom/http/HttpClients : com/ditchoom/sansio/Layer {
 }
 
 public abstract interface class com/ditchoom/http/HttpFailure : com/ditchoom/outcome/Failure {
-}
-
-public final class com/ditchoom/http/HttpFeatures {
-	public static final field INSTANCE Lcom/ditchoom/http/HttpFeatures;
-	public final fun getServerPush-JXmetz8 ()I
 }
 
 public final class com/ditchoom/http/HttpLimit {
@@ -822,7 +796,6 @@ public final class com/ditchoom/http/ListsKt {
 	public static final fun forEachListElement (Lcom/ditchoom/buffer/ReadBuffer;IILkotlin/jvm/functions/Function2;)I
 	public static final fun isListSpace (I)Z
 	public static final fun quotedStringEnd (Lcom/ditchoom/buffer/ReadBuffer;II)I
-	public static final fun unquote (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/http/MessageContent {
@@ -1076,13 +1049,17 @@ public final class com/ditchoom/http/Owed$Companion {
 public final class com/ditchoom/http/PrefixedInteger {
 	public static final field INSTANCE Lcom/ditchoom/http/PrefixedInteger;
 	public static final field MAX J
+	public static final field MAX_WIDE J
 	public static final field NEED_MORE J
 	public static final field TOO_LARGE J
 	public final fun octets (J)I
 	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;III)J
+	public final fun scan (IIJLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun size (II)I
+	public final fun size (JI)I
 	public final fun value (J)I
 	public final fun write (IIILcom/ditchoom/buffer/WriteBuffer;)V
+	public final fun write (JIILcom/ditchoom/buffer/WriteBuffer;)V
 }
 
 public final class com/ditchoom/http/ProtocolName {
@@ -2234,10 +2211,6 @@ public final class com/ditchoom/http/WaitOutOfRange : java/lang/IllegalArgumentE
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getWait-UwyO8pc ()J
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/WaitOutOfRangeKt {
-	public static final fun positiveWait (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/io/Deadline;
 }
 
 public abstract interface annotation class com/ditchoom/http/api/Body : java/lang/annotation/Annotation {

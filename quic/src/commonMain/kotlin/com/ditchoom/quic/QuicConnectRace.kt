@@ -1,5 +1,3 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.quic
 
 import com.ditchoom.address.Dial
@@ -10,7 +8,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.AttemptResult
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.DialTarget
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PlatformDetail
@@ -143,7 +140,6 @@ private object PeerIdentityAlert {
 private fun QuicError.isAboutThePeersIdentity(): Boolean = this is QuicError.CryptoError && tlsAlert in PeerIdentityAlert.codes
 
 /** Candidate [index] of a race, [endpoint], as the connect's attempt log names it. */
-@OptIn(InternalSocketApi::class)
 private data class Slot(
     val index: Int,
     val endpoint: SocketAddress,

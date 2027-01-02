@@ -10,7 +10,6 @@ import com.ditchoom.io.descriptorErrnoOf
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.PlatformCode
@@ -44,7 +43,6 @@ import javax.net.ssl.SSLHandshakeException
  * neither names is [IoFault.Unmapped], the JDK's message kept as detail
  * @param errnos this process's libc texts ([hostErrnoTable]): the errno behind an IOException whose message is strerror's
  */
-@OptIn(InternalSocketApi::class)
 internal fun wrapJvmException(
     ex: Throwable,
     context: WhileDialing,

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalIoApi::class, InternalIoApi::class, EngineApi::class, InternalQuicApi::class)
+@file:OptIn(ExperimentalIoApi::class, EngineApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -7,7 +7,6 @@ import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramReceipt
@@ -17,7 +16,6 @@ import com.ditchoom.io.datagram.receiveEach
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.EncodedDatagramNegotiation
 import com.ditchoom.quic.EncodedDatagrams
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife

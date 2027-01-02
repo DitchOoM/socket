@@ -1,8 +1,7 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h2
 
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Wire.ACK
 import com.ditchoom.http.h2.H2Wire.DEFAULT_TABLE
 import com.ditchoom.http.h2.H2Wire.FRAME_HEADER

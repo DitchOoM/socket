@@ -35,6 +35,12 @@ internal interface EndpointLinks {
     fun send(batch: SendBatch): BatchSent
 
     /**
+     * Sends each pending datagram of [batch] that leaves from another link than the one that carries, as [send] does, and none of the one that
+     * carries: for a batch that waits for room there, so that what other links can take never waits with it.
+     */
+    fun sendBesides(batch: SendBatch): Besides = Besides.OneSocket
+
+    /**
      * Receives what waits on [ticket]'s link. [ReceiveBatch.room] says whether the link stopped short of what it was given: then it was
      * empty, and it is not read again until the poller signals it. The carrying link's answer is told as it is. What another one refuses is
      * for the timers, so it reads as nothing; the one refusal of it that is told is [DatagramRefusal.LinkRefusal.Closed]: its socket ended,

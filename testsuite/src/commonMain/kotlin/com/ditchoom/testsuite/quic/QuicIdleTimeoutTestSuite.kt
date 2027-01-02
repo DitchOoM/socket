@@ -1,5 +1,3 @@
-@file:OptIn(InternalDatagramLoopApi::class)
-
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.address.BindTo
@@ -32,7 +30,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.transport
 
@@ -6,7 +6,6 @@ import com.ditchoom.io.DescriptorCeiling
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorLimits
 import com.ditchoom.io.DescriptorRaise
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.raiseDescriptorLimit
 import com.ditchoom.io.readDescriptorCeiling
 import com.ditchoom.outcome.Value

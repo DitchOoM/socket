@@ -530,8 +530,7 @@ private fun NetworkId.number(): Long =
  * Whether [state] names a VPN that came up beside [on], the network of a connection the platform routes, which that may not go around. A network
  * of no name counts as one after a named one only: a desktop's JVM names none.
  */
-@InternalSocketApi
-fun AroundVpn.isOvertaken(
+internal fun AroundVpn.isOvertaken(
     on: NetworkId,
     state: NetworkState,
 ): Boolean {

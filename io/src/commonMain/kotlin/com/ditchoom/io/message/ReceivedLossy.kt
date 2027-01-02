@@ -1,5 +1,3 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.io.message
 
 import com.ditchoom.buffer.BufferFactory
@@ -28,8 +26,7 @@ import com.ditchoom.io.datagram.ReceiveStep
 @LentDsl
 @ExperimentalIoApi
 class ReceivedLossy
-    @InternalIoApi
-    constructor() {
+    internal constructor() {
         private var lease: Long = NOT_LENT
 
         /** The message bytes, lent: read them in place. One message is one datagram of the channel, whole. */
@@ -102,7 +99,6 @@ class LossyLender {
  * Suspends until a message arrived, runs [block] once on it, and answers what it made, or [DatagramReceipt.Closed] once the channel
  * ends. The message is valid only inside [block]. Confine receives to one coroutine.
  */
-@OptIn(InternalIoApi::class)
 suspend inline fun <R : Any> LossyChannel.receive(crossinline block: (ReceivedLossy) -> R): DatagramReceipt<R> {
     val once = ReceiveOnce<R>()
     val handler = LossyHandler { message -> once.put(block(message)) }
@@ -114,7 +110,6 @@ suspend inline fun <R : Any> LossyChannel.receive(crossinline block: (ReceivedLo
 }
 
 /** Receives message after message until the channel ends and answers why: [each] runs on each, in order. Allocates nothing per message. */
-@OptIn(InternalIoApi::class)
 suspend inline fun LossyChannel.receiveEach(crossinline each: (ReceivedLossy) -> Unit): DatagramReceipt.Closed {
     val handler = LossyHandler { message -> each(message) }
     while (true) {

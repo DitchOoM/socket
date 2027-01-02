@@ -10,7 +10,6 @@ import com.ditchoom.sansio.SentBytes
 import com.ditchoom.testkit.app.AppRun
 import com.ditchoom.testkit.app.Capture
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The app's HTTP client in this run, on [owner]: a real one while the app is recorded, answered from the file in a replay. It speaks HTTP/1.1,
@@ -22,7 +21,6 @@ import com.ditchoom.transport.InternalSocketApi
  * ```
  */
 @ExperimentalHttpApi
-@OptIn(InternalSocketApi::class)
 fun AppRun.httpClient(
     owner: ConnectionScope,
     settings: HttpSettings = httpSettings,

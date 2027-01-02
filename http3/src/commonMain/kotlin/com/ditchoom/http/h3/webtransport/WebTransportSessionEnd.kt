@@ -1,4 +1,4 @@
-@file:OptIn(InternalQuicApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -10,7 +10,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi

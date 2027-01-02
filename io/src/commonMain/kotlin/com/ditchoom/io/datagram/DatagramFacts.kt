@@ -212,8 +212,7 @@ class SendBlocked
 
 /** The link's sends, which waited [by] for [after], took records again; [retries] turns asked meanwhile. */
 internal class SendUnblocked
-    @InternalIoApi
-    constructor(
+    internal constructor(
         val by: SendWait,
         val after: Duration,
         val retries: Long,
@@ -263,8 +262,7 @@ internal sealed interface GroupDrops {
  * when it is over, with how many they were. The machine is not told.
  */
 internal class GroupDatagramsDropped
-    @InternalIoApi
-    constructor(
+    internal constructor(
         val via: Via,
         val drops: GroupDrops,
         override val at: Where.Link,
@@ -303,8 +301,7 @@ internal class PeerRefused
 
 /** Reading the link failed for [why], [failures] times with no datagram in between: it is read again after [pause]. Told once for each length the pause grows to. */
 internal class ReadsPaused
-    @InternalIoApi
-    constructor(
+    internal constructor(
         val why: DatagramRefusal.NotNow,
         val pause: Duration,
         val failures: Int,
@@ -322,8 +319,7 @@ internal class ReadsPaused
 
 /** The route the link's peers are reached over may have changed (a socket re-opened on another network): the link is in [epoch] now, and what was learned of the path starts again. */
 internal class PathEpochChanged
-    @InternalIoApi
-    constructor(
+    internal constructor(
         val epoch: PathEpoch,
         override val at: Where.Link,
     ) : Fact(),
@@ -340,8 +336,7 @@ internal class PathEpochChanged
  */
 @ConsistentCopyVisibility
 internal data class DatagramLoopLate
-    @InternalIoApi
-    constructor(
+    internal constructor(
         override val late: Duration,
         override val bound: Duration,
         override val at: Where.Link,
@@ -359,8 +354,7 @@ internal data class DatagramLoopLate
 
 /** The loop that turns the host of this link is stuck, as [report] says. Told from outside the loop, once for each stall. Internal until its public shape is decided. */
 internal class DatagramLoopStuck
-    @InternalIoApi
-    constructor(
+    internal constructor(
         override val report: StuckLoop,
         override val at: Where.Link,
     ) : Fact(),
@@ -373,8 +367,7 @@ internal class DatagramLoopStuck
 
 /** The kernel refused a batched call (or did not have it) and the link steps down: it sends as [send] and receives as [receive] say from now on. */
 internal class BatchingSteppedDown
-    @InternalIoApi
-    constructor(
+    internal constructor(
         val send: SendBatching,
         val receive: ReceiveBatching,
         override val at: Where.Link,
@@ -408,8 +401,7 @@ class DatagramsTruncated
 
 /** One receive batch of [count] datagrams, [bytes] in all, went to the machine. A [Level.Debug] fact: one per batch, never one per datagram. */
 internal class DatagramsReceived
-    @InternalIoApi
-    constructor(
+    internal constructor(
         val count: Int,
         val bytes: ByteCount,
         override val at: Where.Link,
@@ -472,8 +464,7 @@ private fun PeerKey.shown(): Shown =
     }
 
 /** Why a host's turn ran, as the host saw it against the time its last turn asked to be called at. */
-@InternalIoApi
-sealed interface TurnCause {
+internal sealed interface TurnCause {
     /** The first turn, or the last one asked for no time: readiness, a poke or the owner started this one. */
     data object Woken : TurnCause
 
@@ -496,10 +487,8 @@ sealed interface TurnCause {
  * Turn number [turn] of the host's loop began, for [cause], on pass [at]'s own count (the fact's pass number). The order of these facts
  * with the sends, receives and membership changes is the order the loop saw them in. A [Level.Debug] fact: one per turn.
  */
-@InternalIoApi
-class HostTurned
-    @InternalIoApi
-    constructor(
+internal class HostTurned
+    internal constructor(
         val turn: Long,
         val cause: TurnCause,
         override val at: Where.Link,
@@ -514,8 +503,7 @@ class HostTurned
     }
 
 /** A change in which links a host serves, seen by the host's loop. */
-@InternalIoApi
-sealed interface Membership {
+internal sealed interface Membership {
     /** The link was added to the host. */
     data object Added : Membership
 
@@ -527,10 +515,8 @@ sealed interface Membership {
 }
 
 /** The host's membership changed as [change] says, about the link [at]. A [Level.Debug] fact. */
-@InternalIoApi
-class HostMembership
-    @InternalIoApi
-    constructor(
+internal class HostMembership
+    internal constructor(
         val change: Membership,
         override val at: Where.Link,
     ) : Fact(),

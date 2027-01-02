@@ -7,8 +7,10 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.GateState
+import com.ditchoom.quic.quiche.core.observe.HandOffOutcome
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.CarryingRoom
 import com.ditchoom.quic.quiche.core.udp.DatagramFault
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.Offer
@@ -142,7 +144,7 @@ internal class SendPort(
             when (owed.ahead()) {
                 LanesAhead.None -> drive(lane.batch, Who.Caller, flight, now.value)
                 // An earlier lane of this connection may wait: this one goes behind it, whatever room the socket has.
-                LanesAhead.Waiting -> Flushed.Full
+                LanesAhead.Waiting -> waits(lane.batch, Who.Caller, flight, now.value)
             }
         lastOut(gate.leaveSend())
         return when (flushed) {
@@ -166,14 +168,55 @@ internal class SendPort(
         flight: FlightRing,
         now: Nanos,
     ): Flushed =
-        when (val lanes = flushWaiting(flight, now)) {
-            Flushed.Full -> lanes
+        when (flushWaiting(flight, now)) {
+            Flushed.Full -> waits(batch, Who.Loop, flight, now.value)
             // A dead socket's lanes were dropped; what [batch] holds for a second socket still leaves.
             Flushed.Dead, Flushed.Sent ->
                 when (owed.ahead()) {
                     LanesAhead.None -> drive(batch, Who.Loop, flight, now.value)
-                    LanesAhead.Waiting -> Flushed.Full
+                    LanesAhead.Waiting -> waits(batch, Who.Loop, flight, now.value)
                 }
+        }
+
+    /**
+     * Loop thread: what [batch] holds leaves from sockets beside the carrying one alone, collected while the carrying one has no room. Nothing of
+     * it stays, and the send gate, which is the carrying socket's, does not move.
+     */
+    fun flushBeside(
+        batch: SendBatch,
+        flight: FlightRing,
+        now: Nanos,
+    ) {
+        waits(batch, Who.Loop, flight, now.value)
+        batch.took(batch.pending)
+    }
+
+    /**
+     * Loop thread: [batch] and the lanes that wait hold only what quiche has sent anew since, or will: dropped, each recorded as
+     * [HandOffOutcome.Overtaken].
+     */
+    fun overtaken(
+        batch: SendBatch,
+        flight: FlightRing,
+        now: Nanos,
+    ) {
+        while (true) {
+            val lane = waiting.oldest()
+            if (lane !is CallerSend) break
+            flight.overtaken(lane.batch, now.value)
+            finishOldest(lane)
+        }
+        flight.overtaken(batch, now.value)
+    }
+
+    /** Any thread: whether lanes hold datagrams ahead of whatever is written now for the socket that carries. */
+    fun behindLanes(): CarryingRoom = if (hasWaiting()) waitsForRoom() else CarryingRoom.Open
+
+    /** Any thread: datagrams wait for room on the socket that carries; a dead one gets none, so nothing waits for it. */
+    fun waitsForRoom(): CarryingRoom =
+        when (val on = health.view()) {
+            is SocketHealth.Live -> CarryingRoom.waitsOn(on.ticket)
+            is SocketHealth.Dead -> CarryingRoom.Open
         }
 
     /**
@@ -273,9 +316,34 @@ internal class SendPort(
                 is BatchSent.UpTo -> end = refused(batch, sent.taken, errors.classify(sent.why), end, on, who, flight, now)
                 is BatchSent.Replaced -> end = refused(batch, sent.taken, SendFault.Replaced, end, on, who, flight, now)
             }
-            if (end == Flushed.Full) return end
+            if (end == Flushed.Full) return waits(batch, who, flight, now)
         }
         return end
+    }
+
+    /**
+     * [batch] has to wait for the socket that carries: what it holds for other sockets leaves now. The one way a batch is left waiting, so one
+     * that waits only ever holds datagrams of the socket it waits for.
+     */
+    private fun waits(
+        batch: SendBatch,
+        who: Who,
+        flight: FlightRing,
+        now: Long,
+    ): Flushed {
+        io.sendBesides(batch).fold(
+            oneSocket = { },
+            sentAllBut = { carrying ->
+                val held = batch.pending
+                var kept = 0
+                for (n in 0 until held) {
+                    if (batch.socketOf(n) == carrying) batch.moveUp(n, kept++) else flight.handOffOf(batch, n, HandOffOutcome.Sent, now)
+                }
+                batch.keepFirst(kept)
+                tally.sent(who, held - kept)
+            },
+        )
+        return if (batch.pending == 0) Flushed.Sent else Flushed.Full
     }
 
     /** The network took [taken] datagrams of [batch] and refused the next, which [fault] says; what the batch has come to, [so] far. */
@@ -290,13 +358,7 @@ internal class SendPort(
         now: Long,
     ): Flushed {
         room.handedOff(batch, taken, flight, now)
-        flight.handOff(
-            maxOf(now, batch.writtenOf(taken)),
-            outcomeOf(fault),
-            batch.lengthOf(taken),
-            batch.tagOf(taken),
-            batch.writtenOf(taken),
-        )
+        flight.handOffOf(batch, taken, outcomeOf(fault), now)
         tally.sent(who, taken)
         batch.took(taken)
         if (who == Who.Loop) loopCounts.refused()

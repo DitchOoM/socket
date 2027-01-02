@@ -25,7 +25,6 @@ import com.ditchoom.transport.ConnectTiming
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.ConnectionNetwork
 import com.ditchoom.transport.Ended
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.LinkTotals
 import com.ditchoom.transport.VpnSeen
@@ -36,8 +35,7 @@ import kotlin.time.Instant
 import kotlin.time.TimeMark
 
 /** What a link counts for its observer: [Off] counts nothing. */
-@InternalSocketApi
-interface LinkCounts {
+internal interface LinkCounts {
     /** [bytes] arrived. */
     fun received(bytes: Long)
 
@@ -59,7 +57,6 @@ interface LinkCounts {
  * and [Ended] when it ends, or [ConnectFailed] when it never opened. Exactly one start and one end however the dial
  * ends (the peer closing, our close, a failure, a cancellation, a dial that failed), because the state moves once.
  */
-@InternalSocketApi
 @OptIn(InternalSansIoApi::class)
 class SocketLinkTurn private constructor(
     private val watch: Watch.On,

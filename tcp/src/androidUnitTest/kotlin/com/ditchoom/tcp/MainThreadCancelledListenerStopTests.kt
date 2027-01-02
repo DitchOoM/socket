@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import android.os.Looper
+import com.ditchoom.io.onAndroidMainThread
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineDispatcher

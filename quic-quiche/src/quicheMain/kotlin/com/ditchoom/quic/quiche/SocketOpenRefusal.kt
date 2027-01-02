@@ -1,16 +1,12 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.DescriptorErrno
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.descriptorErrnoOf
 import com.ditchoom.io.descriptorExhaustion
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
 
@@ -62,7 +58,6 @@ internal fun descriptorsOf(thrown: Throwable): DescriptorErrno =
  * The end of a connect whose route probe failed for [reason]. A probe refused for want of a descriptor names that; one
  * with no route to the peer is [QuicConnectionEnd.Network.Gone.NoPathLeft]; any other refusal keeps its cause.
  */
-@OptIn(InternalQuicApi::class)
 internal fun unroutedEnd(reason: RouteProbeFailure): QuicConnectionEnd =
     when (reason) {
         is RouteProbeFailure.ProbeRefused -> {

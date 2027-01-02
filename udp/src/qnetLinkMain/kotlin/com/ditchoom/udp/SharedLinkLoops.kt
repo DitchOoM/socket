@@ -1,15 +1,8 @@
-@file:OptIn(
-    InternalIoApi::class,
-    InternalDatagramLoopApi::class,
-    InternalSocketApi::class,
-    ExperimentalSansIoApi::class,
-    ExperimentalAtomicApi::class,
-)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.HostOptions
 import com.ditchoom.io.loop.reportOnThisThread
@@ -18,7 +11,6 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.shutdownReportOf

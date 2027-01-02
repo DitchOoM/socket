@@ -1,7 +1,8 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, InternalIoApi::class)
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringFailure
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.SqePreparer

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalDatagramApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -21,7 +21,6 @@ import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AnyPeerDatagramChannel
-import com.ditchoom.udp.InternalDatagramLoopApi
 
 /**
  * A datagram channel the caller lent a connection or a server, such as the QUIC branch of a demultiplexed port that

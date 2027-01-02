@@ -2,7 +2,6 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.SendResult
 import kotlin.concurrent.atomics.AtomicReference
@@ -13,7 +12,6 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * not when a count first turns up: how many datagrams a pass finds is the network's timing, and what a pass costs is not to depend on it.
  * They say a count and nothing of the link, so all links share them ([SharedCounts]): 64 slots of them are 3 KB.
  */
-@OptIn(InternalIoApi::class)
 internal class PassResults {
     private var sends = SENDS.latest
     private var receives = RECEIVES.latest

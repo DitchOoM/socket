@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -13,6 +13,7 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.Portion
 import com.ditchoom.io.ScopedReads
@@ -82,7 +83,7 @@ import kotlin.time.TimeMark
  * io_uring provides async I/O on Linux 5.1+.
  * Uses IoUringManager for proper completion dispatch.
  */
-@OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class)
 internal class LinuxTcpConnection(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TcpConfig,

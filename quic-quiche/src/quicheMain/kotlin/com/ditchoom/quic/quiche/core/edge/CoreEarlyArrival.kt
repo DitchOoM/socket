@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Arrival
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ReplaySafe
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -11,7 +10,6 @@ import com.ditchoom.outcome.Outcome
  * connection's handshake and answers [stream]; [acceptReplay] answers it at once, its reads no longer waiting, because the app says
  * why a replay is harmless.
  */
-@OptIn(InternalIoApi::class)
 internal class CoreEarlyArrival<S : CoreIncoming>(
     private val stream: S,
     private val connection: CoreConnection,

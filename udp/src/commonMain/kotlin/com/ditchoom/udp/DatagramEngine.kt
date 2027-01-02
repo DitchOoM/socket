@@ -1,7 +1,6 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
@@ -16,7 +15,6 @@ import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 
 /**
@@ -24,7 +22,6 @@ import com.ditchoom.transport.NetworkBinding
  * on. An engine is chosen explicitly by whoever opens the link; nothing falls back from one engine to another.
  */
 @EngineApi
-@OptIn(InternalIoApi::class, InternalSocketApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 @MustUseReturnValues
 interface DatagramEngine {
@@ -64,7 +61,6 @@ enum class LinksWaitBy {
 
 /** What a [DatagramEngine.open] did. */
 @EngineApi
-@OptIn(InternalIoApi::class)
 sealed interface Opened {
     /**
      * The socket is open: [link] sends and receives, [paths] opens the same one again when its network changed, and [groups] joins multicast
@@ -88,7 +84,6 @@ sealed interface Opened {
 
 /** What a [DatagramEngine.openWithoutWaiting] did. */
 @EngineApi
-@OptIn(InternalIoApi::class)
 sealed interface Opening {
     /** The socket is open or refused: nothing was waited for. */
     @Value
@@ -105,7 +100,6 @@ sealed interface Opening {
 
 /** A socket the platform is still making. Its owner asks [settle] until it answers [Opening.Settled], or gives it up with [abandon]. */
 @EngineApi
-@OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface LinkInTheMaking {
     /** What says that [settle] has news. */
@@ -123,7 +117,7 @@ interface LinkInTheMaking {
  * but where the socket binds and which network it rides, and each `with` changes one.
  */
 @EngineApi
-@OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 class LinkSpec private constructor(
     val bind: LinkBind,
     val peering: Peering,
@@ -195,7 +189,6 @@ class LinkSpec private constructor(
 
 /** Who a socket talks to. */
 @EngineApi
-@OptIn(InternalIoApi::class)
 sealed interface Peering {
     /** Any peer: each send names its target, each receive names its sender. */
     data object AnyPeer : Peering
@@ -226,7 +219,6 @@ sealed interface SocketBufferSizes {
  * link with [LinkSpec.withBinding]: which carries is the protocol's to decide.
  */
 @EngineApi
-@OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 interface LinkPaths {
     /** Closes the same 4-tuple's socket and opens one on the network that carries that address now. */
@@ -235,7 +227,6 @@ interface LinkPaths {
 
 /** What a [LinkPaths.reopen] did. */
 @EngineApi
-@OptIn(InternalIoApi::class)
 sealed interface Reopened {
     /** A new socket holds the same local address and port. */
     data object SameEndpoint : Reopened
@@ -251,7 +242,6 @@ sealed interface Reopened {
 }
 
 /** The fact of a socket that was set to [asked], or was not opened. */
-@OptIn(InternalIoApi::class)
 internal fun setTo(asked: Fragmentation): LinkFragmentation =
     when (asked) {
         Fragmentation.Allowed -> LinkFragmentation.Allowed

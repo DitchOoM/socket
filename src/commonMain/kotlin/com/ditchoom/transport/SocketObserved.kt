@@ -7,7 +7,6 @@ import com.ditchoom.address.AroundVpn
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
 import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.io.StuckLoop
@@ -417,7 +416,6 @@ class StepHeld internal constructor(
  * its thread was held by a pass, a callback or a step, or was not run, for that long. Every connection seated on the loop is
  * told the same, once for each stall, so one stall reads as one. Told only when it happens, never per pass.
  */
-@OptIn(InternalIoApi::class)
 @Value
 class LoopLate internal constructor(
     override val late: Duration,
@@ -439,7 +437,6 @@ class LoopLate internal constructor(
  * The loop that serves this connection is stuck, as [report] says: it owes something and has not made one step for a bound. Told from
  * outside the loop, once for each stall, to every observed connection on it. Internal until its public shape is decided.
  */
-@OptIn(InternalIoApi::class)
 internal class LoopStuck(
     override val report: StuckLoop,
     override val at: Where,

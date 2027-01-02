@@ -1,7 +1,7 @@
 name: Source checks
 
 # The source checks that need no build (real bytes, allocation-gate isolation, entry points, options growth, deleted 4.x names, HTTP3
-# codec isolation, the seven defaults). They used to live in the preflight job, where one red stopped the whole run; they run beside
+# codec isolation, the seven defaults, the internal markers only going down). They used to live in the preflight job, where one red stopped the whole run; they run beside
 # the build now and the run's summary job (review.yaml) or the publish job (alpha.yaml) still waits for them.
 on:
   workflow_call:
@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           bash .github/scripts/real-bytes-guard.sh .
           bash .github/scripts/merge-marks-guard.sh .
-          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck OwnershipNamesCheck InternalThrowablesCheck LossKindNamesCheck Jdk17LauncherExcludesCheck ClosedInterfacesCheck NoDataCopyCheck OnePublicNameCheck PathTypesCheck MustUseReturnCheck DocNamesCheck EngineApiCheck ByteOutContractCheck SharedStateCheck OwnWorkCheck QueueTurnCheck ClockLookCheck InsecureTlsCheck KdocLinksCheck MadeCasesCheck; do
+          for c in AllocationGateIsolationCheck EntryPointIsolationCheck OptionsGrowthCheck DeletedFourXNamesCheck Http3CodecIsolationCheck OwnershipNamesCheck InternalThrowablesCheck LossKindNamesCheck Jdk17LauncherExcludesCheck ClosedInterfacesCheck NoDataCopyCheck OnePublicNameCheck PathTypesCheck MustUseReturnCheck DocNamesCheck EngineApiCheck ByteOutContractCheck SharedStateCheck OwnWorkCheck QueueTurnCheck ClockLookCheck InsecureTlsCheck KdocLinksCheck MadeCasesCheck InternalMarkersCheck; do
             java "scripts/$c.java" --selftest
             java "scripts/$c.java" .
           done

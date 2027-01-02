@@ -1,8 +1,7 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.sansio.Clock

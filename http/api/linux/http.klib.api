@@ -584,8 +584,6 @@ final class com.ditchoom.http.client/HttpRequest { // com.ditchoom.http.client/H
 }
 
 final class com.ditchoom.http.client/HttpSettingOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.http.client/HttpSettingOutOfRange|null[0]
-    constructor <init>(kotlin/String, kotlin/String, kotlin/String) // com.ditchoom.http.client/HttpSettingOutOfRange.<init>|<init>(kotlin.String;kotlin.String;kotlin.String){}[0]
-
     final val allowed // com.ditchoom.http.client/HttpSettingOutOfRange.allowed|{}allowed[0]
         final fun <get-allowed>(): kotlin/String // com.ditchoom.http.client/HttpSettingOutOfRange.allowed.<get-allowed>|<get-allowed>(){}[0]
     final val given // com.ditchoom.http.client/HttpSettingOutOfRange.given|{}given[0]

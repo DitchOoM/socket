@@ -43,10 +43,27 @@ internal fun SendGateCell.handedOff(
 ) {
     if (count == 0) return
     if (open() == GateMove.Moved) flight.sendGate(now, GateState.Open, batch.pending)
-    for (n in 0 until count) {
-        val written = batch.writtenOf(n)
-        flight.handOff(maxOf(now, written), HandOffOutcome.Sent, batch.lengthOf(n), batch.tagOf(n), written)
-    }
+    for (n in 0 until count) flight.handOffOf(batch, n, HandOffOutcome.Sent, now)
+}
+
+/** What became at [now] of [batch]'s [n]th pending datagram, recorded no earlier than its write. */
+internal fun FlightRing.handOffOf(
+    batch: SendBatch,
+    n: Int,
+    outcome: HandOffOutcome,
+    now: Long,
+) {
+    val written = batch.writtenOf(n)
+    handOff(maxOf(now, written), outcome, batch.lengthOf(n), batch.tagOf(n), written)
+}
+
+/** Every datagram [batch] holds is dropped at [now]: quiche sends its own newer ones instead. */
+internal fun FlightRing.overtaken(
+    batch: SendBatch,
+    now: Long,
+) {
+    for (n in 0 until batch.pending) handOffOf(batch, n, HandOffOutcome.Overtaken, now)
+    batch.took(batch.pending)
 }
 
 /** The hand-off outcome a refused datagram records, for [fault], what its refusal means. */

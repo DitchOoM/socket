@@ -63,10 +63,3 @@ private fun Datagrams.output(): Long =
         is Datagrams.Off -> 0L
         is Datagrams.On -> out.output
     }
-
-/** What a turn whose ACK waits leaves: a serve again in this pass, or nothing until the reply or the deadline. */
-internal fun AckStep.collected(): Collected =
-    when (this) {
-        AckStep.UntilPassEnds -> Collected.MoreWaiting
-        AckStep.Write, AckStep.UntilReply -> Collected.Everything
-    }

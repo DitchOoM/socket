@@ -1,5 +1,3 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
-
 package com.ditchoom.benchmark.native
 
 import com.ditchoom.address.BindTo
@@ -17,21 +15,18 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.queue
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -155,7 +150,10 @@ internal suspend fun serveCodecEcho(
     bind: String?,
     port: Int,
 ) {
-    val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port)), ServerTls.Plaintext).orReturn { error("tcp codec echo not bound: $it") }
+    val tcp =
+        tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port)), ServerTls.Plaintext).orReturn {
+            error("tcp codec echo not bound: $it")
+        }
     tcp.serve {
         val peer = this
         try {

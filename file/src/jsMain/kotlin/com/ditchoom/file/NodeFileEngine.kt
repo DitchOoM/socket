@@ -1,5 +1,3 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
@@ -13,7 +11,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Failure

@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, InternalDatagramLoopApi::class, InternalIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.udp
@@ -18,6 +18,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LocalAddress
 import com.ditchoom.io.loop.EpollFailure
 import com.ditchoom.outcome.Outcome
@@ -385,7 +386,6 @@ actual object UdpSocket {
 }
 
 /** Linux native: the epoll engine, over the config's factory (which must give native memory: the engine refuses one that does not). */
-@OptIn(InternalDatagramLoopApi::class)
 internal actual fun engineOfThisHost(factory: com.ditchoom.buffer.BufferFactory): EngineFound =
     readyWith(PosixDatagramEngine(factory), factory)
 

@@ -19,8 +19,7 @@ import java.lang.foreign.ValueLayout
  * `:quic-quiche` has the same call in its own FFM tier (the two tiers cannot share a module without a third multi-release jar).
  * Tried on an English Windows only.
  */
-@InternalTcpNatApi
-object WindowsFormatMessage {
+internal object WindowsFormatMessage {
     init {
         // First of all of java.lang.foreign: see com.ditchoom.io.ForeignMemory.
         MemorySegment.NULL.address().let { }

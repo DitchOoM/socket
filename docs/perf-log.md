@@ -38,6 +38,24 @@ processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000
 
 
 
+## 2027-01-01 alpha21 -> alpha22: one comparison before the release (v5.0.0-alpha21 -> eb1c6e3927)
+
+Rig: x64 Linux (8 pinned cores, JDK 25, FFM, native transports), interleaved fresh JVMs (old, new, old again), a difference counted only when the paired 95 % interval of
+new/old excluded 1 and old/old-again stayed inside it. 12 rounds over 127.0.0.1 (incl. JMH TCP/QUIC benchmarks), 10 over ::1 (2-3x faster there), then 16 more QUIC rounds
+and 12 more HTTP bulk rounds over ::1 for the two rows that first looked slower. New rows this time: HTTP/1.1, HTTP/2 and HTTP/3 small POSTs whose body is written in two pieces (128 B), TCP handshake
+plus close, QUIC handshake plus close (4 at once).
+
+Result: no slowdown outside the noise. TCP and TLS round trips (64 B, 1 KiB, 8 connections at once), bulk 64 MiB and handshakes; QUIC handshakes, 64 MiB up and down, 64 KiB `write { }` on a full queue;
+HTTP/1.1, HTTP/2, HTTP/3 GET at 1 and 32 in flight, the two-piece POST, 64 MiB up and down; JMH TCP round trip, TCP burst, QUIC long-lived stream, stream per request, QUIC bulk: all within +-3 % with the interval
+containing 1 (the rate rows' intervals are 1-4 % wide at 32 in flight, 5-10 % at one call at a time). The per-loop recorder shows nowhere: TCP 64 B round trip 156.1 -> 163.4 us p50 over 127.0.0.1 (ratio 1.001, interval 0.95-1.04),
+56.5 -> 60.9 us over ::1 (1.001, 0.98-1.01); CPU a round trip equal. Allocation a request or an operation equal within 0.3 % everywhere (TLS handshake +0.2 %, 1.000-1.003, about 1 KB of 567 KB).
+Faster, small: CPU a request -4.4 % for HTTP/1.1 GET at 32 in flight and -5.7 % for the HTTP/2 two-piece POST at 32 in flight (12 rounds, intervals 0.935-0.999 and 0.927-0.964, old/old-again inside).
+Rows that first looked slower and did not hold: QUIC 64 MiB download over 127.0.0.1 -2.3 % (12 rounds, 0.943-0.992) -> +0.4 % with 16 more (0.994-1.015); HTTP/1.1 64 MiB upload over ::1 -1.6 %
+(0.951-0.997) -> +2.0 % with 12 more (0.993-1.039). QUIC 64 MiB upload allocates +2.9 % (about 30 KB of 0.75 MB) over ::1 only (10 rounds, 1.022-1.039); over 127.0.0.1 equal (16 rounds, 0.81-1.17 wide). Not a speed change.
+Not measured: UDP round trips (no script), Apple and Android, Windows, JFR CPU profiles of the loops, memory a connection, 1 MiB+ HTTP/2 bodies in two pieces, QUIC round trips over ::1 (the JMH ones ran over 127.0.0.1 only).
+
+Rig: x64 Linux, JDK 25, loopback, rounds as above; base v5.0.0-alpha21 (88a9b37e0e), new eb1c6e3927
+
 ## 2026-12-31 alpha20 -> alpha21: one comparison before the release (a8139de16b -> 1f9c8ef90a)
 
 Rig: x64 Linux (WSL box, 8 pinned cores, JDK 25, FFM, native transports), interleaved fresh JVMs (old, new, old again), a difference counted only when the paired 95 % interval of

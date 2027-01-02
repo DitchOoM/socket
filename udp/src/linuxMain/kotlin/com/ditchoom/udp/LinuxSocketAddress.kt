@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, InternalAddressApi::class, InternalSocketApi::class)
 
 package com.ditchoom.udp
 
@@ -45,7 +45,6 @@ import platform.posix.socklen_t
  * server whose only addresses are link-local depends on it surviving. Always 0 for IPv4. A zone by name has no index here
  * and reads as 0 until a dial turns it into one.
  */
-@OptIn(InternalAddressApi::class)
 @ExperimentalDatagramApi
 internal class LinuxSocketAddress(
     override val ip: IpAddress,
@@ -212,7 +211,6 @@ private fun zoneOf(scopeId: Int): Zone = if (scopeId == 0) Zone.None else Zone.I
  * ([NameResolution.Platform]), and its first IPv4 address taken, else its first. The result owns its resolved address for zero-alloc reuse
  * as a send target.
  */
-@OptIn(InternalSocketApi::class)
 @ExperimentalDatagramApi
 internal object LinuxSocketAddressResolver {
     suspend fun resolve(

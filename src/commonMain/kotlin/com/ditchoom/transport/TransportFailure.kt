@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.transport
 

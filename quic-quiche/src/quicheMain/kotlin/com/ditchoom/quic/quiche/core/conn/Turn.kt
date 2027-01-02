@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.path.PathOutcome
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.stream.SendBook
 import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.quic.quiche.core.udp.CarryingRoom
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -62,16 +63,23 @@ internal class Turn(
 
     fun releaseAsked(): ReleaseAsk = c.release.asked()
 
-    /** Inside: runs queued work, serves the connection and writes its output into [out]. An `Error` propagates. */
+    /**
+     * Inside: runs queued work, serves the connection and writes its output into [out]; while datagrams wait for [room] on the carrying socket only what
+     * leaves from others, into [beside]. An `Error` propagates.
+     */
     fun serve(
         now: Nanos,
         out: SendBatch,
+        beside: SendBatch,
+        room: CarryingRoom,
         fire: Runnable,
-    ): Collected = traced(TraceSection.ConnWork) { serveInside(now, out, fire) }
+    ): Collected = traced(TraceSection.ConnWork) { serveInside(now, out, beside, room, fire) }
 
     private fun serveInside(
         now: Nanos,
         out: SendBatch,
+        beside: SendBatch,
+        room: CarryingRoom,
         fire: Runnable,
     ): Collected {
         try {
@@ -81,7 +89,7 @@ internal class Turn(
                 is Life.Open -> Unit
                 is Life.Over -> return over(now, out, fire)
             }
-            val collected = step(now, out)
+            val collected = step(now, out, beside, room)
             when (c.life.view()) {
                 is Life.Open -> c.served(now, paths, collected, fire)
                 is Life.Over -> return over(now, out, fire)
@@ -98,10 +106,11 @@ internal class Turn(
     fun serveAsCaller(
         now: Nanos,
         out: SendBatch,
+        room: CarryingRoom,
         fire: Runnable,
     ): Collected =
         try {
-            serve(now, out, fire)
+            serve(now, out, out, room, fire)
         } catch (thrown: Throwable) {
             abandon(now, thrown)
             Collected.Abandoned
@@ -224,6 +233,8 @@ internal class Turn(
     private fun step(
         now: Nanos,
         out: SendBatch,
+        beside: SendBatch,
+        found: CarryingRoom,
     ): Collected {
         when (val served = c.handshakeStep(now, paths)) {
             is HandshakeServe.Open -> Unit
@@ -252,8 +263,10 @@ internal class Turn(
         if (c.firstFlight() === FlightGate.Held) return Collected.Everything
         c.room.look(now)
         if (!c.slots.waitsForAcks.isEmpty()) c.slots.waitsForAcks.due(now, c.streams)
-        c.ackStep(now).let { if (it !== AckStep.Write) return it.collected() }
-        val wrote = c.writeOut(out, paths)
+        val room = c.roomToWrite(found)
+        if (room != CarryingRoom.Open && c.overtaken()) return Collected.Overtaken
+        c.ackStep(now).let { if (it !== AckStep.Write) return it.collected(room) }
+        val wrote = c.writeInto(out, beside, room)
         c.wrote(now)
         if (c.flushStep(now, out, paths) === LifeStep.Closed) {
             finish(now, c.quicheEnded(now, LifeStep.Closed))
@@ -262,7 +275,7 @@ internal class Turn(
         val close = if (c.life.linger.sending()) c.keepClose(now, out) else CloseSent.No
         // A clock mismatch or a refused datagram is our own failure: the peer is told with INTERNAL_ERROR, as for any processing failure.
         wrote.ends(c.egress, ours = { fail(now, it) }, refused = { finish(now, c.closeRefused(now)) })
-        return if (close === CloseSent.Yes) Collected.CloseOut else wrote.collected()
+        return if (close === CloseSent.Yes) Collected.CloseOut else c.leftBy(wrote, found, room)
     }
 
     /** [over], where quiche may fail again while the connection is already ending: then nothing more goes out. */

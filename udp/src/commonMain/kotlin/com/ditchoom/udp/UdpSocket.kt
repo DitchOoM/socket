@@ -138,7 +138,6 @@ expect object UdpSocket {
 }
 
 /** What [lookup] answers for [host] on [port]: a name that did not resolve is the caller's answer and no exception. */
-@OptIn(InternalSocketApi::class)
 internal suspend inline fun lookedUp(
     host: Host,
     port: Port,

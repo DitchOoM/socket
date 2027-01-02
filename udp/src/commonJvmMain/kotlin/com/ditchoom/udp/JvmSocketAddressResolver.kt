@@ -5,7 +5,6 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.candidatesFor
 import java.net.InetAddress
@@ -16,7 +15,6 @@ import java.net.InetSocketAddress
  * name is looked up as every connect's is ([NameResolution.Platform]), and its first address taken. Either way the result is an
  * [InternedJvmSocketAddress] that owns its [InetSocketAddress] for zero-alloc reuse as a send target.
  */
-@OptIn(InternalSocketApi::class)
 @ExperimentalDatagramApi
 internal object JvmSocketAddressResolver {
     suspend fun resolve(

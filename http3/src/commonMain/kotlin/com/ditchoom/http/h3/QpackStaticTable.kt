@@ -29,8 +29,7 @@ public class QpackHeaderField(
  * matching index, per the usual encoder convention.
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public object QpackStaticTable {
+internal object QpackStaticTable {
     public val entries: List<QpackHeaderField> =
         listOf(
             QpackHeaderField(":authority", ""), // 0

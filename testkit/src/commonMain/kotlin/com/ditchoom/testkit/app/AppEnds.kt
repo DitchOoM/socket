@@ -1,5 +1,3 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
-
 package com.ditchoom.testkit.app
 
 import com.ditchoom.outcome.LossKind

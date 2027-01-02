@@ -3,7 +3,6 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
@@ -11,7 +10,6 @@ import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.LinkFragmentation
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -40,7 +38,6 @@ import java.nio.channels.UnsupportedAddressTypeException
  * [factory] gives the one slot-sized scratch a full receive pass needs for its last slot, and nothing else.
  */
 @InternalDatagramLoopApi
-@OptIn(InternalIoApi::class, InternalSocketApi::class)
 class JdkDatagramEngine internal constructor(
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
@@ -276,8 +273,6 @@ class JdkDatagramEngine internal constructor(
  * loop's, with the channel out of its selector: a channel still registered is not closed until its key is deregistered,
  * and the new one binds the same port.
  */
-@InternalDatagramLoopApi
-@OptIn(InternalIoApi::class, InternalSocketApi::class)
 internal class JdkLinkPaths(
     private val link: JdkDatagramLink,
 ) : LinkPaths {
@@ -289,7 +284,6 @@ private fun dontFragmentOptions(channel: DatagramChannel): List<SocketOption<*>>
     channel.supportedOptions().filter { it.name() == "IP_DONTFRAGMENT" }
 
 /** What [channel] says it was set to; a runtime without the option leaves it to the system and does not say. */
-@OptIn(InternalIoApi::class)
 internal fun fragmentationOf(channel: DatagramChannel): LinkFragmentation {
     for (option in dontFragmentOptions(channel)) {
         try {

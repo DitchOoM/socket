@@ -1,5 +1,5 @@
 @file:MustUseReturnValues
-@file:OptIn(InternalSocketApi::class, ExperimentalContracts::class)
+@file:OptIn(ExperimentalContracts::class)
 
 package com.ditchoom.tcp
 

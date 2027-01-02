@@ -1,12 +1,8 @@
-@file:OptIn(InternalIoApi::class, InternalSocketApi::class)
-
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.PoolBackedMemory
 import com.ditchoom.transport.BufferSeat
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 
 /**

@@ -1,5 +1,3 @@
-@file:OptIn(com.ditchoom.quic.InternalQuicApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.datagram.PeerKey

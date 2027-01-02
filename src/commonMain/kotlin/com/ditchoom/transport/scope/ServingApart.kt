@@ -1,7 +1,6 @@
 package com.ditchoom.transport
 
 import com.ditchoom.io.Begins
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.startOwed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +15,6 @@ import kotlinx.coroutines.withContext
  * connections are not cut under the client, but told to go away by [stop], in the background, and their owner's end bounds them.
  */
 @InternalSocketApi
-@OptIn(InternalIoApi::class)
 suspend fun CoroutineScope.servingApart(
     stop: suspend () -> Unit,
     loop: suspend () -> Unit,

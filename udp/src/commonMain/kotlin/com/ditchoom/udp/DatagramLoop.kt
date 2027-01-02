@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Value
@@ -37,7 +36,7 @@ interface DatagramLoop {
 
 /** What [DatagramLoop.post] runs: on the loop's thread, never during a call of the machine. It must not block: every other machine of the loop waits for it. */
 @EngineApi
-@OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 fun interface LoopCommand {
     fun run(
         host: DatagramHost,

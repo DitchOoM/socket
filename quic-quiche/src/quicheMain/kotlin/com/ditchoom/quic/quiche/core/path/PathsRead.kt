@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.quiche.PATH_ANSWERED_TO
+import com.ditchoom.quic.quiche.PATH_NEXT_NUMBER
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuichePathEventType
@@ -133,6 +135,10 @@ internal class QuicheFacts(
     override fun activeRttNanos(): Long = q.api.connActivePathRttNanos(q.handle)
 
     override fun ackedBytes(): Long = q.api.connAckedBytes(q.handle)
+
+    override fun nextPacket(): Long = q.api.connPathAnswers(q.handle, PATH_NEXT_NUMBER)
+
+    override fun answeredTo(): Long = q.api.connPathAnswers(q.handle, PATH_ANSWERED_TO)
 
     override fun peerTerms(): PeerTerms = peerTermsOf(q.api.connPeerTransportParams(q.handle))
 }

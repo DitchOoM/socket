@@ -1,4 +1,8 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.testkit.flight
+
+import com.ditchoom.io.InternalIoApi
 
 internal actual fun installCoroutineProbes() = Unit
 
@@ -20,8 +24,6 @@ internal actual fun startStallTimer(): TimerStart = TimerStart.Unstarted("one th
 
 internal actual fun pauseWatchThread(pause: kotlin.time.Duration) = Unit
 
-@OptIn(com.ditchoom.io.InternalIoApi::class)
 internal actual fun takeLateStacks(late: com.ditchoom.io.LateLoop): LateStacks = LateStacks.Unavailable("one thread")
 
-@OptIn(com.ditchoom.io.InternalIoApi::class)
 internal actual fun startLateLoopWatch(report: com.ditchoom.io.LateLoopSink) = Unit

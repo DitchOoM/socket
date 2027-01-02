@@ -4,11 +4,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.GrantedSocketBuffers
-import com.ditchoom.io.datagram.InternalLinkLoopApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
@@ -39,7 +37,6 @@ import com.ditchoom.transport.NetworkRefusal
 import com.ditchoom.transport.RouteAnswer
 import com.ditchoom.transport.network.AllowedRoutes
 import com.ditchoom.transport.network.BindAnswer
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkInTheMaking
 import com.ditchoom.udp.LinkSpec
@@ -51,7 +48,6 @@ import com.ditchoom.udp.WildcardStack
 import kotlinx.coroutines.channels.Channel
 
 /** A client's, or a server's, socket on the native stack that is a link of the platform's engine, which the loop's poller watches by its descriptor. */
-@OptIn(InternalDatagramLoopApi::class)
 internal class LinkedSocket(
     val opened: Opened.Link,
     val links: NativeLinks,
@@ -105,7 +101,6 @@ private fun SocketRoutes.on(pin: SocketPin): BindAnswer =
  * takes its time making the socket (seconds, on Apple) this suspends: the setup lane it runs on is every connect's and every connection's
  * network news, and is held by no wait.
  */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal suspend fun openClientLink(
     io: LoopIo,
     bind: PeerKey,
@@ -129,7 +124,6 @@ internal suspend fun openClientLink(
 }
 
 /** Opens a server's one socket, which hears any peer, at [bind], as [openClientLink] does a client's: no platform takes its time over one. */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun openServerLink(
     io: LoopIo,
     bind: PeerKey,
@@ -144,7 +138,6 @@ internal fun openServerLink(
 }
 
 /** What became of a socket the platform takes its time making; one its caller gave up meanwhile is let go. */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class, InternalLinkLoopApi::class)
 private suspend fun LinkInTheMaking.made(): Opened {
     val news = Channel<Unit>(Channel.CONFLATED)
     when (val by = waits) {
@@ -171,7 +164,6 @@ private suspend fun LinkInTheMaking.made(): Opened {
 }
 
 /** The socket [opened] is, or the failure [refusedAs] names for its refusal. */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun linkedSocketOf(
     opened: Opened,
     links: NativeLinks,
@@ -207,7 +199,6 @@ private fun linkedSocketOf(
  * unconnected socket bound to the wildcard has not, so the route's choice is asked of a connected socket opened and closed for it, and the
  * answer is the port the socket holds with that address.
  */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun sourceOf(
     links: NativeLinks,
     opened: Opened.Link,
@@ -246,7 +237,6 @@ private fun sourceOf(
  * [answer], asked of the link [this] opened: the link is this caller's until a socket holds it, so one that [answer] fails on is closed
  * before the failure goes on.
  */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private inline fun <T> Opened.Link.closedIfThrown(answer: () -> T): T {
     var held = false
     try {
@@ -291,7 +281,6 @@ private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
  * The spec of a socket at [bind] for [peer]: connected to it, or unconnected where a client names the peer on each send or a server
  * hears every peer. Never fragmented, on the network of [binding].
  */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun specOf(
     bind: PeerKey,
     peer: SocketPeer,
@@ -314,7 +303,6 @@ internal fun specOf(
         .withFragmentation(Fragmentation.Forbidden)
 
 /** The bind of [key]: an IPv6 wildcard takes IPv4 too, as every QUIC socket on one always has. */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun linkBindOf(key: PeerKey): LinkBind =
     when {
         !key.isWildcard() -> LinkBind.At(key)
@@ -335,7 +323,6 @@ private fun UdpBatching.toEngine(): com.ditchoom.udp.UdpBatching =
  * A second socket beside [this] one's carrying socket: a link of the same engine, bound to [bind]'s address on a port of its own, connected
  * to the same peer and on [binding]'s network. Only a client moves: a server's one socket has none.
  */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun LinkedSocket.besideOn(
     bind: PeerKey,
     binding: NetworkBinding,
@@ -353,7 +340,6 @@ private fun LinkedSocket.besideOn(
     }
 
 /** A second link the platform is still making; once it settled, what [settled] makes of it. */
-@OptIn(InternalDatagramLoopApi::class)
 private class BesideInTheMaking(
     private val making: LinkInTheMaking,
     private val settled: (Opening) -> BesideLink,
@@ -370,7 +356,6 @@ private class BesideInTheMaking(
 }
 
 /** The second link as [opening] says it stands. */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun LinkedSocket.besideOf(
     opening: Opening,
     bind: PeerKey,
@@ -409,7 +394,6 @@ internal fun bindKeyOf(
     }
 
 /** The io of a linked socket: a second socket is a link of the same engine, on a port of its own, connected to the same peer. */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun LinkedSocket.io(
     ledger: LinkLedger,
     wake: () -> Unit,

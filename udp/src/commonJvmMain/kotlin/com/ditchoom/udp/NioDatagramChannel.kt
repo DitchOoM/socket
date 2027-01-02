@@ -1,5 +1,4 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 
 package com.ditchoom.udp
 
@@ -11,7 +10,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.datagram.DatagramDelivery
@@ -29,6 +27,7 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.io.loop.interruptPutAside
+import com.ditchoom.io.offTheAndroidMainThread
 import com.ditchoom.outcome.End
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.currentCoroutineContext

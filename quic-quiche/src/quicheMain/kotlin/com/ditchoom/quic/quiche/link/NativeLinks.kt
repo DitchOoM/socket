@@ -1,15 +1,11 @@
-@file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
-
 package com.ditchoom.quic.quiche.link
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.DatagramEngine
-import com.ditchoom.udp.InternalDatagramLoopApi
 
 /** How a client's sockets are set up. */
 internal enum class ClientSockets {
@@ -27,7 +23,6 @@ internal enum class ClientSockets {
  * platform's engines are `:udp`'s: qnet's (macOS, Linux, Android), epoll (Kotlin/Native Linux), Network.framework with POSIX
  * sockets (Apple) and the JDK's channels (Windows, or a process without natives).
  */
-@OptIn(InternalDatagramLoopApi::class)
 internal class NativeLinks(
     val engine: DatagramEngine,
     val probe: (DatagramLink) -> SocketProbe,

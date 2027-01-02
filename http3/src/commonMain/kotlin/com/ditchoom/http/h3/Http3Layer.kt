@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalQuicApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h3
 
@@ -6,7 +6,6 @@ import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.h3.tunnel.UdpTunnels
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportUnfinished
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicLayerAbove
 import com.ditchoom.quic.QuicLeft
 import com.ditchoom.sansio.ExperimentalSansIoApi

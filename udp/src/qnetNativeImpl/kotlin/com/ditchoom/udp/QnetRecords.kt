@@ -1,10 +1,9 @@
-@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.udp.qnet.udp_get_i32
 import com.ditchoom.udp.qnet.udp_get_i64

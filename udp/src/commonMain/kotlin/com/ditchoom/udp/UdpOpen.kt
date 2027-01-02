@@ -1,14 +1,6 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:MustUseReturnValues
-@file:OptIn(
-    InternalSocketApi::class,
-    InternalIoApi::class,
-    ExperimentalDatagramApi::class,
-    ExperimentalSansIoApi::class,
-    ExperimentalContracts::class,
-    ProtocolAuthor::class,
-    InternalOutcomeApi::class,
-)
+@file:OptIn(ExperimentalDatagramApi::class, ExperimentalSansIoApi::class, ExperimentalContracts::class, ProtocolAuthor::class)
 
 package com.ditchoom.udp
 
@@ -23,7 +15,6 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.datagram.DatagramHandler
@@ -35,7 +26,6 @@ import com.ditchoom.io.datagram.LinkDialRefused
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.InternalOutcomeApi
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.sansio.Described
@@ -51,7 +41,6 @@ import com.ditchoom.transport.ConnectionNetwork
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DialTransport
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.NetworkHold

@@ -1,4 +1,3 @@
-@file:OptIn(InternalIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.file
@@ -8,7 +7,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 

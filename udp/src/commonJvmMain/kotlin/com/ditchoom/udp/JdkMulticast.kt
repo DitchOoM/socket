@@ -1,8 +1,5 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
-
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.SendOptions

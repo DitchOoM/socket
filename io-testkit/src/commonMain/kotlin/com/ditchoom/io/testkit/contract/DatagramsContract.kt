@@ -1,4 +1,3 @@
-@file:OptIn(InternalIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.io.testkit.contract
@@ -10,7 +9,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.datagram.DatagramReceipt

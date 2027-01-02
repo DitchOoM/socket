@@ -104,8 +104,8 @@ internal enum class Another {
  * on. While the path stays silent the ask is repeated on a ladder whose rungs wait [FIRST_WAIT] doubling to
  * [LONGEST_WAIT], and after that one [RARE_WAIT] apart, each made longer or shorter by [spread]; the ladder is kept when the path answers, so the next silence waits out what is left of the last
  * rung, and only network news, or a move the monitor asked for, starts it again at the first wait. Nothing more is
- * asked while a move is open ([PathState.moving]), which it is from the ask on. The carrying path answering while a
- * rebind's move is still open gives that move up: it was loss, not a dead path, and migrating would only restart the
+ * asked while a move is open ([PathState.moving]), which it is from the ask on. The carrying path answering what was sent since, while a
+ * rebind's move is still open, gives that move up: it was loss, not a dead path, and migrating would only restart the
  * path's recovery. A path the peer was not heard on yet has not answered: quiche may just have gone back to the dead one,
  * so it neither gives a move up nor rests the ladder. Every ask goes through [MoveHold.moveNow], the one way a client's
  * socket moves; a move the connection cannot make leaves it on the socket it has. Inside the connection only.
@@ -117,6 +117,7 @@ internal class Rebinds(
     private val state: PathState,
     private val hold: MoveHold,
     private val spread: Spread,
+    private val acts: PathActs,
     private val giveUp: () -> Unit,
 ) {
     private var ladder: Ladder = Ladder.Fresh
@@ -145,7 +146,7 @@ internal class Rebinds(
         val asker = state.asker
         if (asker is Asker.Early && asker.toward.serves(wanted) == Served.Already && state.moving() != Moving.Settled) {
             ladder = Ladder.Owed(wanted.afterRung(), now + FIRST_WAIT.nanos, Span(FIRST_WAIT.nanos * 2), FIRST_WAIT)
-            state.askedBy(Asker.Rebind)
+            state.askedBy(besideCarrying())
             return Rebound.Served
         }
         val toward = towardOf(wanted, ladder)
@@ -270,19 +271,28 @@ internal class Rebinds(
         }
 
     /**
-     * Each serve at [now]: the path answering rests the ladder, and gives up a rebind's move that is still open, as the
-     * silence it answered is gone; a rung due while the path is silent and no move is open is asked, and the next one
-     * waits twice as long.
+     * Each serve at [now]: the path answering rests the ladder, and gives up a rebind's move that is still open once it acknowledged a packet
+     * sent after that was asked: the silence is gone. An acknowledgement of packets sent before says only that the path answered then, however
+     * late it comes (a queue on the way that empties), and the move goes on. A rung due while the path is silent and no move is open is asked,
+     * and the next one waits twice as long.
      */
     fun step(
         now: Nanos,
         gate: MoveGate,
     ): Rebound {
-        if (state.asker !is Asker.Monitor && silence.now() is PathNews.Answering) {
+        val asker = state.asker
+        if (asker !is Asker.Monitor && silence.now() is PathNews.Answering) {
             when (state.moving()) {
                 Moving.Open -> {
-                    // The carrying path proved the rebind needless: the next one waits twice as long again.
-                    if (state.asker is Asker.Rebind) ladder = wasted(ladder)
+                    when (asker) {
+                        is Asker.Monitor, is Asker.Early -> Unit
+                        is Asker.Rebind -> {
+                            // The ladder is left as it stands: what the answer says of it is known once one is proven, or the move ends.
+                            if (facts.answeredTo() <= asker.next) return Rebound.Rested
+                            // The carrying path proved the rebind needless: the next one waits twice as long again.
+                            ladder = wasted(ladder)
+                        }
+                    }
                     giveUp()
                     state.rest()
                     return Rebound.GaveUp
@@ -450,8 +460,18 @@ internal class Rebinds(
         }
         val wait = spread.of(owed.gap, now)
         ladder = Ladder.Owed(owed.wanted.afterRung(), now + wait.nanos, longer(owed.gap), wait)
-        move(now, wanted, Asker.Rebind)
+        move(now, wanted, besideCarrying())
         return Rebound.Asked
+    }
+
+    /**
+     * A rebind asked now, and the path that carries asked with it: of two paths as slow as each other it answers first, so a link that only
+     * grew slow is not left for a port that answers no sooner, over and over.
+     */
+    private fun besideCarrying(): Asker.Rebind {
+        val next = facts.nextPacket()
+        if (!silence.withoutSocket()) acts.said(PathCommand.Ping)
+        return Asker.Rebind(next)
     }
 
     private fun move(

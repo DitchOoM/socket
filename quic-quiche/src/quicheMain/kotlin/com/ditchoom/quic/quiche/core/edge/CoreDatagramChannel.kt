@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, ExperimentalIoApi::class, InternalIoApi::class, InternalQuicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -18,7 +18,6 @@ import com.ditchoom.io.datagram.Datagrams
 import com.ditchoom.io.datagram.ReceiveStep
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.EncodedDatagrams
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.DatagramSender

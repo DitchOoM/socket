@@ -3,7 +3,6 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_gather
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerProof
 import com.ditchoom.transport.SocketOperation
 import kotlinx.cinterop.CPointer
@@ -28,7 +27,7 @@ import kotlin.concurrent.AtomicReference
  * read after it returns and cancelling one in flight changes nothing. Positions are not moved here: the caller moves its
  * own on success. Network.framework's completion of each send is [EarlySendSink.completed].
  */
-@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
+@OptIn(ExperimentalForeignApi::class)
 internal class NwGatherSink(
     private val connection: nw_connection_t,
     /** What the connection knows of its peer: the cell and not the connection, which a send in flight must not hold. */

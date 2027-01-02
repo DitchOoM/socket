@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.file
 
@@ -9,7 +9,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.Extent
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.Portion
@@ -26,9 +25,8 @@ import com.ditchoom.sansio.asEnd
  * A link that reads [from] on and does not write: for replaying what a file holds. The link's reads end after [extent]. It is
  * good for the scope's block: after the block its reads end as [End.WeClosed], as a socket's do after its own close.
  */
-@InternalIoApi
 @ExperimentalIoApi
-fun ReadScope.link(
+internal fun ReadScope.link(
     from: FilePosition = FilePosition.Start,
     extent: Extent = Extent.ToEnd,
 ): ByteLink = FileLink(Reach(this, from, extent), from, extent, null)
@@ -37,9 +35,8 @@ fun ReadScope.link(
  * A link that reads from [from] and writes from [writeAt], each on its own cursor, so a machine can replay a file and add to
  * the same one. The link's finish makes what it wrote [durability] durable.
  */
-@InternalIoApi
 @ExperimentalIoApi
-fun WriteScope.link(
+internal fun WriteScope.link(
     from: FilePosition = FilePosition.Start,
     extent: Extent = Extent.ToEnd,
     writeAt: FilePosition,
@@ -63,9 +60,8 @@ fun WriteScope.link(
 }
 
 /** A link that only appends: its read is the end at once. The link's finish makes what it appended [durability] durable. */
-@InternalIoApi
 @ExperimentalIoApi
-fun AppendScope.link(durability: Durability = Durability.InSystem): ByteLink {
+internal fun AppendScope.link(durability: Durability = Durability.InSystem): ByteLink {
     val file = this
     val sink =
         object : Sink {

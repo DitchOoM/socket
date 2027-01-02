@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
@@ -17,7 +16,6 @@ import com.ditchoom.sansio.EngineApi
  * [com.ditchoom.io.datagram.LinkFacts.Groups] says what else the platform wants of the application before a group's datagrams arrive.
  */
 @EngineApi
-@OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalDatagramLoopApi::class)
 @MustUseReturnValues
 interface LinkGroups {
@@ -58,7 +56,6 @@ interface LinkGroups {
 
 /** Whose datagrams to a group are heard. */
 @EngineApi
-@OptIn(InternalIoApi::class)
 sealed interface GroupSource {
     /** Every sender's. */
     data object Any : GroupSource
@@ -72,7 +69,6 @@ sealed interface GroupSource {
 
 /** What a [LinkGroups] change did. Closed. */
 @EngineApi
-@OptIn(InternalIoApi::class)
 sealed interface GroupChange {
     data object Done : GroupChange
 
@@ -87,7 +83,6 @@ sealed interface GroupChange {
 }
 
 /** Whether these address bits are a multicast address: 224.0.0.0/4 or ff00::/8. */
-@OptIn(InternalIoApi::class)
 internal fun isGroupAddress(
     family: PeerFamily,
     hi: Long,
@@ -99,7 +94,6 @@ internal fun isGroupAddress(
         PeerFamily.Unknown -> false
     }
 
-@OptIn(InternalIoApi::class)
 internal fun PeerKey.isGroup(): Boolean = isGroupAddress(family, hi, lo)
 
 private const val V4_GROUP_SHIFT = 28
@@ -108,7 +102,6 @@ private const val V6_GROUP_SHIFT = 56
 private const val V6_GROUP_BITS = 0xFFL
 
 /** One group of one socket, on one interface, from one source or any. */
-@OptIn(InternalIoApi::class)
 @Value
 internal class Membership(
     val group: PeerKey,
@@ -128,7 +121,6 @@ internal interface GroupSocket {
  * that is no group of the family, a second join, a leave of what was not joined), and what was joined is kept, to join it again on a
  * socket that replaces this one.
  */
-@OptIn(InternalIoApi::class)
 internal class Memberships(
     private val family: PeerFamily,
     private val socket: GroupSocket,

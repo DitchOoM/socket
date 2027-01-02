@@ -1,6 +1,5 @@
 @file:OptIn(
     com.ditchoom.buffer.InternalBufferApi::class,
-    InternalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.sansio.InternalSansIoApi::class,
 )

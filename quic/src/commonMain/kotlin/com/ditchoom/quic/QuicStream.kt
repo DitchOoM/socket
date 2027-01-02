@@ -50,7 +50,6 @@ sealed interface QuicIncomingStream {
  * A large send to a slow reader that keeps taking goes on past the bound, and ends a bound after the last bytes taken.
  */
 @IoDsl
-@OptIn(InternalSocketApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
 interface QuicSendStream : ResettableSendStream<QuicAppErrorCode> {
     val id: QuicStreamId
@@ -196,7 +195,6 @@ sealed interface StreamReceive {
  * A stream that arrived in 0-RTT is an [com.ditchoom.io.Arrival.Early] handle until the app confirms it or vouches for a replay;
  * the receive half it hands out reads at once.
  */
-@OptIn(InternalSocketApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
 interface QuicReceiveStream :
     QuicIncomingStream,
@@ -226,7 +224,6 @@ interface QuicReceiveStream :
  *
  * A unidirectional stream is only its side: [QuicSendStream] is a [ByteOut], [QuicReceiveStream] a [ByteIn].
  */
-@OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
 interface QuicStream :
     QuicIncomingStream,

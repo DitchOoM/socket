@@ -1522,6 +1522,9 @@ int quiche_conn_answer_where_asked(quiche_conn *conn);
 // Four numbers for each of the first max_paths open paths: id, flags (1 proven, 2 carries, 4 silent, 8 backup), round trip in
 // nanoseconds, largest datagram. Returns how many are open.
 size_t quiche_conn_paths(const quiche_conn *conn, uint64_t *out, size_t max_paths);
+// Of the path that carries: the number its next 1-RTT packet gets (which 0), or one past the largest of its packets that was acknowledged,
+// 0 before the first (which 1). UINT64_MAX for another which and without an active path.
+uint64_t quiche_conn_path_answers(const quiche_conn *conn, uint32_t which);
 
 #if defined(__cplusplus)
 }  // extern C

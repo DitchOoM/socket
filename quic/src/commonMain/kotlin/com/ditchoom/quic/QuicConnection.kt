@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, ExperimentalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalIoApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.quic
@@ -309,7 +309,7 @@ interface QuicConnection :
  * `val` the block assigns can be read after. See [QuicConnection.openStreamBlock] for how the stream is completed.
  * It is placed by the library and runs where [QuicConnection.acceptEachStream]' handlers do, so it is not inline.
  */
-@OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+@OptIn(ExperimentalContracts::class)
 suspend fun <R> QuicConnection.openStream(
     wait: Deadline = Deadline.UntilClosed,
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
@@ -320,7 +320,7 @@ suspend fun <R> QuicConnection.openStream(
 }
 
 /** Opens a stream this side only sends on and runs [block] on it, as [openStream] does for both directions. */
-@OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+@OptIn(ExperimentalContracts::class)
 suspend fun <R> QuicConnection.openSendStream(
     wait: Deadline = Deadline.UntilClosed,
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
@@ -342,7 +342,7 @@ suspend fun QuicConnection.acceptEachStream(handler: @IoDsl suspend QuicIncoming
  * never after this returns): the compiler cannot count the runs, so a handler cannot assign a `val`, but it knows they are in
  * place, so a `var` it assigns can be read after.
  */
-@OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+@OptIn(ExperimentalContracts::class)
 suspend fun QuicConnection.acceptEachStream(
     onThrow: StreamOnThrow = StreamOnThrow.Inherit,
     handler: @IoDsl suspend QuicIncomingStream.() -> Unit,

@@ -101,7 +101,7 @@ import kotlin.time.Duration
  * Read operations return [ReadBuffer] backed by NSData without copying data.
  * Write operations pass NSData directly to Network.framework without copying.
  */
-@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
+@OptIn(ExperimentalForeignApi::class)
 internal open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
     internal val config: TcpConfig = TcpConfig.Default,
@@ -616,7 +616,6 @@ internal open class NWSocketWrapper(
     }
 
     companion object {
-        @OptIn(InternalSocketApi::class)
         fun mapSocketException(
             errorDomain: Int,
             errorString: String?,
@@ -652,7 +651,6 @@ internal open class NWSocketWrapper(
         }
 
         /** A POSIX failure by its Darwin errno. A code with no row here is [IoFault.Unmapped], the errno kept raw. */
-        @OptIn(InternalSocketApi::class)
         private fun mapPosixError(
             errorCode: Int,
             message: String,

@@ -322,6 +322,12 @@ internal interface PathFacts {
 
     /** Monotonic: the bytes of our packets the peer acknowledged, on all paths together. */
     fun ackedBytes(): Long
+
+    /** The number the next packet of the path that carries gets. */
+    fun nextPacket(): Long
+
+    /** One past the largest packet of the path that carries the peer acknowledged: past a [nextPacket] of before, it answered what was sent since. */
+    fun answeredTo(): Long
 }
 
 /** The connection a client's paths belong to: where it stands, what was handed over so far, and what it does for its paths. */

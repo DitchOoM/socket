@@ -1,11 +1,10 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.WorkEnd
 import com.ditchoom.io.startOwed
 import com.ditchoom.sansio.ExperimentalSansIoApi

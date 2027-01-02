@@ -1,12 +1,10 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.trace
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.io.ownWork
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CompletableDeferred
@@ -79,7 +77,6 @@ internal class CloseCallers(
      * Runs [close], which waits for the end at the place it is given ([Freed.await]). Where none is free the report is there at once:
      * incomplete, for what the close leaves is not seen ([ShutdownReport.Incomplete.unseen]); the close goes on beside the caller.
      */
-    @OptIn(InternalSocketApi::class)
     suspend fun closing(close: suspend (CloserPlace) -> ShutdownReport): ShutdownReport =
         when (val place = placeOf(currentCoroutineContext())) {
             CloserPlace.ItsOwn -> close(place)

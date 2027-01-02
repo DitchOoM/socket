@@ -8,7 +8,7 @@ package com.ditchoom.quic
     level = RequiresOptIn.Level.ERROR,
     message =
         "This is what the QUIC artifact shares with its sibling modules, not a supported API: it changes without deprecation " +
-            "and without a semver guarantee. Opt in with @OptIn(InternalQuicApi::class) only if you " +
+            "and without a semver guarantee. Opt in with only if you " +
             "accept that a patch release may break you.",
 )
 @Retention(AnnotationRetention.BINARY)

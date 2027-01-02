@@ -2647,7 +2647,7 @@ public class CoreDefaultsCheck {
 
     static {
         QUICHE_OWNERS.put("connRecv", List.of("conn/Ingress"));
-        QUICHE_OWNERS.put("connSend|sendInfoAtNanos|sendInfoFromAddr|sendInfoFromAddrLen|sendInfoToAddr|sendInfoToAddrLen",
+        QUICHE_OWNERS.put("connSend|connSendFrom|sendInfoAtNanos|sendInfoFromAddr|sendInfoFromAddrLen|sendInfoToAddr|sendInfoToAddrLen",
             List.of("conn/Egress"));
         QUICHE_OWNERS.put("connLossEvidence|connRecvGaps", List.of("conn/AckHold", "conn/AckCadence"));
         QUICHE_OWNERS.put("connTimeout|connOnTimeout", List.of("conn/ConnTimer"));
@@ -2663,7 +2663,7 @@ public class CoreDefaultsCheck {
             + "|configSetMaxConnectionWindow|configSetMaxStreamWindow", List.of("stream/FlowWindows"));
         QUICHE_OWNERS.put("connStreamSend|connStreamRecvStep|connStreamShutdown|connStreamPriority|connStreamCapacity|connStreamSendCount", List.of("stream/StreamIo"));
         QUICHE_OWNERS.put("connProbePath|connMigrate|connMigrateSource|connNewScid|connRetireDcid|connRequeuePath|connPathEventNext|connPathStats"
-            + "|connActivePathProbes|connAckedBytes|recvInfoNew|sendInfoNew", List.of("path/Paths"));
+            + "|connActivePathProbes|connAckedBytes|connPathAnswers|recvInfoNew|sendInfoNew", List.of("path/Paths"));
         QUICHE_OWNERS.put("connSetSession|connSession|connIsResumed|connIsInEarlyData|connEarlyDataReason", List.of("conn/Resumption"));
         QUICHE_OWNERS.put("connSetToken|connTakeNewToken", List.of("conn/Resumption", "conn/TokenKeeping"));
         QUICHE_OWNERS.put("connSendNewToken|connSetPeerAddressValidated", List.of("demux/Stateless"));

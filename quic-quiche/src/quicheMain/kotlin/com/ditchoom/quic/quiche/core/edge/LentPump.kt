@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, ExperimentalDatagramApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -20,7 +20,6 @@ import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.isSameEnd
 import com.ditchoom.quic.quiche.toPeerKey
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope

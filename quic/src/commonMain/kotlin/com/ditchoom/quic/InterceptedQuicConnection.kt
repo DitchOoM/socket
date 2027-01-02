@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic
 
@@ -12,7 +12,6 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenAttempt
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind

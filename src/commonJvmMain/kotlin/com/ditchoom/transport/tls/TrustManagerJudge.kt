@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalCoroutinesApi::class)
+@file:OptIn(ExperimentalCoroutinesApi::class)
 
 package com.ditchoom.transport.tls
 
@@ -191,5 +191,4 @@ private class DerInput(
 }
 
 /** Threads a slow trust manager may hold; a check past them waits, and its connect's deadline ends it as not trusted. */
-@InternalSocketApi
-const val CHECK_THREADS = 4
+internal const val CHECK_THREADS = 4

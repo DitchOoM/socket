@@ -95,9 +95,8 @@ public fun quotedStringEnd(
  * The text of the quoted-string at `[open, end)` of [buffer] (as [quotedStringEnd] found it) without its quotes and
  * with each quoted-pair undone, one char per octet.
  */
-@InternalHttpApi
 @ExperimentalHttpApi
-public fun unquote(
+internal fun unquote(
     buffer: ReadBuffer,
     open: Int,
     end: Int,

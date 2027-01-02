@@ -1,20 +1,11 @@
 @file:MustUseReturnValues
-@file:OptIn(
-    InternalSocketApi::class,
-    InternalIoApi::class,
-    InternalDatagramLoopApi::class,
-    ExperimentalSansIoApi::class,
-    ExperimentalContracts::class,
-    ProtocolAuthor::class,
-    InternalOutcomeApi::class,
-)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalContracts::class, ProtocolAuthor::class, InternalOutcomeApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.io.datagram.DatagramLink
@@ -40,7 +31,6 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.OnThrow
@@ -96,8 +86,7 @@ internal class LinkRefused(
 }
 
 /** What [DatagramLinkHandle.queue] did. */
-@InternalIoApi
-enum class Queued {
+internal enum class Queued {
     /** The datagram is in the link's queue. */
     Taken,
 

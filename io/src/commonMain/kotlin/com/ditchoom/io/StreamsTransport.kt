@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.io
 

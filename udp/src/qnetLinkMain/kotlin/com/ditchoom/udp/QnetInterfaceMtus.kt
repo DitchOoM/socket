@@ -1,9 +1,6 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.InternalIoApi
 
 /** Reads the host's interface table through qnet, in one call where [EXPECTED_ADDRESSES] hold it; an empty one when the system does not give it. */
 internal fun QnetSocketCalls.readInterfaceMtus(factory: BufferFactory): InterfaceMtus {

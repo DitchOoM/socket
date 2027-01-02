@@ -1,5 +1,5 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(ExperimentalForeignApi::class, InternalIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.file
 
@@ -15,7 +15,6 @@ import com.ditchoom.file.native.ditchoom_file_no_size_signal
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Failure

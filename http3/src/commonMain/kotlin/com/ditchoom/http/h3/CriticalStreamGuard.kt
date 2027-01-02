@@ -3,7 +3,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -32,8 +31,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * defended separately in each component.
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public class CriticalStreamGuard {
+internal class CriticalStreamGuard {
     // A bit for each type claimed, by its ordinal.
     private val claimed = AtomicInt(0)
 

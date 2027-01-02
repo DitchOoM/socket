@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalBufferApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalBufferApi::class)
 
 package com.ditchoom.transport
 
@@ -11,7 +11,6 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.PoolBackedMemory
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -289,8 +288,7 @@ private class SeatedBuffer(
  * This config for one accepted connection: with [Buffers] observed at any level, a seat of its own over its factory, named when the
  * server tells the accept; otherwise this config itself. Every platform's server calls it where it makes the accepted socket.
  */
-@InternalSocketApi
-fun TransportConfig.forAccepted(): TransportConfig {
+internal fun TransportConfig.forAccepted(): TransportConfig {
     val memory = BufferSeat.unnamed(bufferFactory, watch)
     return if (memory === bufferFactory) this else withBufferFactory(memory)
 }

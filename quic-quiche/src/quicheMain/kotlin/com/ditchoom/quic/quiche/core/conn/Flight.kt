@@ -235,12 +235,12 @@ internal class ConnFlight(
      * wrote nothing and ended nothing is not, as every turn makes one, except in a trace: there a pass that found quiche dry
      * is recorded when anything was since the last such, because quiche does in it what a datagram read or a timeout left to do
      * (a PATH_CHALLENGE judged lost is asked again), and a replay without it does something else. A paced pass that wrote
-     * nothing asked quiche nothing.
+     * nothing asked quiche nothing, and one that a full socket held back leaves quiche more to write.
      */
     fun passed(wrote: Wrote): Wrote {
         when (wrote) {
             Wrote.All -> if (passOut > 0 || (capture is TraceCapture.On && actedSinceDry())) pass(wrote)
-            Wrote.Paced, Wrote.BatchFull -> if (passOut > 0) pass(wrote)
+            Wrote.Paced, Wrote.BatchFull, Wrote.SocketFull -> if (passOut > 0) pass(wrote)
             Wrote.ClockMismatch, Wrote.Refused, Wrote.DatagramRefused -> pass(wrote)
         }
         return wrote

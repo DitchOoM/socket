@@ -11,7 +11,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.wrapNodeBuffer
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.Unclaimed
 import com.ditchoom.io.chunk.InlineRun
@@ -318,7 +317,6 @@ private fun nodeSendError(
     }
 
 /** What an `error` event of a `dgram` socket says, in the link vocabulary, by the errno's [name]; Windows' are Winsock's under the same names. */
-@OptIn(InternalIoApi::class)
 private fun nodeRefusal(name: String): DatagramRefusal =
     when (name) {
         // Windows reports the port unreachable as a reset.

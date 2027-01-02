@@ -99,8 +99,7 @@ sealed interface HandoffKind {
 }
 
 /** Whether anyone asks for the hand-off facts of a connection. */
-@InternalSocketApi
-sealed interface HandoffAsk {
+internal sealed interface HandoffAsk {
     /** An observer asks: the seat reads the thread's name and the loop's pass number and tells. */
     object Wanted : HandoffAsk
 
@@ -112,8 +111,7 @@ sealed interface HandoffAsk {
  * Where a loop's connection tells its hand-off points. [ask] says whether an observer wants them, so a seat reads the thread's name
  * and the loop's pass number only then.
  */
-@InternalSocketApi
-interface HandoffSink {
+internal interface HandoffSink {
     /** Whether anyone asks for hand-off facts of this connection, now. */
     val ask: HandoffAsk
 
@@ -140,7 +138,6 @@ interface HandoffSink {
  * [kind] happened at a hand-off point of the link [at]: on [thread], with the connection's loop having begun [loopPass] passes. The order
  * of these facts is the order the loop and the callers met in. A [Level.Debug] fact.
  */
-@InternalSocketApi
 @Value
 class LoopHandoff internal constructor(
     override val at: Where.Link,

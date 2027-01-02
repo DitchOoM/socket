@@ -176,8 +176,7 @@ internal object Libc {
 }
 
 /** The numbers a system gives the two `recv` errors after which its routing socket goes on. */
-@InternalNetworkApi
-class PassingErrnos(
+internal class PassingErrnos(
     /** `EAGAIN`: another reader, or the kernel itself, took the message back. */
     val nothingThere: Int,
     /** `ENOBUFS`: the socket's queue was full and messages were lost. Told once; the socket works on. */
@@ -256,8 +255,7 @@ internal fun routingRecv(
  * `socket()`) while the loop may still name it. The arena is deliberately NOT closed from [close]:
  * closing an arena while a downcall is still using it throws `IllegalStateException: Session is acquired`.
  */
-@InternalNetworkApi
-abstract class FfmRoutingSocketNetworkMonitor : NetworkMonitor {
+internal abstract class FfmRoutingSocketNetworkMonitor : NetworkMonitor {
     private val _state = MutableStateFlow<NetworkState>(NetworkState.Unknown)
     override val state: StateFlow<NetworkState> = _state.asStateFlow()
 
@@ -434,8 +432,7 @@ abstract class FfmRoutingSocketNetworkMonitor : NetworkMonitor {
  * socket subscribed to link, IPv4/IPv6 address and IPv4/IPv6 route multicast groups. Event-driven,
  * no native libraries, no polling — the FFM analogue of [LinuxNetworkMonitor].
  */
-@InternalNetworkApi
-class NetlinkNetworkMonitor : FfmRoutingSocketNetworkMonitor() {
+internal class NetlinkNetworkMonitor : FfmRoutingSocketNetworkMonitor() {
     // A getter: the base class starts its reader before this class's fields are set.
     override val passing: PassingErrnos get() = LINUX_ERRNOS
 
@@ -485,8 +482,7 @@ class NetlinkNetworkMonitor : FfmRoutingSocketNetworkMonitor() {
  * exists at runtime on Darwin. Deliberately NOT `NWPathMonitor`: its Objective-C
  * completion block is not FFM-friendly.
  */
-@InternalNetworkApi
-class RouteNetworkMonitor : FfmRoutingSocketNetworkMonitor() {
+internal class RouteNetworkMonitor : FfmRoutingSocketNetworkMonitor() {
     // A getter: the base class starts its reader before this class's fields are set.
     override val passing: PassingErrnos get() = DARWIN_ERRNOS
 

@@ -6,7 +6,6 @@ import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.http.BadMessage
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FailureKind
@@ -1128,8 +1127,7 @@ public enum class QpackStream(
 
 /** The wire frame-type code of any [Http3Frame] (the modeled variant's type, or [Http3Frame.Unknown.type]). */
 @ExperimentalHttpApi
-@InternalHttpApi
-public val Http3Frame.wireType: Long
+internal val Http3Frame.wireType: Long
     get() =
         when (this) {
             is Http3Frame.Data -> Http3FrameType.DATA
@@ -1164,8 +1162,7 @@ public class Http3StreamException(
  * named ([Http3StreamException]). Anything else is a bug on our side: rethrown as it is, never reported as the peer's.
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public fun isMalformedInput(e: Throwable): Boolean =
+internal fun isMalformedInput(e: Throwable): Boolean =
     e is DecodeException || e is MalformedTextException || e is BufferUnderflowException || e is Http3StreamException
 
 /** The underlying buffer/codec failure a cause-bearing violation wrapped, chained into the exception. */
@@ -1182,7 +1179,6 @@ private fun Http3Violation.causeOrNull(): Throwable? =
     }
 
 /** The identifier a peer's GOAWAY carries, which never rises above [previous] (RFC 9114 §5.2): else H3_ID_ERROR. */
-@InternalHttpApi
 internal fun Http3Frame.GoAway.loweringFrom(previous: Long): Long {
     if (id > previous) throw Http3StreamException(Http3Violation.Ids.GoawayIncreased(previous, id))
     return id

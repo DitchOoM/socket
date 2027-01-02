@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.QuicLink
-import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicStreamId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,7 +62,6 @@ internal class PeerStreamsPlaced {
         state.update { now -> if (now.looks.any { it.stream == id }) State(now.begun, now.looks.filterNot { it.stream == id }) else now }
 
     /** Suspends until every stream of [session] whose datagrams [link]'s connection had taken in before this call has its place. */
-    @OptIn(InternalQuicApi::class)
     suspend fun awaitThoseHere(
         link: QuicLink,
         session: QuicStreamId,

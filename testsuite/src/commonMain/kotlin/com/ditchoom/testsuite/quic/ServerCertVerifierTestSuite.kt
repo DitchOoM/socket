@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalEncodingApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalEncodingApi::class)
 @file:MustUseReturnValues
 
 package com.ditchoom.testsuite.quic
@@ -20,7 +20,6 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotOpened
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportConfig

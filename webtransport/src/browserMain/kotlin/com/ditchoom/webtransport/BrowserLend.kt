@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, EngineApi::class)
+@file:OptIn(EngineApi::class)
 
 package com.ditchoom.webtransport
 

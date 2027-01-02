@@ -1,9 +1,6 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.ByteLink
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicLinkedStream

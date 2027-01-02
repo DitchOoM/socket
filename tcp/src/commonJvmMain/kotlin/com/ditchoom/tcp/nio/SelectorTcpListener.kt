@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp.nio
 
@@ -8,12 +8,12 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.Stack
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
 import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.io.loop.interruptPutAside
+import com.ditchoom.io.offTheAndroidMainThread
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -40,7 +40,6 @@ import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.nio.util.requirePortNotHeldElsewhere
 import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
-import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.preparedToOpen
 import com.ditchoom.tcp.preparingAccepted
 import com.ditchoom.tcp.wrapJvmException
@@ -48,7 +47,6 @@ import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.HandshakesTurnedAway
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.TransportException
@@ -79,7 +77,6 @@ import kotlin.coroutines.cancellation.CancellationException
  * `PlatformTcpListener.allocate` returns on the JVM and Android. Binds through `socket().bind(…)` because
  * `ServerSocketChannel.bind(…)` needs API 24.
  */
-@OptIn(InternalSocketApi::class)
 internal class SelectorTcpListener(
     private val config: TcpConfig = TcpConfig.Default,
 ) : PlatformTcpListener,

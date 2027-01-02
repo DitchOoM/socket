@@ -2,29 +2,10 @@ public final class com/ditchoom/tcp/AcceptedTransportKt {
 	public static final fun transport (Lcom/ditchoom/tcp/TcpConnection;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/sansio/Transport;
 }
 
-public final class com/ditchoom/tcp/AdaptiveReadSize {
-	public synthetic fun <init> (JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getCeiling-6dmygjs ()J
-	public final fun getFloor-6dmygjs ()J
-	public final fun getSize-6dmygjs ()J
-	public final fun observe (I)V
-	public final fun observe-LRkh7Os (J)V
-}
-
 public final class com/ditchoom/tcp/BindKt {
 	public static final fun bind (Lcom/ditchoom/tcp/TcpListener$Companion;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lcom/ditchoom/tcp/Reach;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun bind (Lcom/ditchoom/tcp/TcpListener$Companion;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun bind$default (Lcom/ditchoom/tcp/TcpListener$Companion;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/tcp/ServerTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/tcp/ChunkUse : java/lang/Enum {
-	public static final field Kept Lcom/ditchoom/tcp/ChunkUse;
-	public static final field Pause Lcom/ditchoom/tcp/ChunkUse;
-	public static final field Read Lcom/ditchoom/tcp/ChunkUse;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/tcp/ChunkUse;
-	public static fun values ()[Lcom/ditchoom/tcp/ChunkUse;
 }
 
 public final class com/ditchoom/tcp/ClientRecording {
@@ -167,24 +148,6 @@ public final class com/ditchoom/tcp/DialledAhead : com/ditchoom/io/TakeOnce {
 	public final fun transportHolding-LRkh7Os (J)Lcom/ditchoom/sansio/Transport;
 }
 
-public abstract interface class com/ditchoom/tcp/FeedPort : com/ditchoom/tcp/ReplyNow {
-	public abstract fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
-	public abstract fun onLoopThread ()Z
-	public abstract fun resumeReading ()V
-	public abstract fun runOnLoop (Ljava/lang/Runnable;)V
-	public abstract fun write-lPfEYJk (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/tcp/FrameFeed {
-	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/tcp/TcpFrameHandler;Lcom/ditchoom/tcp/TcpConnection;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JJLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlinx/coroutines/CoroutineScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/tcp/TcpFrameHandler;Lcom/ditchoom/tcp/TcpConnection;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JJLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun attach (Lcom/ditchoom/tcp/FeedPort;)V
-	public final fun getReplyBufferBytes ()I
-	public final fun onChunk (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/tcp/ChunkUse;
-	public final fun onEnd (Lcom/ditchoom/outcome/End;)V
-	public final fun runOnWorkers (Lcom/ditchoom/io/ByteIn;)Lcom/ditchoom/tcp/TcpReceiving;
-}
-
 public final class com/ditchoom/tcp/HalfClosed : com/ditchoom/sansio/Fact, com/ditchoom/tcp/TcpFact {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -192,17 +155,6 @@ public final class com/ditchoom/tcp/HalfClosed : com/ditchoom/sansio/Fact, com/d
 	public fun getLevel-al5wPf0 ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
-public abstract interface class com/ditchoom/tcp/HandoffAsk {
-}
-
-public final class com/ditchoom/tcp/HandoffAsk$NotWanted : com/ditchoom/tcp/HandoffAsk {
-	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffAsk$NotWanted;
-}
-
-public final class com/ditchoom/tcp/HandoffAsk$Wanted : com/ditchoom/tcp/HandoffAsk {
-	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffAsk$Wanted;
 }
 
 public final class com/ditchoom/tcp/HandoffJob : java/lang/Enum {
@@ -316,25 +268,6 @@ public final class com/ditchoom/tcp/HandoffKind$Taken$Companion {
 	public final fun of (Lcom/ditchoom/tcp/HandoffJob;)Lcom/ditchoom/tcp/HandoffKind$Taken;
 }
 
-public abstract interface class com/ditchoom/tcp/HandoffSink {
-	public abstract fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
-	public abstract fun told (Lcom/ditchoom/tcp/HandoffKind;JLjava/lang/String;)V
-}
-
-public final class com/ditchoom/tcp/HandoffSink$None : com/ditchoom/tcp/HandoffSink {
-	public static final field INSTANCE Lcom/ditchoom/tcp/HandoffSink$None;
-	public fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
-	public fun told (Lcom/ditchoom/tcp/HandoffKind;JLjava/lang/String;)V
-}
-
-public abstract interface class com/ditchoom/tcp/KeptChunks {
-	public abstract fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
-}
-
-public abstract interface class com/ditchoom/tcp/KernelAcks {
-	public abstract fun unackedBytes ()J
-}
-
 public abstract interface class com/ditchoom/tcp/KernelBuffer {
 }
 
@@ -350,23 +283,6 @@ public final class com/ditchoom/tcp/KernelBuffer$System : com/ditchoom/tcp/Kerne
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/tcp/LinkCounts {
-	public fun halfClosed ()V
-	public abstract fun received (J)V
-	public abstract fun sent (J)V
-}
-
-public final class com/ditchoom/tcp/LinkCounts$DefaultImpls {
-	public static fun halfClosed (Lcom/ditchoom/tcp/LinkCounts;)V
-}
-
-public final class com/ditchoom/tcp/LinkCounts$Off : com/ditchoom/tcp/LinkCounts {
-	public static final field INSTANCE Lcom/ditchoom/tcp/LinkCounts$Off;
-	public fun halfClosed ()V
-	public fun received (J)V
-	public fun sent (J)V
 }
 
 public abstract interface class com/ditchoom/tcp/LinkStats {
@@ -402,11 +318,6 @@ public final class com/ditchoom/tcp/LoopHandoff : com/ditchoom/sansio/Fact, com/
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
-public abstract interface class com/ditchoom/tcp/LoopReceivable {
-	public abstract fun getPort ()Lcom/ditchoom/tcp/FeedPort;
-	public abstract fun installOnLoop (Lcom/ditchoom/tcp/FrameFeed;Lcom/ditchoom/io/ReadsGiven;)Lcom/ditchoom/tcp/TcpReceiving;
-}
-
 public final class com/ditchoom/tcp/MemoryLink {
 	public fun <init> ()V
 	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;Lcom/ditchoom/sansio/Clock;Lkotlinx/coroutines/CoroutineDispatcher;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -417,7 +328,6 @@ public final class com/ditchoom/tcp/MemoryLink {
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
 	public final fun finishSends ()V
-	public final fun getLinkReads ()Lcom/ditchoom/tcp/TcpReads;
 	public final fun getMaxFrameBytes-6dmygjs ()J
 	public final fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
 	public final fun getScopedSends ()Lcom/ditchoom/io/ChunkedSends;
@@ -491,23 +401,6 @@ public final class com/ditchoom/tcp/NoLimitReason$UnsupportedHost : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/tcp/OrderedWrites : com/ditchoom/io/chunk/WriteRoute {
-	public fun <init> (Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/tcp/PortionSealing;)V
-	public synthetic fun <init> (Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/tcp/PortionSealing;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun atOnce (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
-	public fun getClock ()Lcom/ditchoom/sansio/Clock;
-	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
-	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
-	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
-	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writePortion (Lcom/ditchoom/io/Portion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/tcp/OrderedWritesKt {
-	public static final fun notTaken-LRDsOJo (J)Lcom/ditchoom/transport/TransportException;
-}
-
 public abstract interface class com/ditchoom/tcp/PlatformTcpListener {
 	public static final field Companion Lcom/ditchoom/tcp/PlatformTcpListener$Companion;
 	public abstract fun bind (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -526,21 +419,6 @@ public final class com/ditchoom/tcp/PlatformTcpListener$DefaultImpls {
 
 public final class com/ditchoom/tcp/PlatformTcpListenerKt {
 	public static final fun asked (Lcom/ditchoom/address/Backlog;)I
-}
-
-public abstract interface class com/ditchoom/tcp/PortionSealing {
-}
-
-public final class com/ditchoom/tcp/PortionSealing$By : com/ditchoom/tcp/PortionSealing {
-	public fun <init> (Lkotlin/jvm/functions/Function2;)V
-	public final fun getWrite ()Lkotlin/jvm/functions/Function2;
-}
-
-public final class com/ditchoom/tcp/PortionSealing$Never : com/ditchoom/tcp/PortionSealing {
-	public static final field INSTANCE Lcom/ditchoom/tcp/PortionSealing$Never;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/tcp/Reach {
@@ -616,15 +494,6 @@ public final class com/ditchoom/tcp/RecordingNetworkVerbsKt {
 	public static synthetic fun connectTcp$default (Lcom/ditchoom/tcp/RecordingNetwork;Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun transport (Lcom/ditchoom/tcp/RecordingNetwork;Lcom/ditchoom/address/Dial;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/sansio/Transport;
 	public static synthetic fun transport$default (Lcom/ditchoom/tcp/RecordingNetwork;Lcom/ditchoom/address/Dial;Lcom/ditchoom/tcp/ClientTls;Lcom/ditchoom/tcp/TcpOptions;Lcom/ditchoom/transport/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
-}
-
-public abstract interface class com/ditchoom/tcp/RepliesOut {
-	public abstract fun notSent (Lcom/ditchoom/outcome/Failure;)V
-	public abstract fun sent ()V
-}
-
-public abstract interface class com/ditchoom/tcp/ReplyNow {
-	public abstract fun sendNow (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/tcp/RepliesOut;)Z
 }
 
 public abstract interface class com/ditchoom/tcp/SendProgress {
@@ -898,32 +767,6 @@ public final class com/ditchoom/tcp/TcpOwnedKt {
 	public static final fun close-8Mi8wO0 (Lcom/ditchoom/tcp/TcpConnection;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/tcp/TcpOwnership {
-	public abstract fun getOnThrow ()Lcom/ditchoom/transport/OnThrow;
-	public abstract fun handlerThrew (Ljava/lang/Throwable;)V
-}
-
-public final class com/ditchoom/tcp/TcpOwnershipKt {
-	public static final fun inBackground (Lkotlin/jvm/functions/Function1;)V
-}
-
-public class com/ditchoom/tcp/TcpReads : com/ditchoom/transport/SocketReads, com/ditchoom/tcp/HandoffSink {
-	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	protected fun attached ()V
-	protected fun closed (Lcom/ditchoom/outcome/End;)V
-	public fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public fun getAsk ()Lcom/ditchoom/tcp/HandoffAsk;
-	public final fun getOwnership ()Lcom/ditchoom/tcp/TcpOwnership;
-	public final fun heldBy (Lcom/ditchoom/tcp/TcpOwnership;)V
-	public final fun limitUnavailable (Lcom/ditchoom/tcp/NoLimitReason;)V
-	public final fun stats ()Lcom/ditchoom/tcp/LinkStats;
-	public fun told (Lcom/ditchoom/tcp/HandoffKind;JLjava/lang/String;)V
-	public final fun unsentLimitMoved-SxA4cEA (JJJ)V
-	public final fun unsentWait (JJ)V
-	public fun wrote (J)V
-}
-
 public abstract interface class com/ditchoom/tcp/TcpReceiving {
 }
 
@@ -1039,12 +882,6 @@ public final class com/ditchoom/tcp/TcpWire {
 	public static final field INSTANCE Lcom/ditchoom/tcp/TcpWire;
 	public static final field LAYER Ljava/lang/String;
 	public static final field PROTOCOL Ljava/lang/String;
-}
-
-public final class com/ditchoom/tcp/TlsAgreedKt {
-	public static final fun agreedOn (Lcom/ditchoom/tcp/TlsConfig;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/transport/tls/ProtocolNegotiation$Agreed;
-	public static synthetic fun agreedOn$default (Lcom/ditchoom/tcp/TlsConfig;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/transport/tls/ProtocolNegotiation$Agreed;
-	public static final fun noneAgreed (Lcom/ditchoom/tcp/TlsConfig;)Lcom/ditchoom/transport/tls/ProtocolNegotiation;
 }
 
 public final class com/ditchoom/tcp/TlsConfig : com/ditchoom/tcp/ClientTls {

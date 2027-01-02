@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -191,7 +191,6 @@ private fun Socket.owesBytes(): Boolean = asDynamic().writableEnded != true || a
 /** The goodbye timers of the connections that are ending: one child each while it runs, none once the connection is gone. */
 internal val closeTimers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-@OptIn(InternalSocketApi::class)
 internal open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TcpConfig = TcpConfig.Default,
@@ -802,7 +801,6 @@ private fun nodeHandshake(
 }
 
 /** What one attempt of the race dials: one literal address, which an observed connect tells as its own attempt. */
-@OptIn(InternalSocketApi::class)
 private class NodeEndpoint(
     val address: SocketAddress,
 ) : DialTarget {

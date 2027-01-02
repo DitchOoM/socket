@@ -26,8 +26,10 @@ internal sealed interface Asker {
     /** The route, the system or the app; and nobody, while no move is open. */
     data object Monitor : Asker
 
-    /** The rebind ladder of a silent path. */
-    data object Rebind : Asker
+    /** The rebind ladder of a silent path, before whose packet [next] it asked: only an answer to that one or a later one says the path answers now. */
+    class Rebind(
+        val next: Long,
+    ) : Asker
 
     /** An answer that was only late asked another network, [toward]. */
     class Early(

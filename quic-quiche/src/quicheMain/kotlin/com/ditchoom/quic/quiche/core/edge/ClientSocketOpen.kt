@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 

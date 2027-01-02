@@ -6,7 +6,6 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 
 // Shared QPACK (RFC 9204) helpers used across the field-section codec, the dynamic table, and the
 // stateful encoder/decoder.
@@ -21,8 +20,7 @@ internal const val QPACK_ENTRY_OVERHEAD: Long = 32
  * enough that a section of a few hundred encoded bytes cannot be made to hold megabytes.
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public const val DEFAULT_MAX_FIELD_SECTION_SIZE: Long = 64 * 1024
+internal const val DEFAULT_MAX_FIELD_SECTION_SIZE: Long = 64 * 1024
 
 /** The `SETTINGS_QPACK_BLOCKED_STREAMS` both roles advertise, and the most streams they let wait on the encoder stream at once (RFC 9204 §2.1.2). */
 internal const val DEFAULT_MAX_BLOCKED_STREAMS: Long = 100
@@ -38,8 +36,7 @@ internal class FieldSectionOverrun : Exception("field section over the limit")
  * produces the string literal's length prefix, on every platform.
  */
 @ExperimentalHttpApi
-@InternalHttpApi
-public fun qpackEntrySize(
+internal fun qpackEntrySize(
     name: String,
     value: String,
 ): Long = Utf8.Lenient.size(name).toLong() + Utf8.Lenient.size(value).toLong() + QPACK_ENTRY_OVERHEAD

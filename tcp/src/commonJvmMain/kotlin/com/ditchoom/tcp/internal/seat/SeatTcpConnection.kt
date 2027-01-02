@@ -1,8 +1,4 @@
-@file:OptIn(
-    com.ditchoom.buffer.InternalBufferApi::class,
-    com.ditchoom.sansio.ExperimentalSansIoApi::class,
-    com.ditchoom.io.InternalIoApi::class,
-)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -25,6 +21,8 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.io.offTheAndroidMainThread
+import com.ditchoom.io.onAndroidMainThread
 import com.ditchoom.sansio.Clock
 import com.ditchoom.tcp.AdaptiveReadSize
 import com.ditchoom.tcp.CiphertextRoom
@@ -46,14 +44,11 @@ import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
 import com.ditchoom.tcp.movedPastWritten
 import com.ditchoom.tcp.nio.ByteBufferTcpConnection
 import com.ditchoom.tcp.notTaken
-import com.ditchoom.tcp.offTheAndroidMainThread
-import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
 import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.tcp.writeInOrder
 import com.ditchoom.tcp.writeStagedWithin
 import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
@@ -74,7 +69,6 @@ import kotlin.time.Duration
  * A TCP connection on the shared owned loops ([TcpSeat]): non-blocking NIO, written and read on the caller's thread
  * while the channel can take it, waiting on a loop when it cannot. It is the only TCP connection of the JVM and Android.
  */
-@OptIn(InternalSocketApi::class)
 internal abstract class SeatTcpConnection(
     config: TcpConfig,
     /** False reads in the configured room always (for a test that counts what one read of a known size allocates). */

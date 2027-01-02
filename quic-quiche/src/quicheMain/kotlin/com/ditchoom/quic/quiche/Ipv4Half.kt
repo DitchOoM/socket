@@ -2,14 +2,12 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.quic.quiche.core.sched.HostKernel
 import com.ditchoom.quic.quiche.core.sched.kernelOfThisRuntime
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkBind
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
@@ -54,7 +52,6 @@ internal fun ipv4HalfOf(
     }
 
 /** The probe: a refusal other than the port being held is no answer: nothing was probed, and the dual-stack bind decides alone. */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun probedIpv4HalfOf(
     links: NativeLinks,
     port: Int,
@@ -70,7 +67,6 @@ private fun probedIpv4HalfOf(
     }
 
 /** An IPv4-only wildcard socket at [port]: a bind of the IPv4 table alone, not the dual-stack wildcard a server's own socket is. */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun ipv4WildcardAt(port: Int): LinkSpec =
     LinkSpec
         .of(LinkBind.Wildcard.of(WildcardStack.V4).withPort(port), NetworkBinding.DefaultRoute)

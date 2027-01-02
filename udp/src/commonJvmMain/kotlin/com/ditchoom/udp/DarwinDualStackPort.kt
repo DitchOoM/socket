@@ -1,8 +1,5 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 
 /** How this host's dual-stack wildcard bind holds its port. */

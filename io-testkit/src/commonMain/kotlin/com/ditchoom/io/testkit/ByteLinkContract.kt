@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.testkit
 
@@ -12,7 +12,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ByteLink
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LentWrites
 import com.ditchoom.io.LetGo
 import com.ditchoom.io.LinkReads

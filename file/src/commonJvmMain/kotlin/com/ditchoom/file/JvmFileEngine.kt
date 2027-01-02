@@ -1,5 +1,4 @@
 @file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.file
 
@@ -15,7 +14,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.ExperimentalIoApi
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CancellationException

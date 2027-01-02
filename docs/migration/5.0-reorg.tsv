@@ -301,7 +301,9 @@ type	com.ditchoom.socket.http3.codec.Http3LengthCodec	internal
 type	com.ditchoom.socket.http3.codec.Http3Request	com.ditchoom.http.h3.client.Http3Request
 type	com.ditchoom.socket.http3.codec.Http3Setting	com.ditchoom.http.h3.Http3Setting
 type	com.ditchoom.socket.http3.codec.Http3SettingCodec	com.ditchoom.http.h3.Http3SettingCodec
-type	com.ditchoom.socket.http3.codec.Http3SettingId	com.ditchoom.http.h3.Http3SettingId
+type	com.ditchoom.socket.http3.codec.Http3SettingId	internal
+type	com.ditchoom.http.CodingStep	internal
+type	com.ditchoom.http.ContentCodec	internal
 type	com.ditchoom.socket.http3.codec.Http3StreamException	com.ditchoom.http.h3.Http3StreamException
 type	com.ditchoom.socket.http3.codec.Http3StreamId	com.ditchoom.http.h3.Http3StreamId
 type	com.ditchoom.socket.http3.codec.Http3StreamType	internal

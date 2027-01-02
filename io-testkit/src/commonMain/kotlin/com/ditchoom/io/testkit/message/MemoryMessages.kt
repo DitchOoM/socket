@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.io.testkit.message
 
@@ -75,11 +75,9 @@ internal class MessagePipe {
         private set
 
     /** Told when the writer's sends fail from now on. */
-    @OptIn(InternalIoApi::class)
     val over = SendsOver()
 
     /** The writer's direction is over with [end]. */
-    @OptIn(InternalIoApi::class)
     fun writerEnds(end: End) {
         writerEnd = Over.Ended(end)
         over.tell()

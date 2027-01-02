@@ -9,7 +9,6 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameTooLargeException
 import com.ditchoom.buffer.codec.ViewCodec
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DecodePlace
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.decode.FrameLook
@@ -45,7 +44,6 @@ fun interface NonSuspendingQuicFrameHandler<T> {
  *
  * A reply refused as [com.ditchoom.outcome.BusyKind.Sender] means another thread of the app is sending on this stream at that moment; the reply was not queued.
  */
-@OptIn(InternalIoApi::class)
 fun <T, C> QuicStream.receiveFrames(
     codec: C,
     maxFrameBytes: ByteCount = this.maxFrameBytes,
@@ -53,7 +51,7 @@ fun <T, C> QuicStream.receiveFrames(
 ): StreamReceive where C : Decoder<T>, C : FrameDetector = receive.receive(FrameReceiver(codec, codec, maxFrameBytes, send, callback))
 
 /** The receiver [receiveFrames] registers. */
-@OptIn(InternalIoApi::class, InternalBufferApi::class, InternalQuicApi::class)
+@OptIn(InternalBufferApi::class)
 internal class FrameReceiver<T>(
     private val decoder: Decoder<T>,
     private val framing: FrameDetector,

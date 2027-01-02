@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.Begins
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.InlineRun
 import com.ditchoom.io.heldUntilReturned
 import com.ditchoom.io.startOwed
@@ -12,7 +11,6 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.AcceptFailed
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
@@ -68,7 +66,7 @@ internal suspend inline fun <T> ReceiveChannel<T>.handOnEach(handOn: (T) -> Unit
  * shortage of descriptors or memory too: it passes, as it does for a refused accept, and closing this connection gives back what it had. Only a
  * cancellation passes up. [typed] turns a platform's raw exception into the typed one the observer reads.
  */
-@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 internal inline fun <T : Any> TcpConfig.preparingAccepted(
     remotePort: Int,
     serverPort: () -> Int,
@@ -111,7 +109,7 @@ private object HandshakeTimedOut : RuntimeException("the handshake did not finis
  * - What a handshake produced is sent on a channel that closes every socket it did not deliver: one buffered when the
  *   collection is cancelled, one whose receive was cancelled as it resumed, one whose send was refused.
  */
-@OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 internal fun <Raw : AcceptedClient> handshakenFlow(
     maxPending: Int,
     timeout: Duration,

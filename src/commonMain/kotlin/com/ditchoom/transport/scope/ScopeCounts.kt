@@ -32,7 +32,6 @@ interface Tallied {
  * is read as flows a caller awaits (`openLinks.first { it == 0 }`), so "this owner's sockets are gone" is told by the last
  * close and not waited out. Nothing here is on a packet's path: a tally moves once per socket and once per connection.
  */
-@InternalSocketApi
 class ScopeCounts internal constructor() {
     /** The endpoints still taking work, and those that ended but may still have a socket to close or a connection to release. */
     private class Held(

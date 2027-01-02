@@ -27,7 +27,7 @@ import com.ditchoom.transport.tls.Tls
  * never by an exception for something the network did. Buffer allocation and read/write policy are injected once via
  * [TransportConfig] at [TcpClientConnection.open] time, not mutated on the socket.
  */
-@OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class, ExperimentalIoApi::class)
+@OptIn(ExperimentalIoApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
 interface TcpConnection : BidiStream {
     /**

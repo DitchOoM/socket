@@ -54,8 +54,7 @@ enum class Ecn(
 
 /** The mark a sender may set that carries this codepoint: [Ecn.Ce] and [Ecn.Unknown] are not send values and send as [SendMark.NotEct]. */
 @ExperimentalIoApi
-@InternalIoApi
-fun Ecn.toSendMark(): SendMark =
+internal fun Ecn.toSendMark(): SendMark =
     when (this) {
         Ecn.Ect0 -> SendMark.Ect0
         Ecn.Ect1 -> SendMark.Ect1

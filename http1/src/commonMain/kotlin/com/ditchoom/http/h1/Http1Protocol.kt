@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalHttpApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h1
 
@@ -147,7 +147,6 @@ public interface H1Calls {
 }
 
 /** The goodbye of one connection, run on its lane: the machine closes in order, then the place is free. */
-@InternalHttpApi
 @ExperimentalHttpApi
 public class Http1Goodbye internal constructor(
     private val session: Session,

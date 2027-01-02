@@ -78,7 +78,7 @@ import kotlin.time.Duration.Companion.seconds
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `transport`'s
  *   `withNetworkMonitor()` sets it, and with it the monitor a QUIC connection watches. A one-off connect never reads it.
  */
-@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@OptIn(ExperimentalSansIoApi::class)
 class TransportConfig private constructor(
     val bufferFactory: BufferFactory,
     val readPolicy: Deadline,

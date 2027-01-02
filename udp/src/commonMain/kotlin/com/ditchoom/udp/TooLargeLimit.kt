@@ -1,8 +1,7 @@
-@file:OptIn(InternalIoApi::class, ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class)
 
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.Fragmentation
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.transport.ExperimentalDatagramApi

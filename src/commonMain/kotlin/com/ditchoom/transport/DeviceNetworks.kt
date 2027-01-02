@@ -169,8 +169,7 @@ fun NetworkTraits.asConnectionNetwork(): ConnectionNetwork {
  * The network a dial of this config to [dialed] goes out by. This host itself is on none, and a config that allows every network asks nobody.
  * [around] is the protocol's own word on a VPN, below the app's.
  */
-@InternalSocketApi
-suspend fun TransportConfig.networkFor(
+internal suspend fun TransportConfig.networkFor(
     dialed: Dialed,
     around: AroundVpn,
 ): NetworkTaken =

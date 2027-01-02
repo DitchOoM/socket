@@ -118,7 +118,6 @@ class KeyPin private constructor(
             return KeyPin(buildString(BASE64_CHARS) { while (text.hasRemaining()) append(text.readByte().toInt().toChar()) })
         }
 
-        @OptIn(InternalSocketApi::class)
         private fun digestOf(base64: String): KeyPin? {
             if (base64.length != BASE64_CHARS || !base64.isBase64()) return null
             val bytes = decodedBase64(base64)

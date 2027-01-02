@@ -1,5 +1,3 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.io.datagram
 
 import com.ditchoom.address.IpAddress
@@ -207,7 +205,6 @@ class DatagramLender {
  * }
  * ```
  */
-@OptIn(InternalIoApi::class)
 suspend inline fun <R : Any> DatagramReceiver.receive(crossinline block: (ReceivedDatagram) -> R): DatagramReceipt<R> {
     val once = ReceiveOnce<R>()
     val handler = DatagramHandler { datagram -> once.put(block(datagram)) }
@@ -228,7 +225,6 @@ suspend inline fun <R : Any> DatagramReceiver.receive(crossinline block: (Receiv
  * channel.receiveEach { datagram -> echo(datagram.peer, datagram.payload.readInt()) }
  * ```
  */
-@OptIn(InternalIoApi::class)
 suspend inline fun DatagramReceiver.receiveEach(crossinline each: (ReceivedDatagram) -> Unit): DatagramReceipt.Closed {
     val handler = DatagramHandler { datagram -> each(datagram) }
     while (true) {
@@ -243,7 +239,6 @@ suspend inline fun DatagramReceiver.receiveEach(crossinline each: (ReceivedDatag
 
 /** The one value a [receive] block made, held between the handler and the answer. */
 @PublishedApi
-@InternalIoApi
 internal class ReceiveOnce<R : Any> {
     private var made: Any = Unmade
 

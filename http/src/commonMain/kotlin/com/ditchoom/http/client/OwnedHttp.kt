@@ -1,15 +1,8 @@
-@file:OptIn(
-    com.ditchoom.io.InternalIoApi::class,
-    EngineApi::class,
-    InternalSocketApi::class,
-    ExperimentalSansIoApi::class,
-    InternalHttpApi::class,
-)
+@file:OptIn(EngineApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.client
 
 import com.ditchoom.http.HttpUnfinished
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ExperimentalSansIoApi

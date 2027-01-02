@@ -406,8 +406,7 @@ fun ReceiveRecords.arrivedOn(
 ) = arrivedOn(index, end.family, end.port, end.hi, end.lo, end.scope)
 
 /** [ReceiveRecords.group] for a link that holds the group as a key. */
-@InternalIoApi
-fun ReceiveRecords.group(
+internal fun ReceiveRecords.group(
     index: Int,
     group: PeerKey,
 ) = group(index, group.family, group.port, group.hi, group.lo, group.scope)

@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import platform.posix.EACCES
 import platform.posix.EADDRINUSE
@@ -32,7 +31,6 @@ import platform.posix.EWOULDBLOCK
 internal const val HOST_OFF_THE_NETWORK: Int = 64
 
 /** What a POSIX errno said, in the link vocabulary; a number this vocabulary has no leaf for is kept as [DatagramRefusal.LinkRefusal.Broken.Os]. */
-@OptIn(InternalIoApi::class)
 internal fun posixRefusal(code: Int): DatagramRefusal =
     when (code) {
         ECONNREFUSED -> DatagramRefusal.PeerRefusal.Unreachable.Port
@@ -59,7 +57,6 @@ internal fun posixRefusal(code: Int): DatagramRefusal =
     }
 
 /** [posixRefusal] of a read, where "not permitted" is no filter's word on a datagram that leaves but the socket's own (ICMP's is `EACCES`). */
-@OptIn(InternalIoApi::class)
 internal fun posixReadRefusal(code: Int): DatagramRefusal =
     if (code == EPERM) {
         DatagramRefusal.LinkRefusal.Broken.Os

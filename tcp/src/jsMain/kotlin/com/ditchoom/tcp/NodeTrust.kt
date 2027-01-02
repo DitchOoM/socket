@@ -1,8 +1,5 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.nodeModule

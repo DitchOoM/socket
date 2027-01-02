@@ -1,4 +1,4 @@
-@file:OptIn(InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h2
 
@@ -8,7 +8,6 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.FieldRules
 import com.ditchoom.http.FieldVerdict
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestAuthority
 import com.ditchoom.http.RequestHead

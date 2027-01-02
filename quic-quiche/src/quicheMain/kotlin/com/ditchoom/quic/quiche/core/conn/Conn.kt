@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.sched.ServeStay
 import com.ditchoom.quic.quiche.core.sched.WorkLeft
 import com.ditchoom.quic.quiche.core.stream.SendBook
+import com.ditchoom.quic.quiche.core.udp.CarryingRoom
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -167,11 +168,19 @@ internal class Conn(
     /** Any thread: the ids this connection's peer retired since the last call, taken once. */
     fun idsRetired(): List<RetiredId> = turn.idsRetired()
 
-    /** Loop thread, once or more per pass: serves the connection at one clock reading if the loop is inside; it leaves at [sent]. */
-    fun turn(out: SendBatch): Collected {
+    /**
+     * Loop thread, once or more per pass: serves the connection at one clock reading if the loop is inside; it leaves at [sent]. While datagrams wait for
+     * [room] on the carrying socket only what leaves from others is collected, into [beside], and the loop stays inside.
+     */
+    fun turn(
+        out: SendBatch,
+        beside: SendBatch = out,
+        room: CarryingRoom = CarryingRoom.Open,
+    ): Collected {
         if (hold == LoopHold.Out) return Collected.Everything
-        when (turn.serve(clock.begins(), out, onTimer).also { serverClose.collected(turn.life()) }) {
-            Collected.MoreWaiting -> return Collected.MoreWaiting
+        when (val collected = turn.serve(clock.begins(), out, beside, room, onTimer).also { serverClose.collected(turn.life()) }) {
+            // The loop is inside until what is left is collected, whatever its last serve left ([sent]).
+            Collected.MoreWaiting, Collected.HeldBack, Collected.Overtaken -> return collected.also { hold = LoopHold.In }
             Collected.CloseOut -> hold = LoopHold.SendingClose
             Collected.Everything, Collected.Abandoned -> hold = LoopHold.Sending
         }
@@ -335,7 +344,7 @@ internal class Conn(
             val collected =
                 when (val held = lane) {
                     is CallerSend -> {
-                        val wrote = turn.serveAsCaller(now, held.batch, onTimer)
+                        val wrote = turn.serveAsCaller(now, held.batch, socket.behindLanes(), onTimer)
                         serverClose.collected(turn.life())
                         if (held.batch.pending > 0) {
                             if (socket.sendInPlace(held, sends, now) == LaneSent.Deferred) lane = LaneTake.None
@@ -347,7 +356,11 @@ internal class Conn(
                 }
             // A close sent in place is out and the next serve ends the connection; one handed to the loop goes first in its serve.
             val more = collected == Collected.MoreWaiting || collected == Collected.CloseOut
-            if (!more && owner.tryLeave(callerEntrant) == Leave.Left) break
+            if (!more && owner.tryLeave(callerEntrant) == Leave.Left) {
+                // quiche holds output for a socket whose lanes wait: the loop has those, and serves the connection once they are out.
+                if (collected == Collected.HeldBack || collected == Collected.Overtaken) leaving = CallerLeaves.WorkToTheLoop
+                break
+            }
             now = clock.live()
             served++
             // A close sent, or an end, is one more serve from done, and nothing new comes after it.

@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class, InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -18,7 +18,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Begins
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.HeldOver
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DecodePlace
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.io.decode.FrameLook
@@ -33,7 +32,6 @@ import com.ditchoom.outcome.SendFailed
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.asEnd
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SlowStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -77,8 +75,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  * and [finished] hands the rest of the bytes to a worker; the connection reads again when the worker caught up.
  */
 @OptIn(ExperimentalAtomicApi::class)
-@InternalSocketApi
-class FrameFeed<T>(
+internal class FrameFeed<T>(
     private val decoder: Decoder<T>,
     private val framing: FrameDetector,
     private val maxFrameBytes: ByteCount,

@@ -1,11 +1,8 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.NativeAddressAccess
 

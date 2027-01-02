@@ -21,8 +21,7 @@ public class WaitOutOfRange(
  *
  * @throws WaitOutOfRange when [wait] is a [Deadline.Within] that is not above zero.
  */
-@InternalHttpApi
-public fun positiveWait(wait: Deadline): Deadline =
+internal fun positiveWait(wait: Deadline): Deadline =
     when (wait) {
         Deadline.UntilClosed -> wait
         is Deadline.Within -> {

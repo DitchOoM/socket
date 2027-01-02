@@ -1,36 +1,20 @@
-package com.ditchoom.http
+package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.FieldList
+import com.ditchoom.http.NamedFields
+import com.ditchoom.http.latin1Of
+import com.ditchoom.http.viewOf
 import com.ditchoom.sansio.FieldName
-
-/** How long a name and a value are that [NamedFields.copyTo] wrote, one after the other. */
-@InternalHttpApi
-@kotlin.jvm.JvmInline
-public value class FieldLengths private constructor(
-    private val packed: Long,
-) {
-    public val name: Int get() = (packed ushr Int.SIZE_BITS).toInt()
-    public val value: Int get() = packed.toInt()
-
-    public companion object {
-        public fun of(
-            name: Int,
-            value: Int,
-        ): FieldLengths = FieldLengths((name.toLong() shl Int.SIZE_BITS) or value.toLong())
-    }
-}
 
 /**
  * The fields of one head as octets, kept past the connection's own copy in memory that is used again for the next head: a client keeps every
  * success's head this way for the rare content that is cut after it, and allocates nothing for the others. [fields] makes what a caller gets.
  */
-@InternalHttpApi
-public class HeadOctets(
+internal class HeadOctets(
     private val factory: BufferFactory,
 ) {
     private var arena: PlatformBuffer = factory.allocate(INITIAL.bytes)
@@ -38,7 +22,7 @@ public class HeadOctets(
     private var count = 0
 
     /** Keeps [from], in place of what was kept. */
-    public fun keep(from: NamedFields) {
+    fun keep(from: NamedFields) {
         arena.position(0)
         arena.setLimit(arena.capacity)
         count = from.size
@@ -52,7 +36,7 @@ public class HeadOctets(
     }
 
     /** What is kept, as fields in memory from [memory]. */
-    public fun fields(memory: BufferFactory): FieldList {
+    fun fields(memory: BufferFactory): FieldList {
         val list = FieldList(memory)
         var at = 0
         for (i in 0 until count) {
@@ -65,7 +49,7 @@ public class HeadOctets(
     }
 
     /** Gives the memory back; nothing is kept or read after. */
-    public fun release() {
+    fun release() {
         arena.freeIfNeeded()
     }
 
@@ -81,33 +65,4 @@ public class HeadOctets(
         const val INITIAL = 512
         const val INITIAL_FIELDS = 32
     }
-}
-
-/** Writes the ASCII text of [name] and the octets of [from] at `[start, end)` into [to]: what a parser's [NamedFields.copyTo] does for a name it knows. */
-@InternalHttpApi
-public fun copyField(
-    name: String,
-    from: ReadBuffer,
-    start: Int,
-    end: Int,
-    to: WriteBuffer,
-): FieldLengths {
-    for (c in name) to.writeByte(c.code.toByte())
-    to.write(from, start, end - start)
-    return FieldLengths.of(name.length, end - start)
-}
-
-/** As [copyField], for a name that is octets of [from] too, at `[nameStart, nameEnd)`. */
-@InternalHttpApi
-public fun copyField(
-    from: ReadBuffer,
-    nameStart: Int,
-    nameEnd: Int,
-    start: Int,
-    end: Int,
-    to: WriteBuffer,
-): FieldLengths {
-    for (i in nameStart until nameEnd) to.writeByte(Syntax.lower(from[i].toInt() and 0xFF).toByte())
-    to.write(from, start, end - start)
-    return FieldLengths.of(nameEnd - nameStart, end - start)
 }

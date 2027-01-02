@@ -10,7 +10,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.secure
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.outcome.Value
 import com.ditchoom.quic.Der
@@ -105,7 +104,6 @@ sealed interface PeerCertificateSupport {
              * caller's thread. A certificate that finishes just as the caller is cancelled is closed (its key
              * wiped), not leaked.
              */
-            @OptIn(InternalIoApi::class)
             suspend fun mint(
                 validity: PeerCertificateValidity = PeerCertificateValidity.Maximum,
                 notBefore: Instant = clocks.wall.now() - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE,

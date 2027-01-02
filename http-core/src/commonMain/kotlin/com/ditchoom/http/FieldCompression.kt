@@ -725,14 +725,18 @@ public object Huffman {
 }
 
 /**
- * The prefixed integer of HPACK and QPACK (RFC 7541 §5.1): a value in the low [prefix] bits of a first octet, continued
- * in 7-bit groups when it does not fit. Allocation-free.
+ * The prefixed integer of HPACK and QPACK (RFC 7541 §5.1): a value in the low `prefix` bits of a first octet, continued
+ * in 7-bit groups when it does not fit. One codec for both: each protocol sets its own largest value and says what
+ * too large and too short mean. Allocation-free.
  */
 @InternalHttpApi
 @ExperimentalHttpApi
 public object PrefixedInteger {
     /** The largest value [read] accepts: 2^31 − 1, more than any length or index HTTP/2 can carry. */
     public const val MAX: Long = Int.MAX_VALUE.toLong()
+
+    /** The largest value HTTP/3 accepts: 2^62 − 1, the largest QUIC variable-length integer. */
+    public const val MAX_WIDE: Long = (1L shl 62) - 1
 
     /** Answer of [read] for an integer that needs more octets than `[at, limit)` holds. */
     public const val NEED_MORE: Long = -1
@@ -751,21 +755,47 @@ public object PrefixedInteger {
         prefix: Int,
     ): Long {
         if (at >= limit) return NEED_MORE
-        val max = (1 shl prefix) - 1
-        var value = (source[at].toInt() and max).toLong()
-        if (value < max) return value or (1L shl 32)
+        return scan(
+            first = source[at].toInt() and 0xFF,
+            prefix = prefix,
+            max = MAX,
+            octetAt = { i -> if (at + i < limit) source[at + i].toInt() and 0xFF else -1 },
+            done = { value, octets -> value or (octets.toLong() shl 32) },
+            needMore = { NEED_MORE },
+            tooLarge = { TOO_LARGE },
+        )
+    }
+
+    /**
+     * Decodes the integer of [first], the octet that holds the prefix, and of the octets after it: `octetAt(i)` is the octet
+     * `i` after the first (from 1), or -1 when there is none yet. Ends in [done] with the value (at most [max]) and the octets it
+     * took, counting the first; in [needMore] when the octets run out; in [tooLarge], given the index of the octet that passes it, when the value would pass [max].
+     */
+    public inline fun <R> scan(
+        first: Int,
+        prefix: Int,
+        max: Long,
+        octetAt: (Int) -> Int,
+        done: (value: Long, octets: Int) -> R,
+        needMore: () -> R,
+        tooLarge: (at: Int) -> R,
+    ): R {
+        val full = (1 shl prefix) - 1
+        var value = (first and full).toLong()
+        if (value < full) return done(value, 1)
+        val lastShift = ((63 - max.countLeadingZeroBits()) / 7) * 7
         var shift = 0
-        var i = at + 1
+        var i = 1
         while (true) {
-            if (i >= limit) return NEED_MORE
-            val b = source[i++].toInt() and 0xFF
-            if (shift > 28) return TOO_LARGE
-            value += (b and 0x7F).toLong() shl shift
-            if (value > MAX) return TOO_LARGE
-            if (b and 0x80 == 0) break
+            val b = octetAt(i)
+            if (b < 0) return needMore()
+            val addend = (b and 0x7F).toLong() shl shift
+            if (shift > lastShift || value > max - addend) return tooLarge(i)
+            value += addend
+            i++
+            if (b and 0x80 == 0) return done(value, i)
             shift += 7
         }
-        return value or ((i - at).toLong() shl 32)
     }
 
     /** The value of a [read] answer. */
@@ -777,6 +807,12 @@ public object PrefixedInteger {
     /** The octets [write] takes for [value] in a [prefix]-bit prefix. */
     public fun size(
         value: Int,
+        prefix: Int,
+    ): Int = size(value.toLong(), prefix)
+
+    /** The octets [write] takes for [value] in a [prefix]-bit prefix. */
+    public fun size(
+        value: Long,
         prefix: Int,
     ): Int {
         val max = (1 shl prefix) - 1
@@ -797,9 +833,19 @@ public object PrefixedInteger {
         flags: Int,
         out: WriteBuffer,
     ) {
+        write(value.toLong(), prefix, flags, out)
+    }
+
+    /** Writes [value] in a [prefix]-bit prefix, with [flags] in the first octet's high bits. */
+    public fun write(
+        value: Long,
+        prefix: Int,
+        flags: Int,
+        out: WriteBuffer,
+    ) {
         val max = (1 shl prefix) - 1
         if (value < max) {
-            out.writeByte((flags or value).toByte())
+            out.writeByte((flags or value.toInt()).toByte())
             return
         }
         out.writeByte((flags or max).toByte())

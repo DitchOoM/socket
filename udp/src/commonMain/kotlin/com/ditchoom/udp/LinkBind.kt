@@ -7,7 +7,6 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Stack
 import com.ditchoom.address.Zone
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.OutOfRange
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
@@ -61,7 +60,6 @@ enum class GroupLoop {
 
 /** Where a link's socket binds, and what kind of socket that makes it. There is no key that means "wildcard" by being empty. */
 @EngineApi
-@OptIn(InternalIoApi::class)
 sealed interface LinkBind {
     /** Every local address of [stack] on [port] (zero: the system draws). */
     @Value
@@ -113,14 +111,12 @@ sealed interface LinkBind {
 
 private val PORTS = 0L..65_535L
 
-@OptIn(InternalIoApi::class)
 private fun checkedPort(port: Int): Int {
     if (port.toLong() !in PORTS) throw OutOfRange(RangedValue.Port, port.toLong(), PORTS)
     return port
 }
 
 /** The address a socket for this binds: the dual-stack wildcard is IPv6's. */
-@OptIn(InternalIoApi::class)
 internal fun LinkBind.address(): PeerKey =
     when (this) {
         is LinkBind.At -> end
@@ -129,7 +125,6 @@ internal fun LinkBind.address(): PeerKey =
     }
 
 /** This bind on the port of [local], which the system gave it: what a socket that replaces the first one binds. */
-@OptIn(InternalIoApi::class)
 internal fun LinkBind.heldAt(local: PeerKey): LinkBind =
     when (this) {
         is LinkBind.At -> LinkBind.At(local)
@@ -153,7 +148,6 @@ internal sealed interface BindAsked {
 }
 
 /** The bind a datagram engine takes for a caller's [BindTo], a zone by name as its interface's index. */
-@OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
 internal fun BindTo.toLinkBind(): BindAsked {
     val number =
         when (val p = port) {

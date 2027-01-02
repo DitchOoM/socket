@@ -1,10 +1,4 @@
-@file:OptIn(
-    com.ditchoom.buffer.InternalBufferApi::class,
-    InternalHttpApi::class,
-    com.ditchoom.sansio.ExperimentalSansIoApi::class,
-    com.ditchoom.sansio.InternalSansIoApi::class,
-    ExperimentalHttpApi::class,
-)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, ExperimentalHttpApi::class)
 
 package com.ditchoom.http.h2
 
@@ -13,7 +7,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.BodyBound
 import com.ditchoom.http.BodyFit
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Link.Companion.CLOSED_NOT
 import com.ditchoom.http.h2.H2Link.Companion.STEP_ON
 import com.ditchoom.http.h2.H2Wire.END_STREAM

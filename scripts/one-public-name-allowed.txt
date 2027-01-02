@@ -23,7 +23,6 @@ NotNow io,quic a read or send that cannot finish without waiting (:io chunk read
 Observation io-testkit,sans-io what one observe call asked for (:sans-io), and what a wait test saw (:io-testkit)
 Origin http-core,sans-io where an HTTP request goes (:http-core), and where a recorded connection went, as the file says it (:sans-io)
 Put http-core,sans-io whether a whole unit was taken (:sans-io value), and the HTTP PUT annotation of the client API (:http-core)
-Queued sans-io,udp what stands in a transfer board's list (:sans-io), and what queueing on a datagram link handle did (:udp)
 Recording sans-io,trace what a recorder kept at one moment (:sans-io), and a recording the hand-off report reads (:trace)
 Replay http-core,sans-io,sans-io-testkit the replay layer (:sans-io), the replay annotation of the HTTP client API (:http-core), and a conformance row's rerun line (:sans-io-testkit)
 Step sans-io-call,sans-io-testkit the call interceptor that edits an outgoing head (:sans-io-call), and one step of a conformance script (:sans-io-testkit)

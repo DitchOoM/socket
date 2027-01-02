@@ -575,6 +575,28 @@ internal class QuichePairByHand private constructor(
             }
         }
 
+    /** Every datagram the client writes now for what leaves from its [endpoint], and for nothing else ([QuicheApi.connSendFrom]). */
+    fun sendsFrom(endpoint: Int): List<Datagram> =
+        buildList {
+            val local = clientAddrs[endpoint]
+            while (true) {
+                val out = datagram.nativeMemoryAccess!!.nativeAddress.toLong()
+                val n = at(lead(client)) { api.connSendFrom(client, out, MAX_DATAGRAM, local.address, local.length, sendInfo) }
+                if (n <= 0) {
+                    sendEnds[client] = n
+                    break
+                }
+                datagram.position(0)
+                add(Datagram(datagram.readByteArray(n), endpointAt(api.sockAddrPort(api.sendInfoFromAddr(sendInfo)))))
+            }
+        }
+
+    /** A packet number of the path that carries on [conn]: `PATH_NEXT_NUMBER` or `PATH_ANSWERED_TO`. */
+    fun pathAnswers(
+        conn: QuicheConn,
+        which: Int,
+    ): Long = at(lead(conn)) { api.connPathAnswers(conn, which) }
+
     /** Hand [datagrams] to [to], each on the path its endpoint names, as the network would. */
     fun deliver(
         datagrams: List<Datagram>,

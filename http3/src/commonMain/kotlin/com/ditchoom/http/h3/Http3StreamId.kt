@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 import kotlin.jvm.JvmInline
 
 /**
@@ -19,8 +18,7 @@ import kotlin.jvm.JvmInline
 @ExperimentalHttpApi
 @JvmInline
 public value class Http3StreamId
-    @InternalHttpApi
-    constructor(
+    internal constructor(
         public val id: Long,
     ) : Comparable<Http3StreamId> {
         init {

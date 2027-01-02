@@ -1,10 +1,4 @@
-@file:OptIn(
-    ExperimentalDatagramApi::class,
-    ExperimentalSansIoApi::class,
-    ExperimentalAtomicApi::class,
-    InternalIoApi::class,
-    EngineApi::class,
-)
+@file:OptIn(ExperimentalDatagramApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, EngineApi::class)
 
 package com.ditchoom.http.h3.server
 
@@ -59,7 +53,6 @@ import com.ditchoom.http.h3.webtransport.LinkDatagrams
 import com.ditchoom.http.h3.webtransport.PeerDatagramRoom
 import com.ditchoom.http.h3.webtransport.handOverBoth
 import com.ditchoom.http.h3.webtransport.peerDatagramRoom
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramDrop
 import com.ditchoom.io.datagram.DatagramSend
 import com.ditchoom.io.datagram.Fragmentation

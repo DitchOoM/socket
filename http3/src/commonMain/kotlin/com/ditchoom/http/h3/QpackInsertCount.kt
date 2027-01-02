@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InternalHttpApi
 import kotlin.jvm.JvmInline
 
 /**
@@ -25,8 +24,7 @@ import kotlin.jvm.JvmInline
  */
 @ExperimentalHttpApi
 @JvmInline
-@InternalHttpApi
-public value class InsertCount(
+internal value class InsertCount(
     public val value: Long,
 ) : Comparable<InsertCount> {
     init {

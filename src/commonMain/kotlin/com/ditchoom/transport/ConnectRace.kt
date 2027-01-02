@@ -1,5 +1,3 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.transport
 
 import com.ditchoom.address.Dialed
@@ -159,7 +157,6 @@ suspend fun <C, T> connectRace(
  * One attempt per candidate, in order. A cancelled scope leaves at once; a single attempt's own
  * deadline does not.
  */
-@OptIn(InternalSocketApi::class)
 internal suspend fun <C, T> firstReachable(
     candidates: List<C>,
     dialedOf: (C) -> Dialed,
@@ -250,7 +247,6 @@ private sealed interface Outcome<out T, Failure> {
     ) : Outcome<Nothing, Failure>
 }
 
-@OptIn(InternalSocketApi::class)
 private suspend fun <C, T> staggered(
     candidates: List<C>,
     dialedOf: (C) -> Dialed,
@@ -274,7 +270,6 @@ private suspend fun <C, T> staggered(
     }
 }
 
-@OptIn(InternalSocketApi::class)
 private suspend fun <C, T> decided(
     winner: CompletableDeferred<T>,
     candidates: List<C>,

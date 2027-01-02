@@ -514,7 +514,6 @@ actual object UdpSocket {
 }
 
 /** Apple: a connected socket is a Network.framework connection and an any-peer socket a POSIX socket, both behind [DarwinDatagramEngine], over the config's factory. */
-@OptIn(InternalDatagramLoopApi::class)
 internal actual fun engineOfThisHost(factory: com.ditchoom.buffer.BufferFactory): EngineFound =
     readyWith(DarwinDatagramEngine(factory), factory)
 

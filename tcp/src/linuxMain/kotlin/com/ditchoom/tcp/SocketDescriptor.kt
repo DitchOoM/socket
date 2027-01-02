@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.io.InternalIoApi
@@ -44,7 +46,7 @@ internal class ConcurrentWait : IllegalStateException()
  * [adopt] counts the socket in [IoUringManager]'s count of open sockets in the same step its descriptor
  * becomes the socket's, so the count moves by exactly one each way.
  */
-@OptIn(ExperimentalForeignApi::class, InternalIoApi::class)
+@OptIn(ExperimentalForeignApi::class)
 internal class SocketDescriptor(
     /** What must happen while the descriptor is still open and nobody else is using it, such as a TLS close_notify. */
     private val teardown: () -> Unit = {},

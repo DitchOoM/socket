@@ -47,7 +47,7 @@ internal class ClientMachine(
     /** Where the socket is wanted, and whether it waits to move there. */
     private val hold = MoveHold(facts, ears, state, ::open)
     private val rebinds =
-        Rebinds(facts, silence, state, hold, spread) {
+        Rebinds(facts, silence, state, hold, spread, acts) {
             when (val now = state.move) {
                 is Move.Unfinished -> state.stands(Move.Settled(acts.abandon(now)))
                 is Move.Settled, is Move.Landing -> Unit

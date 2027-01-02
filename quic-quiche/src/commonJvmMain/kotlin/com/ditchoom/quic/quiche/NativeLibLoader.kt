@@ -1,5 +1,3 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class)
-
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.LOAD_DESCRIPTORS

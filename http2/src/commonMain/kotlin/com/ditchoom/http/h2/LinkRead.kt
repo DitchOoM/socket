@@ -1,10 +1,9 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Link.Companion.DATA_STOPPED
 import com.ditchoom.http.h2.H2Link.Companion.STEP_FAILED
 import com.ditchoom.http.h2.H2Link.Companion.STEP_MORE

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+@file:OptIn(ExperimentalAtomicApi::class)
 
 package com.ditchoom.quic.quiche.core.life
 
@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.SingleOwner

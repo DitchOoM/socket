@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h2
 
@@ -9,7 +9,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.http.FieldHiding
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpWatch
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h2.H2Wire.DEFAULT_TABLE
 import com.ditchoom.http.h2.H2Wire.ENCODER_TABLE
 import com.ditchoom.http.server.ServerWaits

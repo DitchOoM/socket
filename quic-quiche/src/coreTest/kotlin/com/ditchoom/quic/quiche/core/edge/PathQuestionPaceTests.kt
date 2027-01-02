@@ -66,14 +66,34 @@ class PathQuestionPaceTests {
             Allowed(tenSeconds = 3, minute = 28, tenMinutes = 28, Counted.Exactly)
         }
 
-    /** The round trip of the old path has grown to seconds, so one validation lasts long: its questions grow rare within it. */
+    /**
+     * The round trip of the old path has grown to seconds, so one validation lasts long: its questions grow rare within it. Each of the six
+     * silences of the ten minutes has one, which lasts until the path answers something sent since, a minute later: 12 questions each. They were 24
+     * in all when an acknowledgement of packets sent before the rebind ended it.
+     */
     @Test
     fun aLongValidationAsksEverMoreRarely() =
         silent { run ->
             run.pair.link.oneWay(End.Server, 5.seconds)
             run.pair.runFor(40.seconds)
             run.pair.link.oneWay(End.Server, 60.seconds)
-            Allowed(tenSeconds = 0, minute = 8, tenMinutes = 24)
+            Allowed(tenSeconds = 0, minute = 8, tenMinutes = 72)
+        }
+
+    /**
+     * A link whose uplink has come to take a minute takes it from every port. Each silence asks for another port, which would answer as the next
+     * acknowledgement that counts does; the path that carries is asked with it, answers first, and the connection stays.
+     */
+    @Test
+    fun aLinkThatGrewSlowIsNotLeftForAPortAsSlow() =
+        standbyRun(options, attached = false) { run ->
+            run.pair.runFor(5.seconds)
+            run.pair.link.oneWay(End.Server, 5.seconds)
+            run.pair.runFor(40.seconds)
+            run.pair.link.oneWay(End.Server, 60.seconds)
+            val port = run.pair.clientPort()
+            run.pair.runFor(10.minutes)
+            assertEquals(port, run.pair.clientPort(), "the client left the port it was on for another on the same link")
         }
 
     /** RFC 9000 section 8.2.3: the data of any question sent proves the path, also once the client stopped waiting for it. */

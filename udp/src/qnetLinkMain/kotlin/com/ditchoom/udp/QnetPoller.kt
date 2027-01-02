@@ -1,8 +1,5 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.udp
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.DescriptorHolders
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos

@@ -125,13 +125,11 @@ internal class ReadBufferSource internal constructor(
      * never with `freeNativeMemory()`, which would free its storage instead.
      */
     @OptIn(RawPoolApi::class)
-    @InternalSocketApi
-    fun takeRaw(minSize: ByteCount): PlatformBuffer = pool.acquireRaw(minSize)
+    internal fun takeRaw(minSize: ByteCount): PlatformBuffer = pool.acquireRaw(minSize)
 
     /** Returns a buffer from [takeRaw], once; the caller must not touch it after. */
     @OptIn(RawPoolApi::class)
-    @InternalSocketApi
-    fun giveBackRaw(buffer: PlatformBuffer) {
+    internal fun giveBackRaw(buffer: PlatformBuffer) {
         pool.releaseRaw(buffer)
         cameBack()
     }

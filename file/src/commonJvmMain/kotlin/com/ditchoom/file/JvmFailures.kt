@@ -1,12 +1,9 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.file
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.file.path.FilePath
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ForeignMemory
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Failure

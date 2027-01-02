@@ -1,0 +1,184 @@
+Patch:  path-answers-ffi
+For:    Say whether an acknowledgement is for a packet the path that carries sent after a given moment: the number its next packet gets, and one
+        past the largest of its packets that was acknowledged. A client whose silent path asked for a new port goes back to the old one only when
+        that one answers something sent since. Byte counts cannot say it: packets that carry only acknowledgements are sent and never
+        acknowledged, so the bytes sent run ahead of the bytes acknowledged for good.
+Proof:  QuichePatchPathAnswersTests; LateAcknowledgementRebindTests; VendoredQuicheHeaderSyncTest (names this export)
+Kind:   our need: adds a C export that quiche's C API lacks
+Order:  Applied after multipath/0216-multipath-own-acknowledgement.patch: the numbers of a path beside the first are kept by multipath/0201 and on.
+
+Details:
+
+  One number for each path's recovery, moved at an acknowledgement of that path's packets and read by nothing in quiche. `largest_acked_packet` is
+  not it: 0014-orphan-path-loss.patch moves that for another path's packets too.
+
+---
+diff --git a/quiche/src/ffi.rs b/quiche/src/ffi.rs
+--- a/quiche/src/ffi.rs
++++ b/quiche/src/ffi.rs
+@@ -3117,6 +3117,15 @@ pub extern "C" fn quiche_conn_answer_where_asked(
+     socket_int(conn.socket_answer_where_asked())
+ }
+ 
++// socket-path-answers: of the path that carries, the number its next 1-RTT packet gets (which 0), or one past the largest of its packets that
++// was acknowledged, 0 before the first (which 1). UINT64_MAX for another `which` and without an active path.
++#[no_mangle]
++pub extern "C" fn quiche_conn_path_answers(
++    conn: &Connection, which: u32,
++) -> u64 {
++    conn.socket_path_answers(which)
++}
++
+ // socket-multipath: the open paths, SOCKET_PATH_WORDS numbers for each of the first max_paths. The flags are 1 proven, 2 carries,
+ // 4 silent, 8 backup. How many paths are open, which may be more than fit.
+ #[no_mangle]
+diff --git a/quiche/src/lib.rs b/quiche/src/lib.rs
+--- a/quiche/src/lib.rs
++++ b/quiche/src/lib.rs
+@@ -7931,6 +7931,22 @@ impl<F: BufFactory> Connection<F> {
+         Ok(())
+     }
+ 
++    /// socket-path-answers: of the active path, the number its next 1-RTT packet gets (`which` 0), or one past the largest of its packets that
++    /// was acknowledged, 0 before the first (`which` 1). `u64::MAX` for another `which` and without an active path.
++    pub fn socket_path_answers(&self, which: u32) -> u64 {
++        let Ok(path) = self.paths.get_active() else {
++            return u64::MAX;
++        };
++
++        match which {
++            0 => self
++                .socket_multipath
++                .next_number(path.socket_path_id, self.next_pkt_num),
++            1 => path.recovery.socket_answered(),
++            _ => u64::MAX,
++        }
++    }
++
+     /// socket-handshake-pto-ceiling-v3: the rule of a ceiling on the PTO interval of every path until it is released, or none.
+     pub fn socket_set_handshake_pto_ceiling(
+         &mut self, rule: Option<crate::recovery::SocketPtoRule>,
+diff --git a/quiche/src/recovery/congestion/recovery.rs b/quiche/src/recovery/congestion/recovery.rs
+--- a/quiche/src/recovery/congestion/recovery.rs
++++ b/quiche/src/recovery/congestion/recovery.rs
+@@ -434,6 +434,9 @@ pub struct LegacyRecovery {
+     // socket-first-pto-from-handshake
+     socket_first_pto: crate::recovery::SocketFirstPto,
+ 
++    // socket-path-answers: one past the largest 1-RTT packet of this path that was acknowledged.
++    socket_answered: u64,
++
+     rtt_stats: RttStats,
+ 
+     lost_spurious_count: usize,
+@@ -483,6 +486,8 @@ impl LegacyRecovery {
+ 
+             socket_first_pto: crate::recovery::SocketFirstPto::Estimate,
+ 
++            socket_answered: 0,
++
+             rtt_stats: RttStats::new(
+                 recovery_config.initial_rtt,
+                 recovery_config.max_ack_delay,
+@@ -679,6 +684,10 @@ impl RecoveryOps for LegacyRecovery {
+         self.epochs[epoch].largest_acked_packet
+     }
+ 
++    fn socket_answered(&self) -> u64 {
++        self.socket_answered
++    }
++
+     fn has_lost_frames(&self, epoch: Epoch) -> bool {
+         self.epochs[epoch].has_lost_frames()
+     }
+@@ -906,6 +915,12 @@ impl RecoveryOps for LegacyRecovery {
+ 
+         let largest_newly_acked = self.newly_acked.last().unwrap();
+ 
++        // socket-path-answers: not `largest_acked_packet`, which another path's packets move too (socket-orphan-path-loss).
++        if epoch == Epoch::Application {
++            self.socket_answered =
++                self.socket_answered.max(largest_newly_acked.pkt_num + 1);
++        }
++
+         // Update `largest_acked_packet` based on the validated `newly_acked`
+         // value.
+         let largest_acked_pkt_num = self.epochs[epoch]
+diff --git a/quiche/src/recovery/gcongestion/recovery.rs b/quiche/src/recovery/gcongestion/recovery.rs
+--- a/quiche/src/recovery/gcongestion/recovery.rs
++++ b/quiche/src/recovery/gcongestion/recovery.rs
+@@ -521,6 +521,9 @@ pub struct GRecovery {
+     // socket-first-pto-from-handshake
+     socket_first_pto: crate::recovery::SocketFirstPto,
+ 
++    // socket-path-answers: one past the largest 1-RTT packet of this path that was acknowledged.
++    socket_answered: u64,
++
+     rtt_stats: RttStats,
+ 
+     recovery_stats: RecoveryStats,
+@@ -594,6 +597,8 @@ impl GRecovery {
+ 
+             socket_first_pto: crate::recovery::SocketFirstPto::Estimate,
+ 
++            socket_answered: 0,
++
+             lost_count: 0,
+             lost_spurious_count: 0,
+ 
+@@ -777,6 +782,10 @@ impl RecoveryOps for GRecovery {
+         self.epochs[epoch].largest_acked_packet
+     }
+ 
++    fn socket_answered(&self) -> u64 {
++        self.socket_answered
++    }
++
+     fn has_lost_frames(&self, epoch: packet::Epoch) -> bool {
+         self.epochs[epoch].has_lost_frames()
+     }
+@@ -1017,6 +1026,12 @@ impl RecoveryOps for GRecovery {
+ 
+         let largest_newly_acked = self.newly_acked.last().unwrap();
+ 
++        // socket-path-answers: not `largest_acked_packet`, which another path's packets move too (socket-orphan-path-loss).
++        if epoch == packet::Epoch::Application {
++            self.socket_answered =
++                self.socket_answered.max(largest_newly_acked.pkt_num + 1);
++        }
++
+         // Update `largest_acked_packet` based on the validated `newly_acked`
+         // value.
+         let largest_acked_pkt_num = self.epochs[epoch]
+diff --git a/quiche/src/recovery/mod.rs b/quiche/src/recovery/mod.rs
+--- a/quiche/src/recovery/mod.rs
++++ b/quiche/src/recovery/mod.rs
+@@ -376,6 +376,9 @@ pub trait RecoveryOps {
+     fn next_lost_frame(&mut self, epoch: packet::Epoch) -> Option<frame::Frame>;
+ 
+     fn get_largest_acked_on_epoch(&self, epoch: packet::Epoch) -> Option<u64>;
++
++    // socket-path-answers: one past the largest 1-RTT packet of this path that was acknowledged, 0 before the first.
++    fn socket_answered(&self) -> u64;
+     fn has_lost_frames(&self, epoch: packet::Epoch) -> bool;
+ 
+     // socket-handshake-probe-carries-app-data: queue the frames of the oldest packet in [epoch] carrying data that is
+diff --git a/quiche/src/socket_multipath.rs b/quiche/src/socket_multipath.rs
+--- a/quiche/src/socket_multipath.rs
++++ b/quiche/src/socket_multipath.rs
+@@ -786,6 +786,15 @@ impl Multipath {
+         })
+     }
+ 
++    /// socket-path-answers: the number a path's next packet gets; `first` is that of the first path.
++    pub(crate) fn next_number(&self, path: PathId, first: u64) -> u64 {
++        if path == PathId::FIRST {
++            return first;
++        }
++
++        self.numbers(path).map_or(u64::MAX, |numbers| numbers.next)
++    }
++
+     /// The next number of a path beside the first is taken.
+     #[inline(never)]
+     pub(crate) fn number_used(&mut self, path: PathId) {

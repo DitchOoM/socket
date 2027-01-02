@@ -1,9 +1,8 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.DatagramsTruncated
 import com.ditchoom.sansio.Clock

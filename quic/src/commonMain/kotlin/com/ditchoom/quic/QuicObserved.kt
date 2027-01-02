@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.quic
 
@@ -16,7 +16,6 @@ import com.ditchoom.sansio.put
 import com.ditchoom.transport.ConnectSummary
 import com.ditchoom.transport.ConnectTiming
 import com.ditchoom.transport.ConnectionNetwork
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.RunsBesideVpn
 import com.ditchoom.transport.VpnSeen
 import com.ditchoom.transport.put

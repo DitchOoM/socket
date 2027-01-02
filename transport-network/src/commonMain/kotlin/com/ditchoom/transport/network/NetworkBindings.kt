@@ -3,12 +3,10 @@ package com.ditchoom.transport.network
 import com.ditchoom.address.InterfaceKind
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkPin
 
 /** Whether a network identity makes a [NetworkPin]. */
-@InternalSocketApi
-sealed interface Bindable {
+internal sealed interface Bindable {
     /** A socket can be put on the network by [pin], if it may ([AroundVpn][com.ditchoom.address.AroundVpn]). */
     class To(
         val pin: NetworkPin,
@@ -21,8 +19,7 @@ sealed interface Bindable {
 }
 
 /** Why a network identity makes no [NetworkPin]. */
-@InternalSocketApi
-enum class BindingRefusal {
+internal enum class BindingRefusal {
     /** The platform could not identify the network. */
     Unidentified,
 
@@ -43,8 +40,7 @@ enum class BindingRefusal {
  * What names this network to a socket, or why nothing does. The network monitor makes identities and the
  * transport takes pins, so a datagram engine never depends on the monitor.
  */
-@InternalSocketApi
-fun NetworkId.pin(): Bindable = pinOn(bindingPlatform)
+internal fun NetworkId.pin(): Bindable = pinOn(bindingPlatform)
 
 internal fun NetworkId.pinOn(platform: BindingPlatform): Bindable =
     when (platform) {

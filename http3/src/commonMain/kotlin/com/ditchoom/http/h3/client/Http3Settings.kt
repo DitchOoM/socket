@@ -18,8 +18,7 @@ import com.ditchoom.outcome.Value
 @ExperimentalHttpApi
 @Value
 public class Http3Settings
-    @InternalHttpApi
-    constructor(
+    internal constructor(
         @property:InternalHttpApi public val entries: List<Http3Setting>,
     ) {
         private fun value(id: Long): Long? = entries.firstOrNull { it.identifier == id }?.value

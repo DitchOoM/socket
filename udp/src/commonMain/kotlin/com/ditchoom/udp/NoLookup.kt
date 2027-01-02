@@ -6,13 +6,11 @@ import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.UdpNotOpened
 
 /** [UdpSocket.resolve] where the platform looks no name up, as a browser page: a literal is its own address, and a name has none. */
-@OptIn(InternalSocketApi::class)
 internal fun withoutLookup(
     host: Host,
     port: Port,

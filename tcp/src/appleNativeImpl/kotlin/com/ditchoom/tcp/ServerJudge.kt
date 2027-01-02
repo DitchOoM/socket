@@ -11,7 +11,6 @@ import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsUnchecked
 import com.ditchoom.tcp.nwhelpers.nw_helper_key_sha256
 import com.ditchoom.tcp.nwhelpers.nw_helper_sha256
 import com.ditchoom.transport.CertificateHashPinningFailure
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.tls.CertificateCheck
@@ -126,7 +125,7 @@ internal class ServerJudge(
         return ChainCheck.Trusted
     }
 
-    @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
+    @OptIn(ExperimentalForeignApi::class)
     private fun shortLived(
         own: NSData,
         check: CertificateCheck.ShortLivedCertificate,
@@ -150,7 +149,7 @@ internal class ServerJudge(
             ChainCheck.RefusedFor(TransportFailure.Tls.ServerCertificateRejected(PeerCertificateRejection.NoPeerCertificate))
 
         /** One of the keys of [certificates] has to be one of [pins]; a certificate whose key cannot be told for sure has none. */
-        @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
+        @OptIn(ExperimentalForeignApi::class)
         private fun pinned(
             certificates: List<NSData>,
             pins: KeyPins.AnyOf,

@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
 package com.ditchoom.testkit.app
 
@@ -10,7 +10,6 @@ import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

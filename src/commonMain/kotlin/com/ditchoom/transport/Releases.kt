@@ -4,7 +4,6 @@ package com.ditchoom.transport
 
 import com.ditchoom.io.Begins
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.startOwed
 import com.ditchoom.io.within
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -31,7 +30,7 @@ import kotlin.concurrent.atomics.incrementAndFetch
  * One per [TransportConfig] (what a config's own opens give back), and one per [ConnectionScope] (ended with it).
  */
 @InternalSocketApi
-@OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+@OptIn(ExperimentalAtomicApi::class)
 class Releases(
     private val dispatcher: kotlinx.coroutines.CoroutineDispatcher,
     private val watch: Watch,

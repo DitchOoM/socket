@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.EngineApi::class)
+@file:OptIn(com.ditchoom.sansio.EngineApi::class)
 
 package com.ditchoom.io.chunk
 

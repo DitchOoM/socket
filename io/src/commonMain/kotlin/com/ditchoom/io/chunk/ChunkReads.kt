@@ -85,8 +85,7 @@ interface ChunkReads {
 inline fun Outcome<ReadBuffer, TransferFailed>.erased(): Any = fold({ it }, { it })
 
 /** What [ChunkReads.next] answered, as the `Outcome<ReadBuffer>` it erases. */
-@InternalIoApi
-fun outcomeOf(answer: Any): Outcome<ReadBuffer, TransferFailed> =
+internal fun outcomeOf(answer: Any): Outcome<ReadBuffer, TransferFailed> =
     when (answer) {
         is ReadBuffer -> Outcome.ok(answer)
         is Failure -> Outcome.failed(transferFailed(answer))

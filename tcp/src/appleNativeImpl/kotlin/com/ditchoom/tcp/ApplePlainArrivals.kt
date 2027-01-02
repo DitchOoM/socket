@@ -7,7 +7,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.AcceptFailed
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.acceptEnd
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -20,7 +19,7 @@ import kotlin.concurrent.AtomicReference
  * handler: the observer is told [AcceptFailed], and the listener goes on. A peer that reset before Network.framework had accepted it is not
  * among them: the system drops such a connection and tells nobody.
  */
-@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
+@OptIn(ExperimentalForeignApi::class, ExperimentalSansIoApi::class)
 internal class ApplePlainArrivals(
     private val config: TcpConfig,
     private val trace: NwStateTrace,

@@ -1,4 +1,4 @@
-@file:OptIn(InternalBufferApi::class, InternalSocketApi::class, ExperimentalAtomicApi::class, InternalIoApi::class, EngineApi::class)
+@file:OptIn(InternalBufferApi::class, ExperimentalAtomicApi::class, EngineApi::class)
 
 package com.ditchoom.benchmark.native
 
@@ -14,7 +14,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
@@ -28,7 +27,6 @@ import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +40,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.time.Duration
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -117,7 +114,9 @@ internal class TcpRoundTrip(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
+                    .read(
+                        Deadline.Within(IO_TIMEOUT * 20),
+                    ) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {
@@ -178,7 +177,9 @@ internal class TcpGatheredRoundTrip(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
+                    .read(
+                        Deadline.Within(IO_TIMEOUT * 20),
+                    ) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {
@@ -340,7 +341,9 @@ internal class TlsHandshake : Bench("tlsHandshake", Bench.Kind.Latency) {
         server = Carries.Tls.listener(config)
         serverScope.launch {
             server.serve {
-                read(Deadline.Within(IO_TIMEOUT)) { write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }.fold({ }, { })
+                read(
+                    Deadline.Within(IO_TIMEOUT),
+                ) { write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }.fold({ }, { })
             }
         }
         byte = BufferFactory.Default.allocate(1.bytes)
@@ -368,7 +371,9 @@ private suspend fun echoAll(peer: TcpConnection) {
     try {
         while (true) {
             peer
-                .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
+                .read(
+                    Deadline.Within(IO_TIMEOUT * 20),
+                ) { peer.write(unguarded(), Deadline.Within(IO_TIMEOUT)).orReturn { error("write failed: $it") } }
                 .fold({ }, { break })
         }
     } catch (_: Exception) {

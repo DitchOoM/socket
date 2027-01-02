@@ -50,7 +50,7 @@ owned com/ditchoom/file/PosixReadScope close
 owned com/ditchoom/http/BegunCall leave
 owned com/ditchoom/http/ClientConnection abort
 owned com/ditchoom/http/FieldList release
-owned com/ditchoom/http/HeadOctets release
+owned com/ditchoom/http/client/HeadOctets release
 owned com/ditchoom/http/RedirectReply close
 owned com/ditchoom/http/RedirectReplyBase close
 owned com/ditchoom/http/client/BuiltRequest read readLent readResult readResultOr readResultOrWithHead readResultWithHead

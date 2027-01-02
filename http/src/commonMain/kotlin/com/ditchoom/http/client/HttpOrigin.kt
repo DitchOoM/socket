@@ -1,5 +1,5 @@
 @file:MustUseReturnValues
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class, EngineApi::class)
+@file:OptIn(EngineApi::class)
 
 package com.ditchoom.http.client
 

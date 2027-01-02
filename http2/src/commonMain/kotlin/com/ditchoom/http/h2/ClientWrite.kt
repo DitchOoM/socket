@@ -1,16 +1,10 @@
-@file:OptIn(
-    com.ditchoom.buffer.InternalBufferApi::class,
-    InternalHttpApi::class,
-    com.ditchoom.sansio.ExperimentalSansIoApi::class,
-    ExperimentalHttpApi::class,
-)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, ExperimentalHttpApi::class)
 
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpWatch
-import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.MessageContent
 import com.ditchoom.http.NoExchangeOutlet
 import com.ditchoom.http.h2.H2Wire.END_STREAM

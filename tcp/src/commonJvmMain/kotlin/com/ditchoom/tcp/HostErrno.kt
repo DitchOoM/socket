@@ -1,9 +1,6 @@
-@file:OptIn(InternalIoApi::class)
-
 package com.ditchoom.tcp
 
 import com.ditchoom.io.FirstOpen
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.JdkErrnoTable
 import com.ditchoom.io.OffCaller
 import com.ditchoom.io.OpenPreparation

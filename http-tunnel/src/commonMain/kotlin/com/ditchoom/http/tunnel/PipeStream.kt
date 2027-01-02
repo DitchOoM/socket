@@ -1,6 +1,4 @@
-@file:OptIn(
-    com.ditchoom.io.InternalIoApi::class,
-)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.http.tunnel
 

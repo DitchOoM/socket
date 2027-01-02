@@ -1,9 +1,6 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.DescriptorErrno
-import com.ditchoom.transport.InternalSocketApi
 
 /** Native sockets open through qnet, whose refusals are [NativeSocketRefusal]. */
 internal actual fun platformRefusesOpen(thrown: Throwable): Boolean = false

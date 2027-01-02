@@ -303,7 +303,14 @@ internal class SharedCall(
         bound = on.boundWait(this)
         val call = on.connection.begin(reception.head, content, this)
         // The caller may have left while the call was being begun: it is told now.
-        if (!begun.compareAndSet(Begun.NotYet, Begun.Is(call))) call.leave()
+        if (!begun.compareAndSet(Begun.NotYet, Begun.Is(call))) {
+            call.leave()
+            return
+        }
+        // The lane runs beside this thread: it may have opened its stream and asked for the content, and the writer's first piece may have said
+        // it was ready, before [begun] was set, and [contentReady] then had nobody to tell. A lane that found nothing waits for that wake and
+        // for no other (alone on its connection, for ever), so it is asked once more: it looks at the content again, and finds none at worst.
+        if (reception.hasContent) call.contentReady()
     }
 
     override fun left(

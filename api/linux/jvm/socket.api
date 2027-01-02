@@ -194,10 +194,6 @@ public final class com/ditchoom/transport/BufferSeat$Companion {
 	public final fun unseated (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
-public final class com/ditchoom/transport/BufferSeatKt {
-	public static final fun forAccepted (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TransportConfig;
-}
-
 public final class com/ditchoom/transport/BufferTaken : com/ditchoom/sansio/Fact, com/ditchoom/transport/BufferObserved {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -747,7 +743,6 @@ public abstract interface class com/ditchoom/transport/DeviceNetworks {
 
 public final class com/ditchoom/transport/DeviceNetworksKt {
 	public static final fun asConnectionNetwork (Lcom/ditchoom/address/NetworkTraits;)Lcom/ditchoom/transport/ConnectionNetwork;
-	public static final fun networkFor (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun networkInTime (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Dialed;Lcom/ditchoom/address/AroundVpn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun notPut (Lcom/ditchoom/address/Dialed;Lcom/ditchoom/transport/NetworkRefusal;)Lcom/ditchoom/transport/TransportException;
 	public static final fun on (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/NetworkHold;)Lcom/ditchoom/transport/TransportConfig;
@@ -798,7 +793,6 @@ public final class com/ditchoom/transport/DialCheckKt {
 
 public final class com/ditchoom/transport/DialEndsKt {
 	public static final fun acceptEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
-	public static final fun asEnd (Lcom/ditchoom/transport/TransportFailure$Closed$NetworkLost;)Lcom/ditchoom/outcome/End$Lost;
 	public static final fun dialEnd (Ljava/lang/Throwable;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/NotOpened;
 	public static final fun linkEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/End;
 	public static final fun udpDialEnd (Ljava/lang/Throwable;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/UdpNotOpened;
@@ -2200,9 +2194,6 @@ public final class com/ditchoom/transport/OpenFailureMapKt {
 	public static final fun NotBound (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportFailure;)Lcom/ditchoom/transport/NotBound;
 	public static final fun NotOpened (Lcom/ditchoom/transport/TransportFailure;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/NotOpened;
 	public static final fun UdpNotOpened (Lcom/ditchoom/transport/TransportFailure;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/UdpNotOpened;
-	public static final fun notBoundOf (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/address/BindTo;)Lcom/ditchoom/transport/NotBound;
-	public static final fun notOpenedOf (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/NotOpened;
-	public static final fun udpNotOpenedOf (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/address/Dialed;)Lcom/ditchoom/transport/UdpNotOpened;
 }
 
 public final class com/ditchoom/transport/OpenKind : java/lang/Enum {
@@ -4926,7 +4917,6 @@ public final class com/ditchoom/transport/tls/TlsVersion$Companion {
 }
 
 public final class com/ditchoom/transport/tls/TrustManagerJudgeKt {
-	public static final field CHECK_THREADS I
 	public static final fun defaultTrustManagers ()[Ljavax/net/ssl/TrustManager;
 	public static final fun trustManagerJudge (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lcom/ditchoom/transport/tls/HostnameCheck;Lcom/ditchoom/transport/TrustStoreUsed;Lcom/ditchoom/transport/tls/ChainRole;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/tls/ChainJudge;
 	public static synthetic fun trustManagerJudge$default (Ljava/lang/String;Lcom/ditchoom/transport/tls/AskPlainManager;Lcom/ditchoom/transport/tls/HostnameCheck;Lcom/ditchoom/transport/TrustStoreUsed;Lcom/ditchoom/transport/tls/ChainRole;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ditchoom/transport/tls/ChainJudge;

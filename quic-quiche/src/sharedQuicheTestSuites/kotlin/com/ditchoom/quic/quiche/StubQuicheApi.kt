@@ -269,6 +269,21 @@ internal class StubQuicheApi(
         return connSendFallback
     }
 
+    /** The oldest of [connSendQueue] whose address in [sendInfoFromAddrQueue] is [fromAddr]: a send from one path takes no other path's. */
+    override fun connSendFrom(
+        conn: QuicheConn,
+        buf: Long,
+        bufLen: Int,
+        fromAddr: Long,
+        fromLen: Int,
+        sendInfo: QuicheSendInfo,
+    ): Int {
+        val at = connSendQueue.indices.firstOrNull { sendInfoFromAddrQueue.getOrNull(it) == fromAddr } ?: return 0
+        sendInfoFromAddrQueue.removeAt(at)
+        sendInfoFromAddrQueue.addFirst(fromAddr)
+        return connSendQueue.removeAt(at)
+    }
+
     /**
      * What [connSend] returns once every scripted seam above is exhausted — every call, forever. `0`
      * (nothing to send) by default, so existing tests are unchanged; a quiche error code here models a
@@ -1238,6 +1253,20 @@ internal class StubQuicheApi(
     /** Whether the scripted peer acknowledges what it is sent: more of it at each look, as one that answers does. */
     var peerAcknowledges = true
     private var acked = 0L
+
+    /** The packet numbers [connPathAnswers] reports: the next one, and one past the largest acknowledged, past the next one while [peerAcknowledges]. */
+    var nextPacket = 0L
+    var answeredTo = 0L
+
+    override fun connPathAnswers(
+        conn: QuicheConn,
+        which: Int,
+    ): Long =
+        when {
+            which == PATH_NEXT_NUMBER -> nextPacket
+            peerAcknowledges -> nextPacket + 1
+            else -> answeredTo
+        }
 
     override fun connAckedBytes(conn: QuicheConn): Long {
         if (peerAcknowledges) acked++

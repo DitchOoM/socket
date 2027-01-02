@@ -1,11 +1,8 @@
-@file:OptIn(InternalSocketApi::class)
-
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.wrapNodeBuffer
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.nodeModule
 import com.ditchoom.transport.tls.KeyPin
 import org.khronos.webgl.Uint8Array
