@@ -840,6 +840,7 @@ final class com.ditchoom.io.loop/LoopSteps { // com.ditchoom.io.loop/LoopSteps|n
     final val written // com.ditchoom.io.loop/LoopSteps.written|{}written[0]
         final fun <get-written>(): kotlin/Long // com.ditchoom.io.loop/LoopSteps.written.<get-written>|<get-written>(){}[0]
 
+    final fun seen(com.ditchoom.io.loop/Nanos, kotlin/Int = ...): kotlin.collections/List<com.ditchoom.io/LoopStepSeen> // com.ditchoom.io.loop/LoopSteps.seen|seen(com.ditchoom.io.loop.Nanos;kotlin.Int){}[0]
     final fun text(com.ditchoom.io.loop/Nanos, kotlin/Int = ...): kotlin/String // com.ditchoom.io.loop/LoopSteps.text|text(com.ditchoom.io.loop.Nanos;kotlin.Int){}[0]
 }
 

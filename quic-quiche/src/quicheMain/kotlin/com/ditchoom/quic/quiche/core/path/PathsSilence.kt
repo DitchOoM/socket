@@ -151,6 +151,13 @@ internal class PathSilence(
     private var pause = threshold.floor.nanos
     private var interval = threshold.floor.nanos
     private var news: PathNews = PathNews.Answering
+
+    /** What [news], when it is [PathNews.Answering], rests on. */
+    private var answer = Answer.Current
+
+    /** Whether the path stopped answering, and the number its next packet had then: an acknowledgement below it is of what was sent before. */
+    private val stoppedAt = Stopped.AtPacket()
+    private var stopped: Stopped = Stopped.Not
     private var recorded: PathNews = PathNews.Answering
 
     /** The handshake completed, so the path is known good: the baseline is read. */
@@ -231,12 +238,16 @@ internal class PathSilence(
         owed = Owed.None
         if (run is Run.SocketGone || run is Run.Unreached) return
         noRun()
-        if (news !is PathNews.Answering) tell(PathNews.Answering)
+        // Whatever arrives, it answers: whether it answers what was sent since the path stopped answering is read with [read], once quiche has it.
+        if (news !is PathNews.Answering) tell(PathNews.Answering, if (stopped === Stopped.Not) Answer.Current else Answer.Stale)
     }
 
     /** quiche read the datagram [answered] was told of: what the peer acknowledged by now is counted, for the paths [acks] says. */
     fun read(acks: Acks) {
         if (watch == Silence.Off) return
+        // Read only while an answer rests on nothing sent since: a path that answers costs no call.
+        val at = stopped
+        if (answer == Answer.Stale && at is Stopped.AtPacket && facts.answeredTo() > at.next) tell(PathNews.Answering)
         val now = Nanos(quietSince)
         when (run) {
             is Run.SocketGone, is Run.Declared -> Unit
@@ -517,9 +528,24 @@ internal class PathSilence(
         tell(PathNews.Silent)
     }
 
-    private fun tell(now: PathNews) {
+    private fun tell(
+        now: PathNews,
+        answers: Answer = Answer.Current,
+    ) {
+        val was = news
         news = now
-        cell.tell(now, leave(now))
+        answer = answers
+        when (now) {
+            is PathNews.Late, is PathNews.Silent ->
+                // Unheard was not stopped: it is a path not heard yet, and what its asks were is not read.
+                if (was is PathNews.Answering || was is PathNews.Unheard) {
+                    stoppedAt.next = facts.nextPacket()
+                    stopped = stoppedAt
+                }
+            is PathNews.Answering -> if (answers == Answer.Current) stopped = Stopped.Not
+            is PathNews.Unheard -> stopped = Stopped.Not
+        }
+        cell.tell(now, leave(now), answers)
     }
 
     /** Whether the path could be left as it is told [now]. One where nothing is overdue is not left, so nothing is read for it. */
@@ -534,5 +560,15 @@ internal class PathSilence(
             is PeerMigrationPermission.Permitted -> if (facts.spareIds() > kept) Leave.Possible else Leave.Impossible
             is PeerMigrationPermission.Forbidden, is PeerMigrationPermission.NotYetNegotiated -> Leave.Impossible
         }
+    }
+}
+
+/** Whether the carrying path stopped answering, and where its packet numbers stood when it did. */
+private sealed interface Stopped {
+    data object Not : Stopped
+
+    /** The watch's own, filled in place: telling a stop allocates nothing. */
+    class AtPacket : Stopped {
+        var next = 0L
     }
 }

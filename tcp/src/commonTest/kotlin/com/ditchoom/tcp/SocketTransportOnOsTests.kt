@@ -333,11 +333,12 @@ class SocketTransportOnOsTests {
     private suspend fun HandClock.nextWait(): Nanos {
         while (true) {
             val at = withTimeout(10.seconds) { sleeps.receive() }
-            if (at.raw < CONNECT_BUDGET.raw) return at
+            if (at.raw - now().raw < DIALS_OWN.inWholeNanoseconds) return at
         }
     }
 
     private companion object {
-        val CONNECT_BUDGET = Nanos(15_000_000_000L)
+/** The shortest limit a dial sets for itself: a failed one waits this long for its loop to close its socket; the connect's own is 15 s. */
+        val DIALS_OWN = 1.seconds
     }
 }

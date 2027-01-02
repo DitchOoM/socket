@@ -4,7 +4,7 @@ import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.StuckLoop
 import com.ditchoom.quic.Quic
-import com.ditchoom.quic.QuicLoopStuck
+import com.ditchoom.quic.stuckInQuic
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -27,5 +27,5 @@ private class LoopNews(
 ) : LateLoopSink {
     override fun late(report: LateLoop) = Unit
 
-    override fun stuck(report: StuckLoop) = watch.tell(Quic, Level.Problem) { QuicLoopStuck(report, at) }
+    override fun stuck(report: StuckLoop) = watch.tell(Quic, Level.Problem) { stuckInQuic(report, at) }
 }

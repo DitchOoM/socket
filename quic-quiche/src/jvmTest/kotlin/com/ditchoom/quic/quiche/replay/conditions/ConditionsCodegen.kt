@@ -41,6 +41,11 @@ internal object ConditionsCodegen {
             appendLine("        os = listOf(")
             for (event in conditions.os) appendLine("            ${event(event)},")
             appendLine("        ),")
+            if (conditions.socketFull.isNotEmpty()) {
+                appendLine("        socketFull = listOf(")
+                for (span in conditions.socketFull) appendLine("            TimeSpan(${ns(span.from)}, ${ns(span.until)}),")
+                appendLine("        ),")
+            }
             appendLine("        runFor = ${ns(conditions.runFor)},")
             appendLine("    )")
         }
@@ -117,6 +122,7 @@ internal object ConditionsCodegen {
             "DelayRange",
             "Evidence",
             "Family",
+            "TimeSpan",
             "LinkWindow",
             "NetHandle",
             "NetKind",

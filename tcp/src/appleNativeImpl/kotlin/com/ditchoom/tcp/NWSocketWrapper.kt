@@ -431,7 +431,7 @@ internal open class NWSocketWrapper(
     /** Whether this connection's bytes go through TLS. Asked of the connection: an accepted one's config has no client TLS. */
     private val underTls: Boolean get() = tls != Tls.None
 
-    /** How this side's graceful end under TLS went. */
+    /** How this side's graceful end went. */
     private sealed interface TlsEnd {
         data object NotYet : TlsEnd
 
@@ -571,17 +571,19 @@ internal open class NWSocketWrapper(
 
     private suspend fun closeNow() {
         claim.end()
-        // Under TLS the link is over when its records left or were cut, not before: its end, and what its owner reports, wait for that.
-        val endsLater = underTls && holding is Holding.Connection && !closedLocally
-        if (!endsLater) scopedReads.close()
-        scopedSends.close()
         val sending = packerCell.value
         val held = holding
         if (held !is Holding.Connection || closedLocally) {
+            scopedReads.close()
+            scopedSends.close()
             closeInternal()
             sending?.writer?.close(TransportException(ClosedFault.Closed))
             return
         }
+        // The link is not over yet, so the reads' end is not told here: [goodbyeEnded] is the one place that tells it, once what was written has left
+        // Network.framework (under TLS, its records) or was cut. Before that the system's own answers to the sends are still on their way, and
+        // what it holds of them says nothing missing.
+        scopedSends.close()
         closedLocally = true
         connectionReady = false
         // The connection stays up for the goodbye, so nothing cancels the receive a parked read waits on: this side's close ends it.
@@ -594,15 +596,15 @@ internal open class NWSocketWrapper(
                     limit = goodbyeLimit(writePolicy),
                     clock = config.clocks.monotonic,
                     owedBound = owedBoundOf(writePolicy),
-                    told = if (endsLater) ::tlsEnded else { _ -> },
+                    told = ::goodbyeEnded,
                 ),
         )
     }
 
-    /** The close under TLS is over: how it went is told, then the link's end. */
-    private fun tlsEnded(outcome: GoodbyeOutcome) {
+    /** The close is over (every send answered, or cut): how it went is told (under TLS, where the observer sees a goodbye), then the link's end. */
+    private fun goodbyeEnded(outcome: GoodbyeOutcome) {
         tlsEnd.value = TlsEnd.Over(outcome)
-        linkReads.goodbye(outcome)
+        if (underTls) linkReads.goodbye(outcome)
         linkReads.close()
     }
 

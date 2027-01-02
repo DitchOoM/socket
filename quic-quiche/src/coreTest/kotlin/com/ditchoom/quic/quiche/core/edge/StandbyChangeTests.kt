@@ -4,6 +4,7 @@ import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.QuicStaysBecause
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.quiche.core.path.FeedWake
 import com.ditchoom.quic.quiche.core.udp.SocketPin
@@ -149,9 +150,9 @@ class StandbyChangeTests {
     /** Where the runtime holds no standby link, keeping one is refused typed and nothing changes. */
     @Test
     fun keepingAStandbyLinkWhereNoneCanBeHeldIsRefusedTyped() {
-        val change = StandbyDoor.Shut.change(StandbyLink.KeepReady)
+        val change = StandbyDoor.Shut(QuicStaysBecause.NoStandbyLink).change(StandbyLink.KeepReady)
         assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<StandbyLinkChange.Refused>(change).refusal)
-        assertIs<StandbyLinkChange.Asked>(StandbyDoor.Shut.change(StandbyLink.OnDemand))
+        assertIs<StandbyLinkChange.Asked>(StandbyDoor.Shut(QuicStaysBecause.NoStandbyLink).change(StandbyLink.OnDemand))
     }
 
     /** A standby link the platform refused (a missing permission) is answered typed by a change, never asked. */

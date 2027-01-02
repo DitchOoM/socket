@@ -23,8 +23,11 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
+import com.ditchoom.quic.QuicMigration
+import com.ditchoom.quic.QuicNetwork
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.QuicStaysBecause
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.StandbyLinkChange
@@ -98,7 +101,7 @@ internal class CoreConnection(
     /** Whose socket the connection rides: a close waits until a lent one is free again. */
     internal val hold: ChannelHold = ChannelHold.Owned,
     /** Whether its standby link can be changed while it runs. */
-    private val standby: StandbyDoor = StandbyDoor.Shut,
+    private val standby: StandbyDoor = StandbyDoor.Shut(QuicStaysBecause.ServerSide),
     /** What its streams keep unread, and the largest message their `receive` takes by default. */
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** The clocks its streams measure what is left of a read's bound on: its connect's or its server's. */
@@ -241,6 +244,9 @@ internal class CoreConnection(
             is Life.Closing -> ClosePoint.Past(endOf(now))
             is Life.Running, is Life.Over -> ClosePoint.Before
         }
+
+    /** Whether the connection can change network, as its standby door and what its handshake settled say. */
+    fun networkOf(migration: QuicMigration): QuicNetwork = standby.networkOf(migration, ::changeStandbyLink)
 
     /** Any thread, never blocking: asks the network feed for [link]; after the end nothing changes. */
     fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =

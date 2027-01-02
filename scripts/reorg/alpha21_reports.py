@@ -12,6 +12,7 @@ C6  servers with 0-RTT
 C7  trust values with another shape
 C8  WebTransportFailure and WebTransportRejected
 C9  NotSent(why) and NoResponse(why) made by this code
+C13 `connection.changeStandbyLink(...)` of a QUIC connection: it is on `connection.network`, which answers Moves or Stays (alpha23)
 C12 `== ShutdownReport.Clean`, `ShutdownReport.Clean ->`: Clean is Confirmed or HandedOver now (alpha23)
 """
 import re
@@ -32,6 +33,7 @@ ROWS = {
     "C8": "WebTransportFailure, WebTransportRejected: two types come out of one",
     "C9": "NotSent(why), NoResponse(why) made here: choose the case",
     "C12": "ShutdownReport.Clean is Confirmed or HandedOver: is ShutdownReport.Clean for nothing missing, the leaf for how sure",
+    "C13": "QuicConnection.changeStandbyLink(link) is (connection.network as QuicNetwork.Moves).changeStandbyLink(link): a when over connection.network says what a connection that stays does",
 }
 
 
@@ -110,6 +112,11 @@ REPORTS = {
     ),
     "C8": scan(r"(?<![\w$])(?:WebTransportFailure|WebTransportRejected)(?![\w$])", "WebTransportFailure / WebTransportRejected: two types come out of one; choose the one for this place"),
     "C9": scan(r"(?<![\w$.])(?:[\w.]*\.)?(?:NotSent|NoResponse)\s*\(", "NotSent(why) / NoResponse(why) made here: its why is a RequestNotSent / ResponseLost case now; choose it", not_after=r"\bis\s+$"),
+    "C13": scan(
+        r"\.changeStandbyLink\s*\(",
+        "changeStandbyLink moved off QuicConnection: `when (val n = connection.network) { is QuicNetwork.Moves -> n.changeStandbyLink(link); is QuicNetwork.Stays -> ... }`",
+        only_if=r"QuicConnection|connectQuic|StandbyLink",
+    ),
     # Not a rewrite: `== X` to `is X` changes a `!=` and a `when` branch too, and only the person knows whether the leaf matters there.
     "C12": scan(
         r"(?:[=!]==?\s*(?:[\w.]*\.)?ShutdownReport\.Clean(?![\w.]))|(?<![\w.])(?:[\w.]*\.)?ShutdownReport\.Clean\s*->|assert(?:Same|Equals)\(\s*(?:[\w.]*\.)?ShutdownReport\.Clean\s*,",

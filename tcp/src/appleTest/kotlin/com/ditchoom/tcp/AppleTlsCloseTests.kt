@@ -132,6 +132,43 @@ class AppleTlsCloseTests {
         }
     }
 
+    private fun plainGoodbye(heard: MutableList<GoodbyeOutcome>) =
+        Goodbye(
+            sendFinal = true,
+            limit = 5.seconds,
+            clock = HandClock(),
+            owedBound = owedBoundOf(Deadline.UntilClosed),
+            told = { heard += it },
+        )
+
+    /**
+     * Plain TCP: Network.framework answers a send when it has passed the bytes to the socket, and that answer comes after the peer may already have read them. The
+     * close is told to be over (the link's end, and its report) only when every send was answered: told at the ask, a peer that read everything and finished
+     * was found with the bytes Network.framework still held, and the report said missing what had arrived.
+     */
+    @Test
+    fun aPlainCloseIsToldOnlyOnceEverySendWasAnswered() {
+        val wire = ScriptedWire()
+        val owed = CompletableDeferred<Unit>()
+        val heard = ArrayList<GoodbyeOutcome>()
+        NwConnectionRelease(wire).closeGracefully(owed, plainGoodbye(heard))
+        assertEquals(emptyList<GoodbyeOutcome>(), heard, "the sends are not answered yet: nothing is over")
+        assertEquals(emptyList<String>(), wire.asked, "and no FIN goes before them")
+        owed.complete(Unit)
+        assertEquals(listOf("final", "receive"), wire.asked)
+        assertEquals(listOf<GoodbyeOutcome>(GoodbyeOutcome.Sent), heard, "told once the last send is answered")
+    }
+
+    /** With nothing owed the close is over as soon as our direction ended. */
+    @Test
+    fun aPlainCloseWithNothingOwedIsToldAtOnce() {
+        val wire = ScriptedWire()
+        val heard = ArrayList<GoodbyeOutcome>()
+        NwConnectionRelease(wire).closeGracefully(null, plainGoodbye(heard))
+        assertEquals(listOf("final", "receive"), wire.asked)
+        assertEquals(listOf<GoodbyeOutcome>(GoodbyeOutcome.Sent), heard)
+    }
+
     /** A close's limits waited for in the test: [HandClock.advance] has run what became due when it returns. */
     private fun TestScope.releaseOf(wire: NwWire) =
         NwConnectionRelease(wire, CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))

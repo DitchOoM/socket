@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.replay.conditions
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.quiche.SendTarget
@@ -9,6 +10,7 @@ import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.Besides // NEW-ONLY
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -139,6 +141,15 @@ internal class ConditionLink(
     /** When each datagram reached the client's socket, in nanoseconds from the script's start. */
     val clientArrivals = ArrayList<Long>()
 
+    /** When each datagram of the client's reached the server, in nanoseconds from the script's start. */
+    val serverArrivals = ArrayList<Long>()
+
+    /** When each socket beside the carrying one was opened, in nanoseconds from the script's start. */
+    val opened = ArrayList<Long>()
+
+    /** The address the carrying socket had when each [Conditions.socketFull] span was first seen in use: the one the span holds. */
+    private val heldBy = HashMap<TimeSpan, PeerKey>()
+
     val clientIo: EndpointLinks = End(Side.Client)
     val serverIo: EndpointLinks = End(Side.Server)
 
@@ -165,6 +176,21 @@ internal class ConditionLink(
         second?.let { dark += it.key }
     }
 
+    /** The next time after [now] a [Conditions.socketFull] span begins or ends, or [Long.MAX_VALUE]: the loop is woken then. */
+    fun nextGateChange(now: Long): Long =
+        conditions.socketFull
+            .flatMap { listOf(it.from, it.until) }
+            .map { origin + it.inWholeNanoseconds }
+            .filter { it > now }
+            .minOrNull() ?: Long.MAX_VALUE
+
+    /** Whether the carrying socket at [address] takes nothing now: it is the one a [Conditions.socketFull] span that is on holds. */
+    private fun refuses(address: PeerKey): Boolean {
+        val at = (clock.now().value - origin).nanoseconds
+        val span = conditions.socketFull.firstOrNull { at >= it.from && at < it.until } ?: return false
+        return address == heldBy.getOrPut(span) { client }
+    }
+
     /** The next arrival's time, or [Long.MAX_VALUE]. */
     fun nextArrival(): Long = if (inFlight.isEmpty()) Long.MAX_VALUE else inFlight.peek().arrives
 
@@ -176,7 +202,7 @@ internal class ConditionLink(
             if (windowAt(datagram.arrives) is LinkWindow.Outage) continue
             if (datagram.to == Side.Client && !clientSocketTakes(datagram.client)) continue
             val from = if (datagram.to == Side.Client) server else datagram.client
-            if (datagram.to == Side.Client) clientArrivals += datagram.arrives - origin
+            if (datagram.to == Side.Client) clientArrivals += datagram.arrives - origin else serverArrivals += datagram.arrives - origin
             waiting.getValue(datagram.to).addLast(Waiting(from, datagram.bytes, datagram.client))
         }
     }
@@ -221,7 +247,12 @@ internal class ConditionLink(
         var copies = 0
         val delay =
             when (window) {
-                is LinkWindow.Outage -> return
+                is LinkWindow.Outage ->
+                    when (conditions.outage) {
+                        OutageIs.Loss -> return
+                        // A queue that empties as the outage ends: delivered then, one lag later.
+                        OutageIs.Held -> (window.until - (now - origin).nanoseconds).inWholeNanoseconds + HELD_LAG
+                    }
                 is LinkWindow.Flowing -> {
                     val loss = if (from == Side.Client) window.lossToPeer else window.lossFromPeer
                     if (draw < loss.value) return
@@ -268,22 +299,47 @@ internal class ConditionLink(
         override fun send(batch: SendBatch): BatchSent {
             val view = (batch.storage.owner.unwrapFully() as BaseJvmBuffer).byteBuffer.duplicate()
             for (n in 0 until batch.pending) {
-                (view as Buffer).limit(batch.offsetOf(n) + batch.lengthOf(n)).position(batch.offsetOf(n))
-                val bytes = ByteArray(batch.lengthOf(n))
-                view.get(bytes)
-                val clientAddress =
-                    when (val target = batch.targetOf(n)) {
-                        is SendTarget.ConnectedPeer ->
-                            when (batch.socketOf(n)) {
-                                carrying -> client
-                                second?.ticket -> second!!.key
-                                else -> continue
-                            }
-                        is SendTarget.ServerReply -> target.to
-                    }
-                send(side, bytes, clientAddress, clock.now().value)
+                // The socket that carries refuses here, and what follows it in the batch stays behind it.
+                if (side == Side.Client &&
+                    batch.socketOf(n) == carrying &&
+                    batch.targetOf(n) is SendTarget.ConnectedPeer &&
+                    refuses(client)
+                ) {
+                    return BatchSent.UpTo(n, DatagramRefusal.NotNow.WouldBlock)
+                }
+                leave(batch, n, view)
             }
             return BatchSent.All
+        }
+
+        // NEW-ONLY begin
+        override fun sendBesides(batch: SendBatch): Besides {
+            val view = (batch.storage.owner.unwrapFully() as BaseJvmBuffer).byteBuffer.duplicate()
+            for (n in 0 until batch.pending) if (batch.socketOf(n) != carrying) leave(batch, n, view)
+            return Besides.sentAllBut(carrying)
+        }
+        // NEW-ONLY end
+
+        /** The network takes datagram [n] of [batch], from the socket its ticket names. */
+        private fun leave(
+            batch: SendBatch,
+            n: Int,
+            view: java.nio.ByteBuffer,
+        ) {
+            (view as Buffer).limit(batch.offsetOf(n) + batch.lengthOf(n)).position(batch.offsetOf(n))
+            val bytes = ByteArray(batch.lengthOf(n))
+            view.get(bytes)
+            val clientAddress =
+                when (val target = batch.targetOf(n)) {
+                    is SendTarget.ConnectedPeer ->
+                        when (batch.socketOf(n)) {
+                            carrying -> client
+                            second?.ticket -> second!!.key
+                            else -> return
+                        }
+                    is SendTarget.ServerReply -> target.to
+                }
+            send(side, bytes, clientAddress, clock.now().value)
         }
 
         override fun receive(
@@ -324,6 +380,7 @@ internal class ConditionLink(
             pin: SocketPin,
         ): Beside {
             moves++
+            opened += clock.now().value - origin
             val home =
                 when (val now = os) {
                     is OsNow.On -> now.network
@@ -368,5 +425,8 @@ internal class ConditionLink(
 
         /** How long after the first copy a duplicate arrives: 1 ms, in nanoseconds. */
         const val DUPLICATE_LAG = 1_000_000L
+
+        /** How long after an outage ends what it held is delivered: 40 ms. */
+        const val HELD_LAG = 40_000_000L
     }
 }

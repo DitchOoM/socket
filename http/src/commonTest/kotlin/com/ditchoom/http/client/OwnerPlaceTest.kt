@@ -69,4 +69,19 @@ class OwnerPlaceTest {
         place.overAlone { missing }
         assertSame(missing, place.over { ShutdownReport.Clean.Confirmed })
     }
+
+    @Test
+    fun aPlaceThatComesAfterTheEndIsGivenBackOnceWithTheFirstReport() {
+        val place = OwnerPlace()
+        assertSame(missing, place.over { missing })
+        val heard = ArrayList<ShutdownReport>()
+        place.held {
+            heard.add(it)
+            true
+        }
+        assertEquals(listOf(missing), heard, "a connection that is over leaves its place at once, with the first report")
+        assertEquals(false, place.isHeld())
+        assertSame(missing, place.over { ShutdownReport.Clean.Confirmed })
+        assertEquals(1, heard.size, "and counts once")
+    }
 }

@@ -33,18 +33,38 @@ internal class SendGateCell {
 
 /**
  * The first [count] pending datagrams of [batch] were taken at [now], each recorded in [flight] no earlier than its
- * write; the first of them opens this gate if closed.
+ * write; the first of them that left from the socket that carries, [on], opens this gate if closed. Another socket's says nothing of that one's room.
  */
 internal fun SendGateCell.handedOff(
     batch: SendBatch,
     count: Int,
+    on: SocketHealth,
     flight: FlightRing,
     now: Long,
 ) {
     if (count == 0) return
-    if (open() == GateMove.Moved) flight.sendGate(now, GateState.Open, batch.pending)
+    if (this.now() == GateState.Full &&
+        batch.holdsOf(on, count) &&
+        open() == GateMove.Moved
+    ) {
+        flight.sendGate(now, GateState.Open, batch.pending)
+    }
     for (n in 0 until count) flight.handOffOf(batch, n, HandOffOutcome.Sent, now)
 }
+
+/** Whether one of the first [count] pending datagrams left from the socket that carries, which is [on]. */
+private fun SendBatch.holdsOf(
+    on: SocketHealth,
+    count: Int,
+): Boolean =
+    when (on) {
+        is SocketHealth.Dead -> false
+        is SocketHealth.Live -> {
+            var n = 0
+            while (n < count && socketOf(n) != on.ticket) n++
+            n < count
+        }
+    }
 
 /** What became at [now] of [batch]'s [n]th pending datagram, recorded no earlier than its write. */
 internal fun FlightRing.handOffOf(

@@ -65,7 +65,7 @@ class StuckWatchModel : WatchedLoop {
         stuck: LoopStanding.Owes,
         still: Long,
         bound: Long,
-    ) = StuckLoop("model", 1L, stuck.stands, stuck.owes, Duration.ZERO, Duration.ZERO, "")
+    ) = StuckLoop("model", 1L, stuck.stands, stuck.owes, Duration.ZERO, Duration.ZERO, emptyList())
 
     /** Another thread hands the loop, which sleeps, work and wakes it. */
     @Operation(runOnce = true)

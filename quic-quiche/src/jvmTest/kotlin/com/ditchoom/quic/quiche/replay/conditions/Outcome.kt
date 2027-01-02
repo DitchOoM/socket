@@ -75,6 +75,12 @@ internal class Replayed(
     val clientSendsMoved: List<Boolean> = emptyList(),
     /** Each read the client's silence watch made of its active path's PTO expiries, on the script's clock. */
     val probes: List<ProbeRead> = emptyList(),
+    /** When each datagram of the client's reached the server, on the script's clock. */
+    val serverArrivals: List<Duration> = emptyList(),
+    /** When the client opened each socket beside the one that carried, on the script's clock. */
+    val opened: List<Duration> = emptyList(),
+    /** What became of each datagram the client handed to its socket, by the flight recording, on the recording's clock. */
+    val handOffs: List<PathMarkAt> = emptyList(),
 ) {
     /** When the client's path was declared silent, on the script's clock. */
     fun silentAt(): List<Duration> = news.filter { it.phase == "Silent" }.map { it.at }

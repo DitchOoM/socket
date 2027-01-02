@@ -124,7 +124,7 @@ open class SocketReads(
 
     override fun stuck(report: StuckLoop) {
         val counted = tally
-        if (counted is LinkTally.On) counted.end.tell { at -> LoopStuck(report, at) }
+        if (counted is LinkTally.On) counted.end.tell { at -> StuckInTcp(report, at) }
     }
 
     @Volatile

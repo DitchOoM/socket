@@ -39,3 +39,4 @@ class NotSent(val why: Failure)
 val text = "bindHttp3( LeafPins is TransportFailure.X"
 // bindHttp3(engine)
 private val topicParsed = ClassName("com.ditchoom.outcome", "Outcome").parameterizedBy(ClassName("com.ditchoom.mqtt", "TopicName"))
+fun standby(connection: QuicConnection) = connection.changeStandbyLink(StandbyLink.KeepReady)

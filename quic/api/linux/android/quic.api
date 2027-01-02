@@ -538,7 +538,6 @@ public abstract interface class com/ditchoom/quic/EarlyQuicConnection : com/ditc
 public final class com/ditchoom/quic/EarlyQuicConnection$DefaultImpls {
 	public static fun awaitEnd (Lcom/ditchoom/quic/EarlyQuicConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun blockEnded (Lcom/ditchoom/quic/EarlyQuicConnection;)V
-	public static fun changeStandbyLink (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public static fun closeAs (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun closeAtBlockEnd (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun layerAbove (Lcom/ditchoom/quic/EarlyQuicConnection;Lcom/ditchoom/quic/QuicLayerAbove;)V
@@ -1851,7 +1850,6 @@ public abstract interface class com/ditchoom/quic/QuicConnection : com/ditchoom/
 	public fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun awaitQuicEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun blockEnded ()V
-	public fun changeStandbyLink (Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public abstract fun close-iA5HnXA (JLjava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close-iA5HnXA$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun closeAs (Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1863,6 +1861,7 @@ public abstract interface class com/ditchoom/quic/QuicConnection : com/ditchoom/
 	public abstract fun getEncodedDatagrams ()Lcom/ditchoom/quic/EncodedDatagramNegotiation;
 	public abstract fun getHandshake ()Lcom/ditchoom/quic/QuicHandshakeFacts;
 	public abstract fun getIdentity ()Lcom/ditchoom/quic/QuicConnectionIdentity;
+	public abstract fun getNetwork ()Lcom/ditchoom/quic/QuicNetwork;
 	public fun layerAbove (Lcom/ditchoom/quic/QuicLayerAbove;)V
 	public abstract fun life ()Lcom/ditchoom/quic/QuicConnectionLife;
 	public fun onEnded (Lkotlin/jvm/functions/Function0;)V
@@ -1883,7 +1882,6 @@ public final class com/ditchoom/quic/QuicConnection$DefaultImpls {
 	public static synthetic fun abort-QA2TDm4$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun awaitEnd (Lcom/ditchoom/quic/QuicConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun blockEnded (Lcom/ditchoom/quic/QuicConnection;)V
-	public static fun changeStandbyLink (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public static synthetic fun close-iA5HnXA$default (Lcom/ditchoom/quic/QuicConnection;JLjava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun closeAs (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun closeAtBlockEnd (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2610,6 +2608,10 @@ public final class com/ditchoom/quic/QuicLeft {
 	public final fun getStreams ()Ljava/util/List;
 }
 
+public final class com/ditchoom/quic/QuicLinkFactsKt {
+	public static final fun stuckInQuic (Lcom/ditchoom/io/StuckLoop;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+}
+
 public abstract interface class com/ditchoom/quic/QuicLinkedStream {
 	public abstract fun onLink (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -2631,16 +2633,6 @@ public final class com/ditchoom/quic/QuicListener$DefaultImpls {
 	public static synthetic fun serve$default (Lcom/ditchoom/quic/QuicListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/quic/QuicLoopStuck : com/ditchoom/sansio/Fact, com/ditchoom/io/StuckLoopFact, com/ditchoom/quic/QuicObserved {
-	public fun <init> (Lcom/ditchoom/io/StuckLoop;Lcom/ditchoom/sansio/Where;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getAt ()Lcom/ditchoom/sansio/Where;
-	public fun getLevel-al5wPf0 ()I
-	public fun getReport ()Lcom/ditchoom/io/StuckLoop;
-	public fun hashCode ()I
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
 public final class com/ditchoom/quic/QuicLoss {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicLoss;
 	public final fun getAccessDenied-0OPBoro ()I
@@ -2660,14 +2652,17 @@ public final class com/ditchoom/quic/QuicLoss {
 public abstract interface class com/ditchoom/quic/QuicMigration {
 }
 
-public final class com/ditchoom/quic/QuicMigration$EngineCannot : com/ditchoom/quic/QuicMigration {
+public abstract interface class com/ditchoom/quic/QuicMigration$CannotMove : com/ditchoom/quic/QuicMigration, com/ditchoom/quic/QuicStaysBecause {
+}
+
+public final class com/ditchoom/quic/QuicMigration$EngineCannot : com/ditchoom/quic/QuicMigration$CannotMove {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicMigration$EngineCannot;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicMigration$PeerForbids : com/ditchoom/quic/QuicMigration {
+public final class com/ditchoom/quic/QuicMigration$PeerForbids : com/ditchoom/quic/QuicMigration$CannotMove {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicMigration$PeerForbids;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
@@ -2681,7 +2676,7 @@ public final class com/ditchoom/quic/QuicMigration$Possible : com/ditchoom/quic/
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicMigration$SwitchedOff : com/ditchoom/quic/QuicMigration {
+public final class com/ditchoom/quic/QuicMigration$SwitchedOff : com/ditchoom/quic/QuicMigration$CannotMove {
 	public static final field INSTANCE Lcom/ditchoom/quic/QuicMigration$SwitchedOff;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
@@ -2738,6 +2733,25 @@ public final class com/ditchoom/quic/QuicNativeMemoryRequiredException : java/la
 
 public final class com/ditchoom/quic/QuicNativeMemoryRequiredException$Companion {
 	public final fun forBuffer (Lcom/ditchoom/quic/QuicWriteTarget;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/quic/QuicNativeMemoryRequiredException;
+}
+
+public abstract interface class com/ditchoom/quic/QuicNetwork {
+}
+
+public final class com/ditchoom/quic/QuicNetwork$Moves : com/ditchoom/quic/QuicNetwork {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun changeStandbyLink (Lcom/ditchoom/network/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicNetwork$Stays : com/ditchoom/quic/QuicNetwork {
+	public fun <init> (Lcom/ditchoom/quic/QuicStaysBecause;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/quic/QuicStaysBecause;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/quic/QuicObserved : com/ditchoom/sansio/Observed {
@@ -3635,6 +3649,37 @@ public final class com/ditchoom/quic/QuicStatsRead$Read : com/ditchoom/quic/Quic
 	public fun <init> (Lcom/ditchoom/quic/QuicConnectionStats;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getStats ()Lcom/ditchoom/quic/QuicConnectionStats;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/quic/QuicStaysBecause {
+}
+
+public final class com/ditchoom/quic/QuicStaysBecause$CallersSocket : com/ditchoom/quic/QuicStaysBecause {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStaysBecause$CallersSocket;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicStaysBecause$NoNetworkMonitor : com/ditchoom/quic/QuicStaysBecause {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStaysBecause$NoNetworkMonitor;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicStaysBecause$NoStandbyLink : com/ditchoom/quic/QuicStaysBecause {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStaysBecause$NoStandbyLink;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicStaysBecause$ServerSide : com/ditchoom/quic/QuicStaysBecause {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStaysBecause$ServerSide;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

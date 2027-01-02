@@ -44,6 +44,7 @@ import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -93,6 +94,8 @@ internal class BoundedIo(
 
     /** While set, the socket's send buffer is full: a send takes nothing. */
     var sendBufferFull = false
+
+    override fun sendBesides(batch: SendBatch): Besides = Besides.OneSocket
 
     override fun send(batch: SendBatch): BatchSent {
         onSend()

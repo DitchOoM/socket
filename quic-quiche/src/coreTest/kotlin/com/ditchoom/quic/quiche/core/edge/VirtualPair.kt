@@ -43,6 +43,7 @@ import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -791,81 +792,99 @@ internal class VirtualPair private constructor(
         private val end: End,
     ) : EndpointLinks {
         override fun send(batch: SendBatch): BatchSent {
-            if (end == End.Client && clientSocketFull) return BatchSent.UpTo(0, DatagramRefusal.NotNow.WouldBlock)
             for (n in 0 until batch.pending) {
-                // A second socket that has no room drops what it was given, as every io drops a second socket's refusal.
-                if (end == End.Client && secondSocketFull && second?.ticket == batch.socketOf(n)) continue
-                val written = batch.storage.toByteArray(batch.offsetOf(n), batch.lengthOf(n))
-                val died = if (end == End.Client) dead[batch.socketOf(n)] else null
-                // A second socket's refusal is dropped, as every io drops it; the carrying one's is told.
-                if (died != null) {
-                    if (batch.socketOf(n) == carrying) {
-                        return BatchSent.UpTo(n, died)
-                    } else {
-                        continue
-                    }
+                if (end == End.Client && clientSocketFull && batch.socketOf(n) == carrying) {
+                    return BatchSent.UpTo(n, DatagramRefusal.NotNow.WouldBlock)
                 }
-                sent += Sent(end, now(), written)
-                val bytes = forge?.invoke(end, written) ?: written
-                if (!link.admit(end, bytes.size)) continue
-                val source =
-                    if (end == End.Client) {
-                        // The client socket it leaves from: the one its ticket names, or none.
-                        val ticket = batch.socketOf(n)
-                        when {
-                            ticket == carrying -> natSees(clientKey)
-                            ticket == second?.ticket -> natSees(second!!.key)
-                            ticket == left?.ticket && leftWrites == LeftWrites.BestEffort -> {
-                                sentBeside += bytes.size
-                                natSees(left!!.key)
-                            }
-                            ticket == left?.ticket -> {
-                                leftTagged++
-                                continue
-                            }
-                            else -> {
-                                strayDatagrams++
-                                continue
-                            }
-                        }
-                    } else {
-                        serverKey
-                    }
-                val port =
-                    if (end == End.Client) {
-                        source.port
-                    } else {
-                        when (val target = batch.targetOf(n)) {
-                            is SendTarget.ServerReply -> {
-                                repliedTo += Hop(now(), target.to, bytes)
-                                if (target.to in unbound) continue
-                                target.to.port
-                            }
-                            is SendTarget.ConnectedPeer -> clientKey.port
-                        }
-                    }
-                val pinned = port in pinnedPorts
-                val host = source.withPort(0)
-                // Its own address, whatever a NAT shows the server.
-                if (end ==
-                    End.Client
-                ) {
-                    networkOfPort[port] =
-                        when (batch.socketOf(n)) {
-                            carrying -> clientKey
-                            left?.ticket -> left?.key ?: clientKey
-                            else -> second?.key ?: clientKey
-                        }.withPort(0)
-                }
-                if (networkOfPort[port] in darkNetworks || (end == End.Client && networkOfPort[port] in muteNetworks)) continue
-                if (defaultMute && end == End.Client && !pinned) continue
-                if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned) || host in darkHosts) {
-                    if (end == End.Client && !pinned) lostOnDefault += bytes.size
-                    continue
-                }
-                if (!pinned && defaultLoss > 0.0 && lossDraws.nextDouble() < defaultLoss) continue
-                link.carry(end, bytes, port, source, extra = if (pinned) Duration.ZERO else slowerHosts[host] ?: defaultSlower)
+                val went = leave(batch, n)
+                if (went != BatchSent.All) return went
             }
+            return BatchSent.All
+        }
+
+        override fun sendBesides(batch: SendBatch): Besides {
+            if (end == End.Server) return Besides.OneSocket
+            for (n in 0 until batch.pending) if (batch.socketOf(n) != carrying) leave(batch, n)
+            return Besides.sentAllBut(carrying)
+        }
+
+        /** Datagram [n] of [batch] leaves from the socket its ticket names; the carrying one alone says what it refused. */
+        private fun leave(
+            batch: SendBatch,
+            n: Int,
+        ): BatchSent {
+            // A second socket that has no room drops what it was given, as every io drops a second socket's refusal.
+            if (end == End.Client && secondSocketFull && second?.ticket == batch.socketOf(n)) return BatchSent.All
+            val written = batch.storage.toByteArray(batch.offsetOf(n), batch.lengthOf(n))
+            val died = if (end == End.Client) dead[batch.socketOf(n)] else null
+            // A second socket's refusal is dropped, as every io drops it; the carrying one's is told.
+            if (died != null) {
+                if (batch.socketOf(n) == carrying) {
+                    return BatchSent.UpTo(n, died)
+                } else {
+                    return BatchSent.All
+                }
+            }
+            sent += Sent(end, now(), written)
+            val bytes = forge?.invoke(end, written) ?: written
+            if (!link.admit(end, bytes.size)) return BatchSent.All
+            val source =
+                if (end == End.Client) {
+                    // The client socket it leaves from: the one its ticket names, or none.
+                    val ticket = batch.socketOf(n)
+                    when {
+                        ticket == carrying -> natSees(clientKey)
+                        ticket == second?.ticket -> natSees(second!!.key)
+                        ticket == left?.ticket && leftWrites == LeftWrites.BestEffort -> {
+                            sentBeside += bytes.size
+                            natSees(left!!.key)
+                        }
+                        ticket == left?.ticket -> {
+                            leftTagged++
+                            return BatchSent.All
+                        }
+                        else -> {
+                            strayDatagrams++
+                            return BatchSent.All
+                        }
+                    }
+                } else {
+                    serverKey
+                }
+            val port =
+                if (end == End.Client) {
+                    source.port
+                } else {
+                    when (val target = batch.targetOf(n)) {
+                        is SendTarget.ServerReply -> {
+                            repliedTo += Hop(now(), target.to, bytes)
+                            if (target.to in unbound) return BatchSent.All
+                            target.to.port
+                        }
+                        is SendTarget.ConnectedPeer -> clientKey.port
+                    }
+                }
+            val pinned = port in pinnedPorts
+            val host = source.withPort(0)
+            // Its own address, whatever a NAT shows the server.
+            if (end ==
+                End.Client
+            ) {
+                networkOfPort[port] =
+                    when (batch.socketOf(n)) {
+                        carrying -> clientKey
+                        left?.ticket -> left?.key ?: clientKey
+                        else -> second?.key ?: clientKey
+                    }.withPort(0)
+            }
+            if (networkOfPort[port] in darkNetworks || (end == End.Client && networkOfPort[port] in muteNetworks)) return BatchSent.All
+            if (defaultMute && end == End.Client && !pinned) return BatchSent.All
+            if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned) || host in darkHosts) {
+                if (end == End.Client && !pinned) lostOnDefault += bytes.size
+                return BatchSent.All
+            }
+            if (!pinned && defaultLoss > 0.0 && lossDraws.nextDouble() < defaultLoss) return BatchSent.All
+            link.carry(end, bytes, port, source, extra = if (pinned) Duration.ZERO else slowerHosts[host] ?: defaultSlower)
             return BatchSent.All
         }
 

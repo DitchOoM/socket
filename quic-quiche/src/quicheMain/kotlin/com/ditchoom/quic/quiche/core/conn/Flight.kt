@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.observe.leveled
 import com.ditchoom.quic.quiche.core.observe.pathLabel
 import com.ditchoom.quic.quiche.core.path.NetworkChange
 import com.ditchoom.quic.quiche.core.path.PathMark
+import com.ditchoom.quic.quiche.core.sched.GateMove
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.toTracePath
@@ -274,16 +275,17 @@ internal class ConnFlight(
     /**
      * The loop sent the connection's output at [now] and left its socket standing at [state]: a move since the last look is
      * recorded, with the [held] datagrams of the send that found it. The loop's own ring has it too, but a trace of this
-     * connection alone would show a full socket only as silence.
+     * connection alone would show a full socket only as silence. Whether it had moved.
      */
     fun room(
         now: Nanos,
         state: GateState,
         held: Int,
-    ) {
-        if (state == room) return
+    ): GateMove {
+        if (state == room) return GateMove.Stood
         room = state
         ring.sendGate(now.value, state, held)
+        return GateMove.Moved
     }
 
     /** A caller inside sent in place and its send recorded any move itself ([sends]): the socket stands at [state]. */

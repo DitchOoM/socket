@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.testing.peerKeyOf
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -129,6 +130,8 @@ private class CarriedIo(
     fun arrive(datagram: ByteArray) {
         waiting += datagram
     }
+
+    override fun sendBesides(batch: SendBatch): Besides = Besides.OneSocket
 
     override fun send(batch: SendBatch): BatchSent {
         for (n in 0 until batch.pending) carry(batch.storage.toByteArray(batch.offsetOf(n), batch.lengthOf(n)))

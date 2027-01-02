@@ -948,6 +948,269 @@ public final class com/ditchoom/io/LoopStands$InTurn : com/ditchoom/io/LoopStand
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/io/LoopStepSeen {
+	public abstract fun getAgo-UwyO8pc ()J
+	public abstract fun getNumber ()J
+	public abstract fun getTurn ()J
+}
+
+public final class com/ditchoom/io/LoopStepSeen$CalledBack : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public final fun getSeat ()I
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$CancelBegan : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public final fun getUserData ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$CancelEnded : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public final fun getAnswer ()I
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public final fun getUserData ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$ClockRead : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public final fun getReading ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$HandlersRun : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$LookBegan : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLcom/ditchoom/io/WaitsUntil;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public final fun getUntil ()Lcom/ditchoom/io/WaitsUntil;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$LoopGaveUp : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public final fun getErrno ()I
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$LoopStarted : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$LoopStopped : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$LoopThrew : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$OwnWork : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$Pause : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public final fun getMicros ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$QueueDrained : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public final fun getOperations ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$Reap : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public final fun getAnswer ()I
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$SeatReady : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public final fun getOps ()I
+	public final fun getSeat ()I
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$SeatServed : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJIIJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public final fun getOps ()I
+	public final fun getSeat ()I
+	public fun getTurn ()J
+	public final fun getWaiting ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$Submit : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public final fun getAnswer ()I
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$TurnBegan : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$Unreadable : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$WaitBegan : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLcom/ditchoom/io/WaitsUntil;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public final fun getUntil ()Lcom/ditchoom/io/WaitsUntil;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$WaitEnded : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public final fun getAnswer ()I
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$WorkRan : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public final fun getItems ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeen$WorkTaken : com/ditchoom/io/LoopStepSeen {
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAgo-UwyO8pc ()J
+	public fun getNumber ()J
+	public fun getTurn ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/LoopStepSeenKt {
+	public static final fun line (Lcom/ditchoom/io/LoopStepSeen;)Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/LoopStuck : com/ditchoom/sansio/Observed {
+	public abstract fun getReport ()Lcom/ditchoom/io/StuckLoop;
+}
+
 public abstract interface class com/ditchoom/io/LoopTells {
 	public static final field Companion Lcom/ditchoom/io/LoopTells$Companion;
 	public abstract fun tell (Lcom/ditchoom/io/LateLoopSink;)Lcom/ditchoom/io/GaugeTicket;
@@ -1346,19 +1609,17 @@ public abstract class com/ditchoom/io/StreamsTransport : com/ditchoom/sansio/Tra
 }
 
 public final class com/ditchoom/io/StuckLoop {
-	public synthetic fun <init> (Ljava/lang/String;JLcom/ditchoom/io/LoopStands;Lcom/ditchoom/io/LoopDebts;JJLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JLcom/ditchoom/io/LoopStands;Lcom/ditchoom/io/LoopDebts;JJLjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBound-UwyO8pc ()J
 	public final fun getLoop ()Ljava/lang/String;
 	public final fun getOwes ()Lcom/ditchoom/io/LoopDebts;
 	public final fun getStands ()Lcom/ditchoom/io/LoopStands;
-	public final fun getSteps ()Ljava/lang/String;
+	public final fun getSteps ()Ljava/util/List;
 	public final fun getStill-UwyO8pc ()J
 	public final fun getThread ()J
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/io/StuckLoopFact : com/ditchoom/sansio/Observed {
-	public abstract fun getReport ()Lcom/ditchoom/io/StuckLoop;
 }
 
 public final class com/ditchoom/io/StuckLoopKt {
@@ -1488,6 +1749,24 @@ public final class com/ditchoom/io/UnqueuedSends : com/ditchoom/io/ChunkedSends 
 
 public final class com/ditchoom/io/Utf8FrontKt {
 	public static final fun utf8Front (Ljava/lang/String;I)Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/WaitsUntil {
+}
+
+public final class com/ditchoom/io/WaitsUntil$In : com/ditchoom/io/WaitsUntil {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFromNow-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/WaitsUntil$Woken : com/ditchoom/io/WaitsUntil {
+	public static final field INSTANCE Lcom/ditchoom/io/WaitsUntil$Woken;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/WindowsErrnoTable {

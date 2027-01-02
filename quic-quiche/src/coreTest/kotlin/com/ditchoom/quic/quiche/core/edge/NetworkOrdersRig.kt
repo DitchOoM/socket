@@ -66,6 +66,7 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -293,6 +294,8 @@ internal class NetworkOrdersRig(
             var promoted = 0
 
             override fun send(batch: SendBatch): BatchSent = BatchSent.All
+
+            override fun sendBesides(batch: SendBatch): Besides = Besides.sentAllBut(carrying)
 
             override fun receive(
                 ticket: SocketTicket,

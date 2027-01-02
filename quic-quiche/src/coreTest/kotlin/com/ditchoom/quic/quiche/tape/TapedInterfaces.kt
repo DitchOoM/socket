@@ -4,6 +4,7 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.quic.quiche.core.udp.BatchSent
 import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.LeftWrites
 import com.ditchoom.quic.quiche.core.udp.ReadRoom
@@ -19,6 +20,7 @@ internal object TapeIoOp {
     const val BASE = 200
     const val SEND = BASE
     const val RECEIVE = BASE + 1
+    const val SEND_BESIDES = BASE + 2
     const val PLACED = BASE + 3
     const val PROBE = BASE + 4
     const val OPEN = BASE + 5
@@ -35,6 +37,7 @@ internal object TapeIoOp {
         mapOf(
             SEND to "io.send",
             RECEIVE to "io.receive",
+            SEND_BESIDES to "io.sendBesides",
             PLACED to "io.placed",
             PROBE to "io.probe",
             OPEN to "io.open",
@@ -51,6 +54,7 @@ internal object TapeIoOp {
         mapOf(
             SEND to "pending:1",
             RECEIVE to "ticket:1",
+            SEND_BESIDES to "pending:1",
             OPEN to "ticket:1",
             SETTLE to "ticket:1",
             CARRY to "ticket:1",
@@ -63,6 +67,7 @@ internal object TapeIoOp {
         mapOf(
             SEND to "BatchSent",
             RECEIVE to "ReceiveResult+count",
+            SEND_BESIDES to "Besides",
             PROBE to "SocketProbe",
             OPEN to "Beside",
             SETTLE to "Beside",
@@ -111,6 +116,20 @@ internal class TapedDatagramIo(
                     is BatchSent.Replaced -> 1L + r.taken
                 },
             )
+            threw = false
+            return r
+        } finally {
+            sink.close(threw)
+        }
+    }
+
+    override fun sendBesides(batch: SendBatch): Besides {
+        sink.open(TapeIoOp.SEND_BESIDES)
+        sink.arg(batch.pending.toLong())
+        var threw = true
+        try {
+            val r = io.sendBesides(batch)
+            r.fold(oneSocket = { sink.answer(0L) }, sentAllBut = { sink.answer(1L + it.value) })
             threw = false
             return r
         } finally {

@@ -1,7 +1,11 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LoopStepSeen
+import com.ditchoom.io.WaitsUntil
+import com.ditchoom.io.line
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** The number a loop knows one of its sockets by (its poller's token), or [None] for a step that is about no one socket. */
 @JvmInline
@@ -146,29 +150,42 @@ class LoopStep internal constructor(
     /** The loop's clock at the last reading it took before the step: a step may be a little later. */
     val at: Nanos,
 ) {
-    /** What the step says beside its kind, for a report; [now] is a reading of the loop's clock. */
-    private fun detail(now: Nanos): String =
-        when (kind) {
-            LoopStepKind.WorkRan -> " items=$argument"
-            LoopStepKind.QueueDrained -> " operations=$argument"
-            LoopStepKind.WaitBegan, LoopStepKind.LookBegan ->
-                if (argument == Long.MAX_VALUE) " until=woken" else " until=${micros(argument - now.value)}us from now"
-            LoopStepKind.WaitEnded -> " answer=$result"
-            LoopStepKind.SeatReady -> " $seat ops=$result"
-            LoopStepKind.SeatServed -> " $seat ops=$result waiting=$argument"
-            LoopStepKind.CalledBack -> " $seat"
-            LoopStepKind.ClockRead -> " $argument"
-            LoopStepKind.Submit, LoopStepKind.Reap -> " answer=$result"
-            LoopStepKind.CancelBegan -> " user_data=$argument"
-            LoopStepKind.CancelEnded -> " user_data=$argument answer=$result"
-            LoopStepKind.Pause -> " micros=$argument"
-            LoopStepKind.LoopGaveUp -> " errno=$result"
-            LoopStepKind.Unreadable, LoopStepKind.LoopStarted, LoopStepKind.LoopStopped, LoopStepKind.LoopThrew, LoopStepKind.TurnBegan,
-            LoopStepKind.WorkTaken, LoopStepKind.HandlersRun, LoopStepKind.OwnWork,
-            -> ""
+    /** The step as a report tells it to an app; [now] is a reading of the loop's clock. */
+    internal fun seen(now: Nanos): LoopStepSeen {
+        val ago = (now - at).nanoseconds
+        return when (kind) {
+            LoopStepKind.Unreadable -> LoopStepSeen.Unreadable(number, turn, ago)
+            LoopStepKind.LoopStarted -> LoopStepSeen.LoopStarted(number, turn, ago)
+            LoopStepKind.LoopStopped -> LoopStepSeen.LoopStopped(number, turn, ago)
+            LoopStepKind.LoopGaveUp -> LoopStepSeen.LoopGaveUp(number, turn, ago, result)
+            LoopStepKind.LoopThrew -> LoopStepSeen.LoopThrew(number, turn, ago)
+            LoopStepKind.TurnBegan -> LoopStepSeen.TurnBegan(number, turn, ago)
+            LoopStepKind.WorkTaken -> LoopStepSeen.WorkTaken(number, turn, ago)
+            LoopStepKind.WorkRan -> LoopStepSeen.WorkRan(number, turn, ago, argument)
+            LoopStepKind.WaitBegan -> LoopStepSeen.WaitBegan(number, turn, ago, until(now))
+            LoopStepKind.LookBegan -> LoopStepSeen.LookBegan(number, turn, ago, until(now))
+            LoopStepKind.WaitEnded -> LoopStepSeen.WaitEnded(number, turn, ago, result)
+            LoopStepKind.SeatReady -> LoopStepSeen.SeatReady(number, turn, ago, seatToken(), result)
+            LoopStepKind.SeatServed -> LoopStepSeen.SeatServed(number, turn, ago, seatToken(), result, argument)
+            LoopStepKind.HandlersRun -> LoopStepSeen.HandlersRun(number, turn, ago)
+            LoopStepKind.CalledBack -> LoopStepSeen.CalledBack(number, turn, ago, seatToken())
+            LoopStepKind.ClockRead -> LoopStepSeen.ClockRead(number, turn, ago, argument)
+            LoopStepKind.OwnWork -> LoopStepSeen.OwnWork(number, turn, ago)
+            LoopStepKind.QueueDrained -> LoopStepSeen.QueueDrained(number, turn, ago, argument)
+            LoopStepKind.Submit -> LoopStepSeen.Submit(number, turn, ago, result)
+            LoopStepKind.Reap -> LoopStepSeen.Reap(number, turn, ago, result)
+            LoopStepKind.CancelBegan -> LoopStepSeen.CancelBegan(number, turn, ago, argument)
+            LoopStepKind.CancelEnded -> LoopStepSeen.CancelEnded(number, turn, ago, argument, result)
+            LoopStepKind.Pause -> LoopStepSeen.Pause(number, turn, ago, argument)
         }
+    }
 
-    internal fun line(now: Nanos): String = "#$number turn $turn ${micros(now - at)}us ago ${kind.label}${detail(now)}"
+    private fun until(now: Nanos): WaitsUntil =
+        if (argument == Long.MAX_VALUE) WaitsUntil.Woken else WaitsUntil.In((argument - now.value).nanoseconds)
+
+    private fun seatToken(): Int = seat.fold(none = { Int.MIN_VALUE }, at = { it })
+
+    internal fun line(now: Nanos): String = seen(now).line()
 
     /** What a second run of the same loop on the same answers writes again: everything there is. */
     override fun equals(other: Any?): Boolean =
@@ -184,12 +201,6 @@ class LoopStep internal constructor(
     override fun hashCode(): Int = 31 * (31 * number.hashCode() + kind.code) + argument.hashCode()
 
     override fun toString(): String = "#$number turn $turn at ${at.value} ${kind.label} $seat result=$result argument=$argument"
-
-    private companion object {
-        const val NANOS_A_MICRO = 1_000L
-
-        fun micros(nanos: Long): Long = nanos / NANOS_A_MICRO
-    }
 }
 
 /** The kinds as an entry holds them. */

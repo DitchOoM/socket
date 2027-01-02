@@ -16,20 +16,29 @@ sealed interface QuicMigration {
     data object Possible : QuicMigration
 
     /**
+     * Moving is not possible on this connection, for one of the three reasons a handshake settles: this end chose [SwitchedOff], its engine is
+     * [EngineCannot], or the peer [PeerForbids] it. It is also why a connection that cannot move answers [QuicNetwork.Stays], as one of
+     * the [QuicStaysBecause] reasons.
+     */
+    sealed interface CannotMove :
+        QuicMigration,
+        QuicStaysBecause
+
+    /**
      * The peer sent the transport parameter `disable_active_migration` (RFC 9000, section 18.2), so this connection stays on the address it
      * began with. On a client the peer is a server that chose [ServerMigration.Forbidden], or that sits behind a load balancer that routes by
      * address; on a server it is a client that will not move. The connection goes on and waits on its socket when its network goes.
      */
-    data object PeerForbids : QuicMigration
+    data object PeerForbids : CannotMove
 
     /**
      * The engine cannot move a connection or follow a client that moved ([QuicEngine.migration] is [MigrationSupport.Unavailable]), for
      * example an engine with no path validation. The connection goes on and waits on its socket when its network goes.
      */
-    data object EngineCannot : QuicMigration
+    data object EngineCannot : CannotMove
 
     /** This side chose it: a client with [ClientMigration.Never], a server with [ServerMigration.Forbidden]. */
-    data object SwitchedOff : QuicMigration
+    data object SwitchedOff : CannotMove
 }
 
 /**

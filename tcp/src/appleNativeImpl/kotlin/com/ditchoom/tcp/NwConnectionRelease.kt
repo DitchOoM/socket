@@ -27,7 +27,8 @@ import kotlin.time.Duration.Companion.seconds
  * dropped for at most [limit] on [clock], the connection's own clock. [owedBound] bounds the writes still owed, which under
  * TLS are owed until their records have left Network.framework.
  *
- * [told] hears once how a close under TLS went, after the connection was cancelled or reset for it; on plain TCP nobody is told.
+ * [told] hears once how the close went: under TLS after the connection was cancelled or reset for it, on plain TCP when every send was
+ * answered and our direction ended (the drain that follows is the peer's to end), or when the close was cut before.
  */
 internal class Goodbye(
     val sendFinal: Boolean,
@@ -309,6 +310,9 @@ internal class NwConnectionRelease(
         // The FIN follows every send in flight; a send that fails means the connection is going, and the failure ends the drain.
         wire.sendFinal { answer -> if (answer == NwAnswer.Refused) peerEnded() }
         receiveAndDrop()
+        // Every send was answered before this (the close waited for them), so what the system held of our bytes is out: the link's end, and its
+        // report, come only now, and not when the close was asked, when Network.framework's answers were still on their way.
+        goodbye.told(GoodbyeOutcome.Sent)
     }
 
     /** One receive whose bytes are dropped, then the next, while the drain runs: nothing is kept, so a connection holds no memory for it. */

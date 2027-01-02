@@ -44,11 +44,13 @@ import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicMigration
+import com.ditchoom.quic.QuicNetwork
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.QuicStaysBecause
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamClosedException
 import com.ditchoom.quic.QuicStreamId
@@ -614,6 +616,8 @@ internal class FakeQuicConnection(
     }
 
     override val answering: MutableStateFlow<PeerAnswering> = MutableStateFlow(PeerAnswering.NotWatched)
+
+    override val network: QuicNetwork = QuicNetwork.Stays(QuicStaysBecause.CallersSocket)
 
     override fun life(): QuicConnectionLife = QuicConnectionLife.Open
 

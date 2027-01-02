@@ -4,8 +4,10 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.io.LateLoops
 import com.ditchoom.io.offTheAndroidMainThread
 import com.ditchoom.io.within
+import com.ditchoom.sansio.Clock
 import com.ditchoom.tcp.Arrival
 import com.ditchoom.tcp.JsseServerName
 import com.ditchoom.tcp.JvmServerTls
@@ -36,6 +38,10 @@ import com.ditchoom.transport.asThisDeviceSays
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.toInetSocketAddress
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.withContext
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -61,7 +67,7 @@ internal class SeatTcpClientConnection(
                     dialedOf = { Dialed.Endpoint(it, to) },
                     pacing = config.connectPacing,
                     verdict = AttemptVerdict::of,
-                    close = TcpSeat::closeNow,
+                    close = { it.closedNow(config.clocks.monotonic) },
                 ) { candidate ->
                     config.transport.admitWithin(candidate, to, DialTransport.Stream)
                     val dialed = Dialed.Endpoint(candidate, to)
@@ -89,13 +95,13 @@ internal class SeatTcpClientConnection(
                         }
                         attempt
                     } catch (e: Throwable) {
-                        attempt.closeNow()
+                        attempt.closedNow(config.clocks.monotonic)
                         throw e
                     }
                 }
             // With no wait in between: a socket the dial won is the connection's, or closed here.
             if (seated(won) == SocketClaim.Given.TooLate) {
-                won.closeNow()
+                won.closedNow(config.clocks.monotonic)
                 throw closedWhileOpening(SocketOperation.Connect)
             }
         }
@@ -112,7 +118,7 @@ internal class SeatTcpClientConnection(
             }
             claim.handedOver(SocketOperation.Connect)
         } catch (e: Throwable) {
-            seat.closeNow()
+            seat.closedNow(config.clocks.monotonic)
             releaseBuffers()
             // A peer that reset the connection as it was made refuses its options with the system's own words: typed, not raw.
             throw if (e is java.io.IOException) afterConnectFailure(e) else e
@@ -193,9 +199,33 @@ internal class SeatAcceptedTcpConnection(
  */
 internal fun afterConnectFailure(e: java.io.IOException): TransportException = wrapJvmException(e, WhileDialing.Not(SocketOperation.Open))
 
-/** Closes the seat and its socket at once, unsent bytes and all: what an open that fails does with what it opened. */
-internal fun TcpSeat.closeNow() {
+/**
+ * Closes the seat and its socket, unsent bytes and all: what an open that fails does with what it opened. The socket is closed on the
+ * seat's loop thread, after the loop let go of it, like every other step of a channel the loop reads and writes: the JDK holds the channel's
+ * state lock across the native calls of a close of a registered, connected channel (the shutdown of its output among them), and a read on the
+ * loop takes that lock first, so a caller's thread that is descheduled inside it would hold up every connection of the loop. [closed] runs
+ * once it is closed, on the thread that closed it.
+ */
+internal fun TcpSeat.closeNow(closed: () -> Unit = {}) {
     close()
-    nio.close()
-    channelClosed()
+    val last =
+        Runnable {
+            try {
+                channel.closeNow()
+            } finally {
+                closed()
+            }
+        }
+    if (onLoopThread()) last.run() else runOnLoop(last)
+}
+
+/**
+ * As [closeNow], for an open that fails or is cancelled: it returns to its caller with no socket of its own left open, one turn of the loop later.
+ * A loop that has not come back within [LateLoops.BOUND] is stuck, and is reported as that ([com.ditchoom.io.LoopStuck]): the caller is not held with
+ * it, and the socket closes when the loop goes on.
+ */
+internal suspend fun TcpSeat.closedNow(clock: Clock) {
+    val closed = CompletableDeferred<Unit>()
+    closeNow { closed.complete(Unit).let { } }
+    withContext(NonCancellable) { clock.within(LateLoops.BOUND, { }) { closed.await() } }
 }

@@ -42,7 +42,7 @@ internal class OwnerPlace {
             val report: ShutdownReport,
         ) : Standing
 
-        /** The owner has it, or there is no owner to tell. */
+        /** The owner has heard the report. */
         class Heard(
             report: ShutdownReport,
         ) : Over(report)
@@ -92,7 +92,8 @@ internal class OwnerPlace {
                 else ->
                     if (standing.compareAndSet(now, Standing.Ending)) {
                         val made = report()
-                        standing.store(if (now is Standing.Held && !now.leave(made)) Standing.Unheard(made) else heard(made))
+                        // Nobody held it (yet): the place that comes after this end is given back with this report (held), so it counts once.
+                        standing.store(if (now is Standing.Held && now.leave(made)) heard(made) else Standing.Unheard(made))
                         return made
                     }
             }

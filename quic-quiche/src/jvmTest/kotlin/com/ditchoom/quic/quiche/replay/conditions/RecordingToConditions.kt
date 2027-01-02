@@ -82,7 +82,13 @@ internal object RecordingToConditions {
             } else {
                 aligned(peer, out, from, to)
             }
-        val link = LinkEvidence.windows(sent, got, peerSide, timeline.start.network, timeline.events, runFor, away)
+        val full = fullSpans(sorted, from, to)
+        val link =
+            LinkEvidence.whereTheSocketWasFull(
+                LinkEvidence.windows(sent, got, peerSide, timeline.start.network, timeline.events, runFor, away),
+                full,
+                got.map { it.at },
+            )
         val conditions =
             Conditions(
                 name = name,
@@ -95,8 +101,31 @@ internal object RecordingToConditions {
                 link = link,
                 os = timeline.events,
                 runFor = runFor,
+                socketFull = full,
             )
         return Converted.Script(conditions, timeline.unclocked)
+    }
+
+    /** The spans of the window in which the recorded socket's send gate was Full (it refused sends), on the script's clock. */
+    private fun fullSpans(
+        sorted: List<TraceEvent>,
+        from: Duration,
+        to: Duration,
+    ): List<TimeSpan> {
+        val spans = ArrayList<TimeSpan>()
+        var since: Duration? = null
+        for (gate in sorted.filterIsInstance<TraceEvent.SendGate>()) {
+            when (gate.state) {
+                "Full" -> if (since == null) since = gate.at
+                "Open" ->
+                    since?.let {
+                        if (gate.at > from && it < to) spans += TimeSpan(maxOf(it, from) - from, minOf(gate.at, to) - from)
+                        since = null
+                    }
+            }
+        }
+        since?.let { if (it < to) spans += TimeSpan(maxOf(it, from) - from, to - from) }
+        return spans
     }
 
     /** The window from [Window.AroundDisruptions.lead] before the first disruption to the trail after the last. */

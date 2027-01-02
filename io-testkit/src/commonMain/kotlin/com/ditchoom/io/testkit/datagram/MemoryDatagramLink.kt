@@ -151,6 +151,12 @@ class MemoryDatagramLink private constructor(
     /** Whether the link was closed. */
     val life: MemoryLinkLife get() = if (closed.load() == 1) MemoryLinkLife.Closed else MemoryLinkLife.Open
 
+    /** Gives the slots of both queues back: what the rig that made this link does last, when nothing uses it any more. */
+    internal fun freeMemory() {
+        inbound.free()
+        outbound.free()
+    }
+
     /** The other end's wake, fired by hand: what the other end's own close does. */
     internal fun announcements(): Mailbox = inbound
 
@@ -263,6 +269,14 @@ class MemoryDatagramLink private constructor(
             }
         }
 
+        /** Gives every slot back. Nothing may use the queue after it. */
+        fun free() {
+            locked {
+                for (slot in slots) slot.freeNativeMemory()
+                size = 0
+            }
+        }
+
         fun announce() = readerWake()
 
         fun roomAppeared() = writerWake()
@@ -308,12 +322,20 @@ class MemoryDatagramRig(
     override val news: LinkNews = LinkNews.of(link)
     private val stopped = AtomicInt(0)
     private val taken = AtomicInt(0)
+    override val memory: RigMemory = RigMemory()
 
     override fun arrive(size: Int) {
         val payload = BufferFactory.Default.allocate(size.coerceAtLeast(1).bytes)
         for (i in 0 until size) payload[i] = (i and 0x7F).toByte()
         payload.setLimit(size)
+        // The link copies it into a slot of its own.
         link.arrive(payload)
+        payload.freeNativeMemory()
+    }
+
+    override fun dispose() {
+        link.freeMemory()
+        memory.freeAll()
     }
 
     private fun take() {

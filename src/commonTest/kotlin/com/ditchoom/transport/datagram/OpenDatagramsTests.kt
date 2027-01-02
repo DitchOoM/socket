@@ -2,8 +2,6 @@
 
 package com.ditchoom.transport.datagram
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramReceipt
@@ -20,6 +18,7 @@ import com.ditchoom.io.datagram.receive
 import com.ditchoom.io.testkit.datagram.DatagramLinkRules
 import com.ditchoom.io.testkit.datagram.MemoryDatagramRig
 import com.ditchoom.io.testkit.datagram.MemoryLinkLife
+import com.ditchoom.io.testkit.datagram.RigMemory
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ConnectionScope
@@ -35,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -42,21 +42,32 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class OpenDatagramsTests {
-    private val config = TransportConfig.Default
+    /** Every buffer of a test, the channel's slots included: given back at its end, where memory is not collected (wasm). */
+    private val memory = RigMemory()
+    private val rigs = ArrayList<MemoryDatagramRig>()
+    private val config = TransportConfig.Default.withBufferFactory(memory)
+
+    @AfterTest
+    fun giveBackWhatTheTestTook() {
+        for (rig in rigs) rig.dispose()
+        memory.freeAll()
+    }
+
+    private fun rig(room: Int = 8) = MemoryDatagramRig(room = room).also { rigs += it }
 
     private fun owner() = ConnectionScope(CoroutineScope(Job()), config)
 
     private fun <T> Outcome<T, DatagramsNotOpened>.opened(): T = fold({ it }, { error("not opened: $it") })
 
     private fun bytesOf(size: Int) =
-        BufferFactory.Default.allocate(size.bytes).also { b ->
+        memory.allocate(size.bytes).also { b ->
             for (i in 0 until size) b[i] = i.toByte()
         }
 
     @Test
     fun aReceiveWaitingForADatagramIsWokenByTheLinkAndLentTheBytes() =
         runTest {
-            val rig = MemoryDatagramRig()
+            val rig = rig()
             val owner = owner()
             val channel = owner.openDatagrams(over = rig.link).opened()
             val got =
@@ -72,9 +83,24 @@ class OpenDatagramsTests {
         }
 
     @Test
+    fun theChannelGivesItsSlotsBackWhenTheOwnerEndsIt() =
+        runTest {
+            val rig = rig()
+            val owner = owner()
+            val channel = owner.openDatagrams(over = rig.link).opened()
+            assertTrue(memory.live > 0, "the channel took its slots from the config's memory")
+            val before = memory.live
+            rig.arrive(5)
+            assertEquals(5, assertIs<DatagramReceipt.Received<Int>>(channel.receive { it.payload.remaining }).value)
+            assertIs<ShutdownReport.Clean>(owner.shutdown())
+            // Only what the test itself took is left (nothing here): the channel's outbox and inbox are given back at the end.
+            assertEquals(0, memory.live, "the channel kept memory after the owner's end ($before were out while it was open)")
+        }
+
+    @Test
     fun aDatagramThatWaitedBeforeTheOpenIsReceivedAndSendsGoToThePeer() =
         runTest {
-            val rig = MemoryDatagramRig()
+            val rig = rig()
             rig.arrive(5)
             val owner = owner()
             val channel = owner.openDatagrams(over = rig.link).opened()
@@ -87,7 +113,7 @@ class OpenDatagramsTests {
     @Test
     fun aSendLargerThanTheLinkCarriesIsDroppedAsTooBig() =
         runTest {
-            val rig = MemoryDatagramRig()
+            val rig = rig()
             val owner = owner()
             val channel = owner.openDatagrams(over = rig.link).opened()
             assertSame(DatagramSend.Dropped.TooBig, channel.send(bytesOf(1201)))
@@ -97,7 +123,7 @@ class OpenDatagramsTests {
     @Test
     fun theBlockFormEndsTheChannelAndTheLinkWithTheBlock() =
         runTest {
-            val rig = MemoryDatagramRig()
+            val rig = rig()
             val result = owner().openDatagrams(over = rig.link) { send(bytesOf(3)) }
             assertSame(DatagramSend.Sent, result.fold({ it }, { error(it) }))
             assertSame(MemoryLinkLife.Closed, rig.link.life)
@@ -107,7 +133,7 @@ class OpenDatagramsTests {
     @Test
     fun aClosedChannelAnswersItsEndToAReceiveAndDropsASend() =
         runTest {
-            val rig = MemoryDatagramRig()
+            val rig = rig()
             val owner = owner()
             val channel = owner.openDatagrams(over = rig.link).opened()
             assertSame(ShutdownReport.Clean.Confirmed, channel.close(Shutdown.Graceful()))
@@ -119,7 +145,7 @@ class OpenDatagramsTests {
     @Test
     fun whatTheLinkNeverTookIsInTheReportOfAnImmediateEnd() =
         runTest {
-            val rig = MemoryDatagramRig(room = 2)
+            val rig = rig(room = 2)
             val stop = assertIs<com.ditchoom.io.testkit.datagram.RoomControl.Controlled>(rig.room)
             stop.stop()
             val owner = owner()
@@ -154,7 +180,7 @@ class OpenDatagramsTests {
     fun theLinkKeepsTheRulesWhenItIsDrivenByTheChannel() =
         runTest {
             // The channel passes on every wake: the datagrams it receives are the ones the link was given, none twice.
-            val rig = MemoryDatagramRig()
+            val rig = rig()
             val owner = owner()
             val channel = owner.openDatagrams(over = rig.link).opened()
             val total = 300
@@ -185,14 +211,14 @@ class OpenDatagramsTests {
     fun theRulesOfTheContractReadAsTheyAreAboveTheKit() =
         runTest {
             // The kit's drain helper is public so an outsider's link can be read the way the channel reads it.
-            val rig = MemoryDatagramRig()
+            val rig = rig()
             rig.arrive(3)
             assertEquals(
                 listOf(3),
                 DatagramLinkRules.drain(
                     rig.link,
                     com.ditchoom.io.datagram
-                        .DatagramInbox(BufferFactory.Default, 4, 64),
+                        .DatagramInbox(memory, 4, 64),
                 ),
             )
         }

@@ -13,7 +13,6 @@ import com.ditchoom.io.StreamNotOpened
 import com.ditchoom.io.UniStreams
 import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.datagram.DatagramSend
-import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Value
@@ -292,16 +291,10 @@ interface QuicConnection :
     val encodedDatagrams: EncodedDatagramNegotiation
 
     /**
-     * Changes the connection's [StandbyLink] while it runs: never suspends or blocks, and is safe from a main thread.
-     * The connection takes the change up on its own thread; of several, the last asked wins. Any link but
-     * [StandbyLink.KeepReady] releases the standby link and gives up a move onto it that is not carrying yet; a connection the standby link
-     * carries stays on it until its way back to the default link validates. Answers at once, as [StandbyLinkChange] says.
+     * Whether this connection can change the network it runs on: [QuicNetwork.Moves], which alone has `changeStandbyLink`, or
+     * [QuicNetwork.Stays] and why. Settled by the time the connection is handed out, and it does not change.
      */
-    fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
-        when (link) {
-            is StandbyLink.OnDemand, is StandbyLink.OnDemandNotRoaming, is StandbyLink.DefaultLinkOnly -> StandbyLinkChange.Asked
-            is StandbyLink.KeepReady -> StandbyLinkChange.Refused(QuicRefusal.Platform.StandbyLinkNotHeld)
-        }
+    val network: QuicNetwork
 
     companion object
 }
@@ -354,7 +347,7 @@ suspend fun QuicConnection.acceptEachStream(
     return acceptEachStreamBlock(onThrow, handler)
 }
 
-/** What [QuicConnection.changeStandbyLink] answered. */
+/** What [QuicNetwork.Moves.changeStandbyLink] answered. */
 sealed interface StandbyLinkChange {
     /** The connection takes the change up on its own thread. */
     data object Asked : StandbyLinkChange

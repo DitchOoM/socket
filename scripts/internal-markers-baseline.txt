@@ -62,7 +62,7 @@ http3[build] InternalHttpApi 2
 http3[build] InternalQuicApi 1
 http3[build] InternalTraceApi 1
 http[build] InternalHttpApi 1
-io InternalIoApi 342
+io InternalIoApi 339
 io InternalLinkLoopApi 4
 io InternalOutcomeApi 2
 io InternalSansIoApi 5

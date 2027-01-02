@@ -8,6 +8,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
+import com.ditchoom.quic.QuicStaysBecause
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
@@ -121,7 +122,7 @@ internal interface FeedTarget {
     val spread: Spread
 
     /** Whether the standby link can be held and changed for this connection, and the caller's asks of it. */
-    val standby: StandbyDoor get() = StandbyDoor.Shut
+    val standby: StandbyDoor get() = StandbyDoor.Shut(QuicStaysBecause.ServerSide)
 
     /** The standby link was let go: a move onto it not yet carrying is given up. */
     fun unpinned() = Unit

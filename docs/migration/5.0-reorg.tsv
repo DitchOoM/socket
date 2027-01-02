@@ -2628,3 +2628,8 @@ type	com.ditchoom.udp.SourceAddress	com.ditchoom.transport.datagram.SourceAddres
 type	com.ditchoom.udp.Support	com.ditchoom.transport.datagram.Support
 member	com.ditchoom.udp.close	com.ditchoom.transport.datagram.close
 member	com.ditchoom.udp.close	com.ditchoom.transport.datagram.close (Datagrams.close(how))
+member	com.ditchoom.quic.QuicConnection.changeStandbyLink	com.ditchoom.quic.QuicNetwork.Moves.changeStandbyLink (alpha23: on connection.network, which answers Moves or Stays(why); a server, a caller's socket or link, and a connection whose options or peer forbid moving are Stays)
+type	com.ditchoom.quic.QuicLoopStuck	com.ditchoom.io.LoopStuck (alpha23: one public report for TCP, UDP and QUIC, level Problem; was behind @InternalQuicApi)
+type	com.ditchoom.io.StuckLoopFact	com.ditchoom.io.LoopStuck (alpha23: the public report)
+type	com.ditchoom.transport.LoopStuck	com.ditchoom.io.LoopStuck (alpha23: was internal; the report now carries typed steps, StuckLoop.steps is a List<LoopStepSeen>)
+type	com.ditchoom.io.datagram.DatagramLoopStuck	com.ditchoom.io.LoopStuck (alpha23: was internal)

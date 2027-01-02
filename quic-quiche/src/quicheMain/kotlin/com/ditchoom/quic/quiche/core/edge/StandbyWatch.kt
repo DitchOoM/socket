@@ -7,6 +7,7 @@ import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.StandbyLink
 import com.ditchoom.quic.quiche.anyOfItsFamily
 import com.ditchoom.quic.quiche.core.conn.Carried
+import com.ditchoom.quic.quiche.core.path.Answer
 import com.ditchoom.quic.quiche.core.path.Leave
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.Told
@@ -213,8 +214,9 @@ internal class StandbyWatch(
                 is Standby.None -> Settled.Unchanged
                 is Standby.Held -> standby.claims.settle(factsOf(look.told, look.carried, route, on))
             }
-        // The default route answers: the move that was asked for its silence is no longer wanted.
-        if (settled == Settled.GivenBack && look.told.news is PathNews.Answering) givenBack()
+        // The default route answers: the move that was asked for its silence is no longer wanted. One that answers only what was sent before
+        // it stopped (an acknowledgement that came late) is not answering now: the search for another network goes on.
+        if (settled == Settled.GivenBack && answersOf(look.told) is PathAnswers.InTime) givenBack()
     }
 
     /** Releases what is held: at the feed's end. */
@@ -229,7 +231,12 @@ internal class StandbyWatch(
 /** How the path answers, in the words every protocol shares. */
 internal fun answersOf(told: Told): PathAnswers =
     when (told.news) {
-        is PathNews.Answering -> PathAnswers.InTime
+        is PathNews.Answering ->
+            when (told.answer) {
+                Answer.Current -> PathAnswers.InTime
+                // Something came that answers nothing sent since the path stopped: nothing shows that it carries, and what is claimed is kept.
+                Answer.Stale -> PathAnswers.Unsettled(told.silences)
+            }
         is PathNews.Unheard -> PathAnswers.Unsettled(told.silences)
         is PathNews.Late -> PathAnswers.Late(told.silences)
         is PathNews.Silent -> PathAnswers.Silent(told.silences)

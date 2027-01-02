@@ -54,7 +54,7 @@ internal class WatchedRing(
             stuck.owes,
             still.nanoseconds,
             bound.nanoseconds,
-            engine.lastSteps(),
+            engine.recorder.read().seen(Nanos(monotonicNanos())),
         )
 
     private companion object {

@@ -40,6 +40,7 @@ import com.ditchoom.quic.quiche.core.testing.unwatchedRest
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -59,6 +60,8 @@ private class ScriptedLinks(
     private val socket: ScriptedSocket,
 ) : EndpointLinks {
     private val datagram = ByteArray(DATAGRAM)
+
+    override fun sendBesides(batch: SendBatch): Besides = Besides.OneSocket
 
     override fun send(batch: SendBatch): BatchSent {
         val took = (socket.write(batch.pending * DATAGRAM.toLong()) / DATAGRAM).toInt()

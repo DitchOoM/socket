@@ -24,7 +24,7 @@ package com.ditchoom.network
  * [KeepReady] is also refused where the platform refused the request (a missing permission), and for a connection that never moves
  * on its own. QUIC answers it with `QuicRefusal.Platform.StandbyLinkNotHeld`.
  *
- * Where the protocol lets a live connection change it (QUIC's `QuicConnection.changeStandbyLink`), it can be [KeepReady] during a
+ * Where the protocol lets a live connection change it (QUIC's `QuicNetwork.Moves.changeStandbyLink`), it can be [KeepReady] during a
  * call and [OnDemand] after it. [OnDemand] can turn mobile data on in the background too; [DefaultLinkOnly] never does.
  */
 sealed interface StandbyLink {

@@ -167,7 +167,7 @@ class DatagramHost private constructor(
     @Volatile
     private var firstAt: Where.Link? = null
 
-    /** Any thread: the host's links hear from here that the loop which turns them is stuck ([DatagramLoopStuck]), when [loop] has an observer to tell. */
+    /** Any thread: the host's links hear from here that the loop which turns them is stuck ([LoopStuck]), when [loop] has an observer to tell. */
     @InternalIoApi
     fun hearOf(loop: LoopTells): GaugeTicket {
         val told = watch
@@ -179,7 +179,7 @@ class DatagramHost private constructor(
 
                 override fun stuck(report: StuckLoop) {
                     val at = firstAt ?: return
-                    told.tell(DatagramLayer, Level.Problem) { DatagramLoopStuck(report, at) }
+                    told.tell(DatagramLayer, Level.Problem) { StuckInDatagram(report, at) }
                 }
             },
         )

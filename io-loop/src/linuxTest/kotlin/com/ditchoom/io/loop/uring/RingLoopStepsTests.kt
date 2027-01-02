@@ -12,6 +12,7 @@ import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LookClock
 import com.ditchoom.io.LoopDebt
 import com.ditchoom.io.LoopStands
+import com.ditchoom.io.LoopStepSeen
 import com.ditchoom.io.StuckLoop
 import com.ditchoom.io.loop.LoopRecorder
 import com.ditchoom.io.loop.LoopStepKind
@@ -127,7 +128,7 @@ class RingLoopStepsTests {
                 val stuck = told.value.single()
                 assertIs<LoopStands.InKernel>(stuck.stands)
                 assertTrue(LoopDebt.Work in stuck.owes.all, "${stuck.owes}")
-                assertTrue("wait-began" in stuck.steps.lines().last(), stuck.steps)
+                assertIs<LoopStepSeen.WaitBegan>(stuck.steps.last(), "${stuck.steps}")
                 ticket.stopped()
             }
         }

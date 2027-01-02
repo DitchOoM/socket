@@ -194,6 +194,9 @@ internal class Turn(
 
     fun role(): QuicRole = c.role
 
+    /** Inside: whether a client's path is silent. */
+    fun silent(): Boolean = c.silent()
+
     /** Inside: the connection ends with [end], once ([ending], then [ended]); what quiche held for reads goes with it. */
     fun finish(
         now: Nanos,

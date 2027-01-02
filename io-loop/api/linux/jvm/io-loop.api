@@ -508,6 +508,8 @@ public final class com/ditchoom/io/loop/LoopSteps {
 	public final fun getTorn ()I
 	public final fun getWritten ()J
 	public final fun isEverything ()Z
+	public final fun seen-eDOpccU (JI)Ljava/util/List;
+	public static synthetic fun seen-eDOpccU$default (Lcom/ditchoom/io/loop/LoopSteps;JIILjava/lang/Object;)Ljava/util/List;
 	public final fun text-eDOpccU (JI)Ljava/lang/String;
 	public static synthetic fun text-eDOpccU$default (Lcom/ditchoom/io/loop/LoopSteps;JIILjava/lang/Object;)Ljava/lang/String;
 }

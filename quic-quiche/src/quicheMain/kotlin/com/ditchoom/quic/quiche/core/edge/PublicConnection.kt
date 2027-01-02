@@ -10,7 +10,6 @@ import com.ditchoom.io.datagram.DatagramNegotiation
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.ownWork
 import com.ditchoom.io.within
-import com.ditchoom.network.StandbyLink
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -33,13 +32,13 @@ import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicLayerAbove
 import com.ditchoom.quic.QuicName
+import com.ditchoom.quic.QuicNetwork
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
-import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.acceptEachStream
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.HandshakeRecord
@@ -226,7 +225,7 @@ internal class CoreQuicConnection(
         }
     }
 
-    override fun changeStandbyLink(link: StandbyLink): StandbyLinkChange = core.changeStandbyLink(link)
+    override val network: QuicNetwork by lazy(LazyThreadSafetyMode.PUBLICATION) { core.networkOf(handshake.migration) }
 
     override val answering: StateFlow<PeerAnswering> get() = core.edge.answers.asRead()
 

@@ -20,3 +20,4 @@ src/R.kt:28: by hand: NotSent(why) / NoResponse(why) made here: its why is a Req
 src/R.kt:29: by hand: NotSent(why) / NoResponse(why) made here: its why is a RequestNotSent / ResponseLost case now; choose it
 src/R.kt:31: by hand: is TransportFailure.Refused: about an open (a case of NotOpened) or the cause of an end (End.Lost.cause)?
 src/R.kt:41: by hand: builds the type Outcome from strings: it needs the second type argument by hand (a text rewrite cannot see it)
+src/R.kt:42: by hand: changeStandbyLink moved off QuicConnection: `when (val n = connection.network) { is QuicNetwork.Moves -> n.changeStandbyLink(link); is QuicNetwork.Stays -> ... }`

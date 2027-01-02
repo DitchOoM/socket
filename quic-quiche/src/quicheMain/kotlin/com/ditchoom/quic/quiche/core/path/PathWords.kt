@@ -85,6 +85,12 @@ internal sealed interface PathEvent {
         val fault: SocketFault,
     ) : PathEvent
 
+    /**
+     * The carrying socket took nothing for a while, and takes datagrams again: the system moves what it held, which on a phone is the radio
+     * carrying once more. A sign, as the system's word is, and of no more weight.
+     */
+    data object RoomAgain : PathEvent
+
     /** The handshake completed. */
     data object Established : PathEvent
 

@@ -8,6 +8,7 @@ import com.ditchoom.io.LateLoop
 import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.LoopDebt
 import com.ditchoom.io.LoopStands
+import com.ditchoom.io.LoopStepSeen
 import com.ditchoom.io.StuckLoop
 import com.ditchoom.io.TurnPart
 import com.ditchoom.io.loop.InboxItem
@@ -121,7 +122,7 @@ class StuckLoopTests {
         assertIs<LoopDebt.Deadline>(stuck.owes.first)
         assertEquals("held", stuck.loop)
         assertTrue(stuck.still >= 1.seconds)
-        assertTrue("wait-began" in stuck.steps.lines().last(), stuck.steps)
+        assertIs<LoopStepSeen.WaitBegan>(stuck.steps.last(), "${stuck.steps}")
     }
 
     @Test
@@ -154,7 +155,7 @@ class StuckLoopTests {
         val stuck = told.single()
         assertEquals(TurnPart.Serving(11), assertIs<LoopStands.InTurn>(stuck.stands).part)
         assertEquals(listOf(LoopDebt.Turn, LoopDebt.Seats(2), LoopDebt.Work), stuck.owes.all)
-        assertTrue("seat-served seat 11" in stuck.steps.lines().last(), stuck.steps)
+        assertEquals(11, assertIs<LoopStepSeen.SeatServed>(stuck.steps.last(), "${stuck.steps}").seat)
     }
 
     @Test

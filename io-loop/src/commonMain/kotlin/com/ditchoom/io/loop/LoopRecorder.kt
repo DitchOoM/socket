@@ -1,6 +1,7 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LoopStepSeen
 import kotlin.concurrent.atomics.AtomicLong
 
 /** What a reader copied out of a [LoopRecorder]: the whole steps, oldest first. */
@@ -31,6 +32,12 @@ class LoopSteps internal constructor(
             for (step in shown) append("\n    ").append(step.line(now))
         }
     }
+
+    /** The last [last] steps as a report tells them to an app, the newest last, each with how long before [now] it was. */
+    fun seen(
+        now: Nanos,
+        last: Int = SHOWN,
+    ): List<LoopStepSeen> = steps.takeLast(last).map { it.seen(now) }
 
     private companion object {
         const val SHOWN = 32

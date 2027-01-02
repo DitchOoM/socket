@@ -6,7 +6,7 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LoopDebt
 import com.ditchoom.io.LoopStands
-import com.ditchoom.io.StuckLoopFact
+import com.ditchoom.io.LoopStuck
 import com.ditchoom.io.TurnPart
 import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.HostOptions
@@ -36,12 +36,12 @@ class LinkLoopStuckTests {
         )
     private val rig = ScriptedLinkLoop(looks = looks.looks, options = HostOptions.Default.withWatch(watch))
 
-    private fun stuck(): List<StuckLoopFact> =
+    private fun stuck(): List<LoopStuck> =
         recorder
             .recording()
             .of(DatagramLayer)
             .map { it.fact }
-            .filterIsInstance<StuckLoopFact>()
+            .filterIsInstance<LoopStuck>()
 
     @Test
     fun aLoopThatACommandHoldsIsToldToEachMachineOnItAndAnIdleOneIsNot() {

@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.observe.threadRole
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.Entry
+import com.ditchoom.quic.quiche.core.sched.GateMove
 import com.ditchoom.quic.quiche.core.sched.LaneSent
 import com.ditchoom.quic.quiche.core.sched.LaneTake
 import com.ditchoom.quic.quiche.core.sched.Leave
@@ -192,21 +193,26 @@ internal class Conn(
     /** Loop thread, inside: the reading its last [turn] began at. */
     fun turnedAt(): Nanos = clock.heldAt()
 
-    /** Loop thread, after [turn]'s batch of [held] datagrams was handed to the socket, which left [refused] of them: a move of its room is recorded. */
+    /**
+     * Loop thread, after [turn]'s batch of [held] datagrams was handed to the socket, which left [refused] of them: a move of its room is recorded, and
+     * a silent connection whose full socket takes datagrams again hears of it, in a serve of this pass.
+     */
     fun handedOver(
         held: Int,
         refused: Int,
     ) {
         if (hold == LoopHold.Out) return
         val room = socket.room()
-        turn.flight().room(
-            clock.heldAt(),
-            room,
-            when (room) {
-                GateState.Full -> refused
-                GateState.Open -> held
-            },
-        )
+        val moved =
+            turn.flight().room(
+                clock.heldAt(),
+                room,
+                when (room) {
+                    GateState.Full -> refused
+                    GateState.Open -> held
+                },
+            )
+        if (moved == GateMove.Moved && room == GateState.Open && turn.silent()) submit(roomAgainWork())
     }
 
     /** Loop thread, with [turn]'s batch sent or dropped: the loop leaves, so no caller sent ahead of it; [Collected.MoreWaiting] to stay, a close out to end. */

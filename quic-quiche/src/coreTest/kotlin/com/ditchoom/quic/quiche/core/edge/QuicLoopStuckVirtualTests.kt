@@ -5,12 +5,12 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LoopDebt
 import com.ditchoom.io.LoopStands
+import com.ditchoom.io.LoopStuck
 import com.ditchoom.io.TurnPart
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicClientOptions
-import com.ditchoom.quic.QuicLoopStuck
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.sansio.DrainStart
@@ -50,7 +50,7 @@ class QuicLoopStuckVirtualTests {
         override fun gone(end: ConnEnd) = Unit
     }
 
-    private fun stuck(): List<QuicLoopStuck> = seen.filterIsInstance<QuicLoopStuck>()
+    private fun stuck(): List<LoopStuck> = seen.filterIsInstance<LoopStuck>()
 
     @Test
     fun aLoopThatAnItemHoldsIsToldToItsConnectionOnceAndAnIdleOneIsNot() {

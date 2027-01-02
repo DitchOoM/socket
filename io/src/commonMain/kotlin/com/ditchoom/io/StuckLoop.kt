@@ -10,7 +10,6 @@ import com.ditchoom.sansio.Shown
 import kotlin.time.Duration
 
 /** What part of its turn a loop is in, as its last step says. */
-@InternalIoApi
 sealed interface TurnPart {
     /** The turn began: its deadlines run, or what the loop does before it looks at anything else. */
     data object Beginning : TurnPart
@@ -32,7 +31,6 @@ sealed interface TurnPart {
 }
 
 /** Where the thread of a loop is. */
-@InternalIoApi
 sealed interface LoopStands {
     /** In the system's wait: the kernel has not returned, or the thread was not run since it did. */
     data object InKernel : LoopStands
@@ -46,7 +44,6 @@ sealed interface LoopStands {
 }
 
 /** One thing a loop owes: an idle loop owes none, however long it sleeps. */
-@InternalIoApi
 sealed interface LoopDebt {
     /** Something was handed to it, or a thread woke it, and it has not come to take it. */
     data object Work : LoopDebt
@@ -68,7 +65,6 @@ sealed interface LoopDebt {
 }
 
 /** What a loop owes, one thing at least. */
-@InternalIoApi
 @Value
 class LoopDebts(
     val first: LoopDebt,
@@ -81,25 +77,47 @@ class LoopDebts(
 
 /**
  * Loop [loop], on the thread numbered [thread], is stuck: two looks at it, [still] apart (over [bound]), both found that it [owes] something
- * and that it made not one step in between. [steps] are its last ones, as text. Made once for each stall, by whoever looked and never by the
- * loop: a [LateLoop] is what a loop says of itself once it is back.
+ * and that it made not one step in between. [steps] are its last ones, the newest last. Made once for each stall, by whoever looked and never
+ * by the loop: `LoopLate` is what a loop says of itself once it is back.
  */
-@InternalIoApi
-class StuckLoop(
-    val loop: String,
-    val thread: Long,
-    val stands: LoopStands,
-    val owes: LoopDebts,
-    val still: Duration,
-    val bound: Duration,
-    val steps: String,
-) {
-    override fun toString(): String = "loop $loop (thread $thread) is stuck: $stands, owes $owes, not a step for $still\n$steps"
-}
+@Value
+class StuckLoop
+    @InternalIoApi
+    constructor(
+        val loop: String,
+        val thread: Long,
+        val stands: LoopStands,
+        val owes: LoopDebts,
+        val still: Duration,
+        val bound: Duration,
+        val steps: List<LoopStepSeen>,
+    )
 
-/** A fact that tells one loop is stuck: every layer's own fact for it implements this, so one reader sees them all. */
-@InternalIoApi
-interface StuckLoopFact : Observed {
+/**
+ * The loop that serves this connection, or link, or QUIC connection, is stuck, as [report] says: it owes something and has not made one
+ * step for a bound (1 s, fixed; a loop that owes nothing is idle for as long as it likes and is never told). Level
+ * [com.ditchoom.sansio.Level.Problem]. Told from outside the loop, once for each stall, to every observed connection on it, in the layer of
+ * that connection: TCP's `Tcp`, a datagram link's `DatagramLayer`, QUIC's `Quic`. Told only when it happens; a healthy loop pays nothing.
+ *
+ * ```kotlin skip="the log and the metric are the app's own"
+ * config.observe(Tcp.Problem + Quic.Problem) { e ->
+ *     when (e) {
+ *         is LoopStuck -> {
+ *             val r = e.report
+ *             metrics.stuck(r.loop, r.still)
+ *             when (val at = r.stands) {
+ *                 LoopStands.InKernel -> log.error("${r.loop} is in the system's wait and owes ${r.owes}")
+ *                 is LoopStands.InTurn -> log.error("${r.loop} is held in turn ${at.turn}, at ${at.part}")
+ *             }
+ *         }
+ *         else -> {}
+ *     }
+ * }
+ * ```
+ */
+@SubclassOptInRequired(InternalIoApi::class)
+interface LoopStuck : Observed {
+    /** What the loop stands in, what it owes and the steps it made last. */
     val report: StuckLoop
 }
 
@@ -112,7 +130,7 @@ fun FactWriter.put(report: StuckLoop) {
     put("owes", Shown(report.owes.toString()))
     put("still", report.still)
     put("bound", report.bound)
-    put("steps", Shown("\n" + report.steps))
+    put("steps", Shown(report.steps.joinToString(separator = "\n", prefix = "\n") { "    " + it.line() }))
 }
 
 /** Where a connection's observer hears of the loop that serves it. */

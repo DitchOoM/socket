@@ -309,7 +309,7 @@ internal class SendPort(
             val on = health.view()
             when (val sent = io.send(batch)) {
                 is BatchSent.All -> {
-                    room.handedOff(batch, before, flight, now)
+                    room.handedOff(batch, before, on, flight, now)
                     tally.sent(who, before)
                     batch.took(before)
                 }
@@ -357,7 +357,7 @@ internal class SendPort(
         flight: FlightRing,
         now: Long,
     ): Flushed {
-        room.handedOff(batch, taken, flight, now)
+        room.handedOff(batch, taken, on, flight, now)
         flight.handOffOf(batch, taken, outcomeOf(fault), now)
         tally.sent(who, taken)
         batch.took(taken)

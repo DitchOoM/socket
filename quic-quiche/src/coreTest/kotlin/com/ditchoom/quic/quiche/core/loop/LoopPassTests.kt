@@ -22,6 +22,7 @@ import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -311,6 +312,8 @@ private class ScriptedIo : EndpointLinks {
     ) = arrivals.addLast(Arrival(bytes, from))
 
     fun refuseNext(error: DatagramRefusal) = refusals.addLast(error)
+
+    override fun sendBesides(batch: SendBatch): Besides = Besides.OneSocket
 
     override fun send(batch: SendBatch): BatchSent {
         sendCalls++

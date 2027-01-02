@@ -39,6 +39,7 @@ import com.ditchoom.quic.quiche.core.testing.put
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.BatchSent
+import com.ditchoom.quic.quiche.core.udp.Besides
 import com.ditchoom.quic.quiche.core.udp.EndpointLinks
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -512,6 +513,8 @@ class CoreServerStartupHerdTests {
             }
             return if (got > 0) ReceiveResult.Got(got) else ReceiveResult.Empty
         }
+
+        override fun sendBesides(batch: SendBatch): Besides = Besides.OneSocket
 
         override fun send(batch: SendBatch): BatchSent {
             val view: ByteBuffer = (batch.storage.owner.unwrapFully() as BaseJvmBuffer).byteBuffer.duplicate()

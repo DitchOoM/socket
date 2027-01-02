@@ -35,6 +35,19 @@ internal sealed interface PathNews {
 }
 
 /**
+ * What a path's [PathNews.Answering] rests on. An acknowledgement of packets sent before the path stopped answering, however late it comes (a
+ * queue on the way that empties), says only that the path answered then; one of a packet sent since says it answers now. The same facts
+ * as a rebind's ([PathFacts.nextPacket], [PathFacts.answeredTo]) tell them apart.
+ */
+internal enum class Answer {
+    /** The peer answered something sent since the path stopped answering, or the path never stopped. */
+    Current,
+
+    /** Something arrived, and nothing sent since the path stopped answering was acknowledged (yet). */
+    Stale,
+}
+
+/**
  * Whether a path that stopped answering could be left for another network's: the peer allows it, and a spare connection id
  * is there, one more than that while the answer is only late ([Rebinds.RESERVED_IDS]).
  */
@@ -74,6 +87,9 @@ internal value class Told(
 
     val silences: Long get() = bits ushr NEWS_BITS
 
+    /** What [PathNews.Answering] rests on; [Answer.Current] for any other news. */
+    val answer: Answer get() = if ((bits and STALE) == 0L) Answer.Current else Answer.Stale
+
     /** Whether what the platform says of its network may be the sign that the path carries again: any path that does not answer in time, or not yet. */
     val hopes: HopesForNews
         get() =
@@ -88,13 +104,14 @@ internal value class Told(
     fun then(
         now: PathNews,
         leave: Leave,
+        answer: Answer = Answer.Current,
     ): Told {
         val could = if (leave == Leave.Possible) LEAVE else 0L
         return when (now) {
             is PathNews.Silent -> Told((stopped() shl NEWS_BITS) or could or SILENT)
             is PathNews.Late -> Told((stopped() shl NEWS_BITS) or could or LATE)
             is PathNews.Unheard -> Told((silences shl NEWS_BITS) or could or UNHEARD)
-            is PathNews.Answering -> Told((silences shl NEWS_BITS) or could)
+            is PathNews.Answering -> Told((silences shl NEWS_BITS) or could or (if (answer == Answer.Stale) STALE else 0L))
         }
     }
 
@@ -111,7 +128,8 @@ internal value class Told(
         const val UNHEARD = 3L
         const val NEWS_MASK = 3L
         const val LEAVE = 4L
-        const val NEWS_BITS = 3
+        const val STALE = 8L
+        const val NEWS_BITS = 4
     }
 }
 
@@ -136,8 +154,9 @@ internal class PathNewsCell(
     fun tell(
         now: PathNews,
         leave: Leave,
+        answer: Answer = Answer.Current,
     ) {
-        told.store(told().then(now, leave).bits)
+        told.store(told().then(now, leave, answer).bits)
         when (now) {
             is PathNews.Unheard -> Unit
             is PathNews.Answering, is PathNews.Late, is PathNews.Silent -> wake.poke()

@@ -4,7 +4,11 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.Published
 import com.ditchoom.network.StandbyLink
+import com.ditchoom.quic.ClientMigration
+import com.ditchoom.quic.QuicMigration
+import com.ditchoom.quic.QuicNetwork
 import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.QuicStaysBecause
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.path.FeedWake
@@ -51,8 +55,10 @@ internal class StandbyAsks(
 
 /** Whether a connection's standby link can be changed while it runs. */
 internal sealed interface StandbyDoor {
-    /** No standby link can be held for it: a server, a lent socket, a policy that never moves, or none on this runtime. */
-    data object Shut : StandbyDoor
+    /** No standby link can be held for it, [why]: a server, a socket of the caller's, a policy that never moves, a monitor that cannot tell, or none on this device. */
+    class Shut(
+        val why: QuicStaysBecause,
+    ) : StandbyDoor
 
     /** Its network feed takes each change from [asks], and holds the standby link from [source]. */
     class Open(
@@ -71,13 +77,19 @@ internal fun standbyDoorOf(
     wake: FeedWake,
 ): StandbyDoor =
     when (ownership) {
-        is SocketOwnership.Lent -> StandbyDoor.Shut
+        is SocketOwnership.Lent -> StandbyDoor.Shut(QuicStaysBecause.CallersSocket)
         is SocketOwnership.Owned ->
             when (w.silence) {
-                Silence.Off -> StandbyDoor.Shut
+                Silence.Off ->
+                    StandbyDoor.Shut(
+                        when (w.options.migration) {
+                            is ClientMigration.Never -> QuicMigration.SwitchedOff
+                            is ClientMigration.WhenPossible -> QuicStaysBecause.NoNetworkMonitor
+                        },
+                    )
                 Silence.On ->
                     when (w.standby) {
-                        is StandbySource.None -> StandbyDoor.Shut
+                        is StandbySource.None -> StandbyDoor.Shut(QuicStaysBecause.NoStandbyLink)
                         is StandbySource.Claimable -> StandbyDoor.Open(StandbyAsks(wake, w.options.standbyLink), w.standby)
                     }
             }
@@ -88,6 +100,20 @@ internal fun StandbyDoor.change(link: StandbyLink): StandbyLinkChange =
     when (this) {
         is StandbyDoor.Shut -> answerOf(StandbySource.None.grants(link))
         is StandbyDoor.Open -> answerOf(source.grants(link)).also { if (it is StandbyLinkChange.Asked) asks.ask(link) }
+    }
+
+/** Whether the connection can change network: a door that is open and a handshake that settled [QuicMigration.Possible]; otherwise why not. */
+internal fun StandbyDoor.networkOf(
+    migration: QuicMigration,
+    change: (StandbyLink) -> StandbyLinkChange,
+): QuicNetwork =
+    when (this) {
+        is StandbyDoor.Shut -> QuicNetwork.Stays(why)
+        is StandbyDoor.Open ->
+            when (migration) {
+                is QuicMigration.Possible -> QuicNetwork.Moves(change)
+                is QuicMigration.CannotMove -> QuicNetwork.Stays(migration)
+            }
     }
 
 private fun answerOf(grant: StandbyGrant): StandbyLinkChange =

@@ -28,12 +28,14 @@ internal fun ConnParts.roomToWrite(found: CarryingRoom): CarryingRoom =
  * silence here and left then would be measured as the silence's length, and the path's next probe timeouts would be as long (section 6.2.1).
  * Dropped it is a lost datagram, which quiche replaces with newer acknowledgements (RFC 9000 section 13.3).
  */
-internal fun ConnParts.overtaken(): Boolean =
+internal fun ConnParts.overtaken(): Boolean = egress.timerOutput() == TimerOutput.Owed && silent()
+
+/** Inside: whether the path that carries a client is silent ([PathNews.Silent]). */
+internal fun ConnParts.silent(): Boolean =
     when (val paths = slots.paths) {
         is Paths.Client ->
-            egress.timerOutput() == TimerOutput.Owed &&
-                paths.paths.machine.silence
-                    .now() is PathNews.Silent
+            paths.paths.machine.silence
+                .now() is PathNews.Silent
         is Paths.Server -> false
     }
 

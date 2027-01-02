@@ -50,6 +50,9 @@ internal fun besideLostWork(ticket: SocketTicket) = PathWork(PathEvent.BesideLos
 /** The loop closed the socket a landed move left, as [why] says. */
 internal fun leftClosedWork(why: LeftEnd) = PathWork(PathEvent.LeftClosed(why))
 
+/** The carrying socket, which had taken nothing, takes datagrams again. */
+internal fun roomAgainWork() = PathWork(PathEvent.RoomAgain)
+
 /** The carrying socket is on the network the platform names. */
 internal fun usableWork() = PathWork(PathEvent.Reported(NetworkChange.Usable))
 

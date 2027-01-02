@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 
 package com.ditchoom.tcp
 
@@ -126,11 +126,17 @@ internal class OwnedTcp(
         place: Placed,
     ) {
         held.store(Held(owner, place))
+        // A link that was over before its place came leaves it now; the owner's table tells a place that left once, so an end beside this one adds nothing.
+        if (over.isCompleted) leaveOnce(over.getCompleted())
     }
 
     /** The link is over (its final close ran): it leaves its owner, and an end that waits for it goes on. */
     fun ended(end: End) {
         over.complete(end)
+        leaveOnce(end)
+    }
+
+    private fun leaveOnce(end: End) {
         held.load()?.let { it.owner.leave(it.place, leftWhenOver(end)) }
     }
 

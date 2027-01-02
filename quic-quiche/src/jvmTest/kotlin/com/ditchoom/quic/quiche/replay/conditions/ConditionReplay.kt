@@ -101,6 +101,9 @@ internal class ConditionReplay(
     private val timer = PairTimer { clock.at }
     private val clocks = timer.clocks()
     private val marks = LinkedHashSet<PathMarkAt>()
+
+    /** What the client's flight recording says became of each datagram it handed to the socket, with when. */
+    private val handOffs = LinkedHashSet<PathMarkAt>()
     private var steps = 0L
 
     /** When the client saw its handshake complete, once. */
@@ -249,6 +252,7 @@ internal class ConditionReplay(
                     link.nextArrival(),
                     eventDue,
                     sleep.due(),
+                    link.nextGateChange(now),
                     timer.due(),
                     clientApp.due(),
                     dumpDue,
@@ -284,6 +288,9 @@ internal class ConditionReplay(
             link.duplicated,
             link.clientSendsMoved.toList(),
             probes.toList(),
+            link.serverArrivals.map { it.nanoseconds },
+            link.opened.map { it.nanoseconds },
+            handOffs.sortedBy { it.at },
         )
     }
 
@@ -292,7 +299,17 @@ internal class ConditionReplay(
      * moved, as the recording's ring keeps only its latest records.
      */
     private suspend fun dumpMarks(client: ReplayClient) {
-        client.connection.dumpFlight(TraceSink { event -> if (event is TraceEvent.PathState) marks += PathMarkAt(event.phase, event.at) })
+        client.connection.dumpFlight(
+            TraceSink { event ->
+                when (event) {
+                    is TraceEvent.PathState -> marks += PathMarkAt(event.phase, event.at)
+                    // The send gate of the carrying socket, told beside the path's marks: what the socket refused, and when it took again.
+                    is TraceEvent.SendGate -> marks += PathMarkAt("Gate" + event.state, event.at)
+                    is TraceEvent.HandOff -> handOffs += PathMarkAt("${event.outcome}:${event.tag}:${event.len.inWholeBytes}", event.at)
+                    else -> Unit
+                }
+            },
+        )
     }
 
     /** The client's quiche, its silence watch's reads of the active path recorded. */

@@ -75,6 +75,52 @@ internal object LinkEvidence {
         return merged(fillDelays(windows))
     }
 
+    /** How far around an arrival the link is taken to carry, in a span in which nothing was sent to show it did not. */
+    private val ARRIVAL_HALF = 500.milliseconds
+
+    /**
+     * What a span with no send says of the link: nothing. Where the socket refused every send the windows that call the link flowing rest on no
+     * datagram of ours, so there the link carries only around an arrival; the rest of the span is an outage.
+     */
+    fun whereTheSocketWasFull(
+        windows: List<LinkWindow>,
+        full: List<TimeSpan>,
+        arrivals: List<Duration>,
+    ): List<LinkWindow> {
+        if (full.isEmpty()) return windows
+        val heard = arrivals.map { (it - ARRIVAL_HALF)..(it + ARRIVAL_HALF) }
+        val cuts =
+            (
+                windows.flatMap { listOf(it.from, it.until) } + full.flatMap { listOf(it.from, it.until) } +
+                    heard.flatMap { listOf(it.start, it.endInclusive) }
+            ).filter { it >= windows.first().from && it <= windows.last().until }
+                .distinct()
+                .sorted()
+        val out = ArrayList<LinkWindow>()
+        for (i in 0 until cuts.size - 1) {
+            val from = cuts[i]
+            val until = cuts[i + 1]
+            val middle = from + (until - from) / 2
+            val window = windows.last { it.from <= from }
+            val unknown = full.any { middle >= it.from && middle < it.until } && heard.none { middle in it }
+            val next: LinkWindow =
+                when {
+                    unknown -> LinkWindow.Outage(from, until)
+                    window is LinkWindow.Flowing -> window.copy(from = from, until = until)
+                    else -> LinkWindow.Outage(from, until)
+                }
+            val last = out.lastOrNull()
+            when {
+                last is LinkWindow.Outage && next is LinkWindow.Outage -> out[out.lastIndex] = LinkWindow.Outage(last.from, until)
+                last is LinkWindow.Flowing && next is LinkWindow.Flowing && last.sameAs(next) ->
+                    out[out.lastIndex] =
+                        last.copy(until = until)
+                else -> out += next
+            }
+        }
+        return out
+    }
+
     private fun outages(
         own: List<Seen>,
         arrivals: List<Duration>,

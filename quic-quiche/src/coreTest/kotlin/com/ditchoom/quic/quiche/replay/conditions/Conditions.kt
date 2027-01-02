@@ -35,7 +35,32 @@ internal data class Conditions(
      * forwarding for the sockets it knows. A socket opened afterwards carries.
      */
     val strands: List<Duration> = emptyList(),
+    /**
+     * Spans in which the socket the connection carries on at the span's start takes nothing more: its sends are refused
+     * (the system's send queue for it is full, as a phone's network framework held 16 sends and then none for a minute and
+     * more), while the link beyond it is as [link] says, and its receives go on. A socket opened later is not held.
+     */
+    val socketFull: List<TimeSpan> = emptyList(),
+    /**
+     * Spans in which a fresh connection to the same peer over the same network got through, known from other connections
+     * of the phone: the link carries in them whatever [link] derived from this one's own datagrams. Kept for reporting
+     * what each one was used for.
+     */
+    val openings: List<TimeSpan> = emptyList(),
+    /**
+     * What an [LinkWindow.Outage] does with a datagram sent into it: lost (the network as dead), or held and delivered as the outage ends (a
+     * queue that emptied late). Neither is known from the phone's side alone.
+     */
+    val outage: OutageIs = OutageIs.Loss,
 )
+
+/** A span of the script's time. */
+internal data class TimeSpan(
+    val from: Duration,
+    val until: Duration,
+)
+
+internal enum class OutageIs { Loss, Held }
 
 /** The walk probe's echo size. */
 internal const val PROBE_ECHO_BYTES = 16

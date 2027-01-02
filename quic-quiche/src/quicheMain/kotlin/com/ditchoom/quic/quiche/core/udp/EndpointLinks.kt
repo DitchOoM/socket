@@ -36,9 +36,10 @@ internal interface EndpointLinks {
 
     /**
      * Sends each pending datagram of [batch] that leaves from another link than the one that carries, as [send] does, and none of the one that
-     * carries: for a batch that waits for room there, so that what other links can take never waits with it.
+     * carries: for a batch that waits for room there, so that what other links can take never waits with it. It has no answer of its own here:
+     * one that wraps another's links and left it out would hold back every other link's datagrams, and nothing would say so.
      */
-    fun sendBesides(batch: SendBatch): Besides = Besides.OneSocket
+    fun sendBesides(batch: SendBatch): Besides
 
     /**
      * Receives what waits on [ticket]'s link. [ReceiveBatch.room] says whether the link stopped short of what it was given: then it was

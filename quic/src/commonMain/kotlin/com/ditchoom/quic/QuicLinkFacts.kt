@@ -5,9 +5,9 @@ package com.ditchoom.quic
 import com.ditchoom.io.DescriptorLimits
 import com.ditchoom.io.DescriptorRaise
 import com.ditchoom.io.LateLoopFact
+import com.ditchoom.io.LoopStuck
 import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.io.StuckLoop
-import com.ditchoom.io.StuckLoopFact
 import com.ditchoom.io.put
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -182,22 +182,24 @@ class QuicTimerLate
         }
     }
 
-/**
- * The loop of this QUIC connection is stuck, as [report] says: it owes something and has not made one step for a bound. Told from outside
- * the loop, once for each stall, to every observed connection on it. Internal until its public shape is decided.
- */
-@Value
-@InternalQuicApi
-class QuicLoopStuck(
+/** A QUIC connection's [LoopStuck]: the layer's own fact, so `Quic` shows it. */
+internal class StuckInQuic(
     override val report: StuckLoop,
     override val at: Where,
 ) : Fact(),
     QuicObserved,
-    StuckLoopFact {
+    LoopStuck {
     override val level: Level get() = Level.Problem
 
     override fun write(out: FactWriter) = out.put(report)
 }
+
+/** The engine module's way to tell a QUIC connection's observer that its loop is stuck, as [report] says. */
+@InternalQuicApi
+fun stuckInQuic(
+    report: StuckLoop,
+    at: Where,
+): Fact = StuckInQuic(report, at)
 
 /** The library's own machinery threw [cause] and went on, on a QUIC connection: a bug of ours, never the app's. */
 @Value

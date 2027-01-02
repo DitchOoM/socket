@@ -186,6 +186,19 @@ abstract class TcpCloseContract(
         ): Int = buffer.readInt().also { buffer.position(buffer.position() + size - 4) }
     }
 
+    /** What a failed check shows of [report]: its entries, with what each says of the bytes. */
+    private fun entriesOf(report: ShutdownReport): String =
+        when (report) {
+            is ShutdownReport.Incomplete ->
+                report.unfinished.joinToString { entry ->
+                    when (entry) {
+                        is TcpUnfinished -> "why=${entry.why} notSent=${entry.notSent} sentNoAck=${entry.sentNoAck}"
+                        else -> entry.toString()
+                    }
+                }
+            else -> report.toString()
+        }
+
     /** Nothing is missing, and the leaf is the one the engine's sight allows: exactly `Confirmed` or exactly `HandedOver(1)`, or either. */
     private fun assertNothingMissing(
         report: ShutdownReport,
@@ -193,7 +206,10 @@ abstract class TcpCloseContract(
     ) {
         when (rig.sees) {
             CloseSees.Arrivals -> assertSame(ShutdownReport.Clean.Confirmed, report, "the engine saw every byte arrive: $why")
-            CloseSees.Never -> assertEquals(1, assertIs<ShutdownReport.Clean.HandedOver>(report, "nobody saw it arrive: $why").connections)
+            CloseSees.Never -> {
+                val handed = assertIs<ShutdownReport.Clean.HandedOver>(report, "nobody saw it arrive: $why; ${entriesOf(report)}")
+                assertEquals(1, handed.connections)
+            }
             CloseSees.MayNot -> {
                 // An engine that reads the kernel's queue (Linux) may find the last bytes sent and not yet acknowledged at the FIN, although the peer reads
                 // them a moment later: an entry then says nothing was unsent (notSent 0). Bytes the class itself still holds are never allowed here.

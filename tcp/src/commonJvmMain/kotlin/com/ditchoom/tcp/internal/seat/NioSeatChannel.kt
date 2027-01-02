@@ -31,7 +31,7 @@ import java.nio.channels.SocketChannel
  * and `writev` for several. The scratch array of the gather's [ByteBuffer]s belongs to the gather's one owner at a time,
  * like the gather, and holds nothing between writes.
  */
-internal class NioSeatChannel(
+internal open class NioSeatChannel(
     val channel: SocketChannel,
 ) : SeatChannel {
     override val socket = SocketRef(channel)

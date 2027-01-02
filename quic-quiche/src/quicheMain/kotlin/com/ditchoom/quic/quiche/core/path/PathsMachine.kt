@@ -132,6 +132,7 @@ internal class ClientMachine(
             is PathEvent.Promoted -> goesOn { sockets.promoted(now, event.ticket, home) }
             is PathEvent.BesideLost -> sockets.besideLost(now, event.ticket, home)
             is PathEvent.LeftClosed -> goesOn { home.marks(now, event.why.mark()) }
+            is PathEvent.RoomAgain -> goesOn { state.stands(state.move.paced { it.reported(now) }) }
             is PathEvent.SocketGone -> sockets.gone(now, event, home)
             is PathEvent.Established ->
                 goesOn {

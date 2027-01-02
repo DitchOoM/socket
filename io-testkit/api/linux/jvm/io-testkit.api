@@ -941,7 +941,8 @@ public final class com/ditchoom/io/testkit/datagram/MemoryDatagramRig : com/ditc
 	public fun getCloseWakesItself ()Z
 	public synthetic fun getLink ()Lcom/ditchoom/io/datagram/DatagramLink;
 	public fun getLink ()Lcom/ditchoom/io/testkit/datagram/MemoryDatagramLink;
-	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public synthetic fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun getMemory ()Lcom/ditchoom/io/testkit/datagram/RigMemory;
 	public fun getNews ()Lcom/ditchoom/io/testkit/datagram/LinkNews;
 	public fun getRoom ()Lcom/ditchoom/io/testkit/datagram/RoomControl;
 	public fun peerTook ()I
@@ -962,6 +963,18 @@ public final class com/ditchoom/io/testkit/datagram/MemoryLinkLife$Open : com/di
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/testkit/datagram/RigMemory : com/ditchoom/buffer/BufferFactory {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun allocate-pBctZPI (JLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun freeAll ()V
+	public fun getAllocatesNativeMemory ()Z
+	public final fun getLive ()I
+	public fun wrap ([BLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
 public abstract interface class com/ditchoom/io/testkit/datagram/RoomControl {

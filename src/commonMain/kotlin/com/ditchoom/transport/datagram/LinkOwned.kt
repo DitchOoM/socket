@@ -179,6 +179,9 @@ class OwnedUdp(
         place: Placed,
     ) {
         held.store(Held(owner, place))
+        // A socket that ended before its place came leaves it now; the owner's table tells a place that left once, so an end beside this one adds nothing.
+        val now = lane.load()
+        if (now is Lane.Ended) owner.leave(place, now.report)
     }
 
     /** A datagram was handed to the system (or the send may have been: anything but a drop that says nothing left). */

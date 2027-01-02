@@ -119,7 +119,8 @@ internal class OsEvidence(
         return when {
             now.isEmpty() -> RouteFrom.NoRoute
             now.containsAll(bound) -> RouteFrom.Bound
-            else -> other(now.first { it !in bound }.hostAddress)
+            // Fewer of the bound addresses than before, none new (a rotated address): the route still leaves from the bound ones.
+            else -> now.firstOrNull { it !in bound }?.let { other(it.hostAddress) } ?: RouteFrom.Bound
         }
     }
 

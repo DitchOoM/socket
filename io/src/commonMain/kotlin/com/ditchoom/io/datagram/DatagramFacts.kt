@@ -5,9 +5,9 @@ package com.ditchoom.io.datagram
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
+import com.ditchoom.io.LoopStuck
 import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.io.StuckLoop
-import com.ditchoom.io.StuckLoopFact
 import com.ditchoom.io.put
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -352,14 +352,14 @@ internal data class DatagramLoopLate
         }
     }
 
-/** The loop that turns the host of this link is stuck, as [report] says. Told from outside the loop, once for each stall. Internal until its public shape is decided. */
-internal class DatagramLoopStuck
+/** A datagram link's [LoopStuck]: the layer's own fact, so `DatagramLayer` shows it. */
+internal class StuckInDatagram
     internal constructor(
         override val report: StuckLoop,
         override val at: Where.Link,
     ) : Fact(),
         DatagramObserved,
-        StuckLoopFact {
+        LoopStuck {
         override val level: Level get() = Level.Problem
 
         override fun write(out: FactWriter) = out.put(report)

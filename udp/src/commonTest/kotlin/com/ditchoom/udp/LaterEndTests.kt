@@ -119,4 +119,15 @@ class LaterEndTests {
                 assertIs<ShutdownReport.Clean.HandedOver>(shutdown.await(), "the owner hears the end that was the first, once").connections,
             )
         }
+
+    @Test
+    fun aPlaceThatComesAfterTheSocketEndedIsLeftWithItsReport() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job() + StandardTestDispatcher(testScheduler)), LinkTestClock().config())
+            val real = socket(sent = true)
+            val first = real.closeAlone(Shutdown.Immediate)
+            val place = assertNotNull(owner.admit(real))
+            real.placedOn(owner, place)
+            assertFalse(owner.leave(place, first), "the socket was over before its place came: the place is already given back")
+        }
 }

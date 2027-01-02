@@ -2908,13 +2908,29 @@ final class com.ditchoom.io.testkit.datagram/MemoryDatagramRig : com.ditchoom.io
 
     final val link // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.link|{}link[0]
         final fun <get-link>(): com.ditchoom.io.testkit.datagram/MemoryDatagramLink // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.link.<get-link>|<get-link>(){}[0]
+    final val memory // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.memory|{}memory[0]
+        final fun <get-memory>(): com.ditchoom.io.testkit.datagram/RigMemory // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.memory.<get-memory>|<get-memory>(){}[0]
     final val news // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.news|{}news[0]
         final fun <get-news>(): com.ditchoom.io.testkit.datagram/LinkNews // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.news.<get-news>|<get-news>(){}[0]
     final val room // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.room|{}room[0]
         final fun <get-room>(): com.ditchoom.io.testkit.datagram/RoomControl // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.room.<get-room>|<get-room>(){}[0]
 
     final fun arrive(kotlin/Int) // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.arrive|arrive(kotlin.Int){}[0]
+    final fun dispose() // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.dispose|dispose(){}[0]
     final fun peerTook(): kotlin/Int // com.ditchoom.io.testkit.datagram/MemoryDatagramRig.peerTook|peerTook(){}[0]
+}
+
+final class com.ditchoom.io.testkit.datagram/RigMemory : com.ditchoom.buffer/BufferFactory { // com.ditchoom.io.testkit.datagram/RigMemory|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.io.testkit.datagram/RigMemory.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
+
+    final val allocatesNativeMemory // com.ditchoom.io.testkit.datagram/RigMemory.allocatesNativeMemory|{}allocatesNativeMemory[0]
+        final fun <get-allocatesNativeMemory>(): kotlin/Boolean // com.ditchoom.io.testkit.datagram/RigMemory.allocatesNativeMemory.<get-allocatesNativeMemory>|<get-allocatesNativeMemory>(){}[0]
+    final val live // com.ditchoom.io.testkit.datagram/RigMemory.live|{}live[0]
+        final fun <get-live>(): kotlin/Int // com.ditchoom.io.testkit.datagram/RigMemory.live.<get-live>|<get-live>(){}[0]
+
+    final fun allocate(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.testkit.datagram/RigMemory.allocate|allocate(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteOrder){}[0]
+    final fun freeAll() // com.ditchoom.io.testkit.datagram/RigMemory.freeAll|freeAll(){}[0]
+    final fun wrap(kotlin/ByteArray, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.testkit.datagram/RigMemory.wrap|wrap(kotlin.ByteArray;com.ditchoom.buffer.ByteOrder){}[0]
 }
 
 final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink|null[0]

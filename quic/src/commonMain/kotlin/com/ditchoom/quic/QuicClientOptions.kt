@@ -58,7 +58,7 @@ class QuicClientOptions
         val sessionStore: QuicSessionStore,
         /**
          * Under [ClientMigration.WhenPossible], whether a second link is kept attached, or asked for
-         * once the path's answers are late, for the connection to move onto. Defaults to [StandbyLink.OnDemand]; [QuicConnection.changeStandbyLink] changes it while
+         * once the path's answers are late, for the connection to move onto. Defaults to [StandbyLink.OnDemand]; [QuicNetwork.Moves.changeStandbyLink] changes it while
          * the connection runs. A connect asking for [StandbyLink.KeepReady] is refused with
          * [QuicRefusal.Platform.StandbyLinkNotHeld] where no standby link can be held (every platform but Android with a socket that
          * can be pinned) and under [ClientMigration.Never].

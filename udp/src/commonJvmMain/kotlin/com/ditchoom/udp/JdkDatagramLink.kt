@@ -334,8 +334,26 @@ internal class JdkDatagramLink(
         leave(handoff)
     }
 
+    /**
+     * Any thread. Where a loop watches the socket, the loop closes the channel when it lets go of it, as [QnetDatagramLink] does: the JDK
+     * takes the channel's state lock across the work of a close (a group's membership drop among it), and a loop that reads, sends or
+     * registers on the channel waits for that lock; a closing thread that is descheduled inside it would hold up every link of the loop.
+     * With nobody inside, the caller closes it here, as no loop has it.
+     */
     override fun close(): LinkClosed {
         closed = true
+        return when (handoff.closeAndExit()) {
+            LastOutHandoff.Shut.AlreadyClosed -> LinkClosed.Closed
+            LastOutHandoff.Shut.LastOut -> release()
+            LastOutHandoff.Shut.OthersInside -> {
+                seat.linkClosed()
+                LinkClosed.Closed
+            }
+        }
+    }
+
+    /** Closes the channel and gives the tail back, once: by whichever party is last out of a closed link. */
+    private fun release(): LinkClosed {
         val result =
             try {
                 channel.close()
@@ -343,11 +361,12 @@ internal class JdkDatagramLink(
             } catch (e: IOException) {
                 LinkClosed.Failed(refusalOf(e, 0).forClose())
             }
-        closeHandoff()
+        giveBack(tail)
+        tail = Tail.None
         return result
     }
 
-    /** Marks the link closed for receivers; the party that is last out, which may be this one, gives the tail back. */
+    /** Marks the link closed for receivers; the party that is last out, which may be this one, closes the channel and gives the tail back. */
     private fun closeHandoff() {
         if (handoff.close() === LastOutHandoff.Closing.Admitted) {
             seat.linkClosed()
@@ -356,10 +375,7 @@ internal class JdkDatagramLink(
     }
 
     private fun leave(held: LastOutHandoff) {
-        if (held.exit() === LastOutHandoff.Departure.LastOut) {
-            giveBack(tail)
-            tail = Tail.None
-        }
+        if (held.exit() === LastOutHandoff.Departure.LastOut) release()
     }
 
     /**

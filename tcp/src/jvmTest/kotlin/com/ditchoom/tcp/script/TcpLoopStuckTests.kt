@@ -12,12 +12,14 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.LoopDebt
 import com.ditchoom.io.LoopStands
-import com.ditchoom.io.StuckLoopFact
+import com.ditchoom.io.LoopStepSeen
+import com.ditchoom.io.LoopStuck
 import com.ditchoom.io.TurnPart
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.loop.testkit.LookSchedule
 import com.ditchoom.io.loop.testkit.script.ScriptedLoop
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
@@ -42,12 +44,12 @@ class TcpLoopStuckTests {
         return rig.connect(config).also { it.itsReads.observe(config.watch, Where.Link(name), Tcp) }
     }
 
-    private fun stuck(): List<StuckLoopFact> =
+    private fun stuck(): List<LoopStuck> =
         recorder
             .recording()
             .of(Tcp)
             .map { it.fact }
-            .filterIsInstance<StuckLoopFact>()
+            .filterIsInstance<LoopStuck>()
 
     @Test
     fun aLoopThatACallbackHoldsIsToldToEveryObservedConnectionOnItAndAnIdleOneIsNot() {
@@ -74,7 +76,15 @@ class TcpLoopStuckTests {
         assertEquals(Level.Problem, facts.first().level)
         assertIs<TurnPart.Serving>(assertIs<LoopStands.InTurn>(report.stands).part)
         assertEquals(listOf(LoopDebt.Turn, LoopDebt.Seats(1)), report.owes.all)
-        assertTrue("seat-served" in report.steps.lines().last(), report.steps)
+        assertIs<LoopStepSeen.SeatServed>(report.steps.last(), "${report.steps}")
+        // What an app's observer does with it: the fact is a LoopStuck to a `when`, whichever layer told it.
+        val told: Observed = facts.first()
+        val named =
+            when (told) {
+                is LoopStuck -> "stuck ${told.report.loop}"
+                else -> "something else"
+            }
+        assertTrue(named.startsWith("stuck "), named)
     }
 
     private companion object {

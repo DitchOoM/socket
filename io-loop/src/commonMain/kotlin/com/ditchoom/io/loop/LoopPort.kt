@@ -290,7 +290,7 @@ class LoopPort<W : InboxItem<W>, E>(
             bound: Long,
         ): StuckLoop {
             val steps = recorder.read()
-            return StuckLoop(name, steps.thread, stuck.stands, stuck.owes, still.nanoseconds, bound.nanoseconds, steps.text(time.now()))
+            return StuckLoop(name, steps.thread, stuck.stands, stuck.owes, still.nanoseconds, bound.nanoseconds, steps.seen(time.now()))
         }
     }
 
