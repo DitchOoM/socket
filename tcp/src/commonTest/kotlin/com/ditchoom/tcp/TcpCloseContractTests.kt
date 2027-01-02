@@ -34,8 +34,16 @@ import kotlin.test.fail
 /** What a close says, on this platform's own engine over loopback: the JVM and Android selector loop, Network.framework, Node, epoll. */
 class TcpCloseContractTests :
     TcpCloseContract(
-        RealEngineRig(LoopbackPairs(tls = false), sees = if (engineNeverSeesArrival) CloseSees.Never else CloseSees.MayNot),
+        WhereTcpIs(RealEngineRig(LoopbackPairs(tls = false), sees = if (engineNeverSeesArrival) CloseSees.Never else CloseSees.MayNot)),
     )
+
+/** [rig] on a platform that gives an app sockets; a browser and Wasm have none, and no case to run. */
+private class WhereTcpIs(
+    private val rig: TcpCloseRig,
+) : TcpCloseRig by rig {
+    override fun run(body: suspend CoroutineScope.(pairs: ContractFactory<TcpPair>) -> Unit): TestResult =
+        if (tcpAvailable()) rig.run(body) else runTest { }
+}
 
 /** The same cases on the test kit's fake network, which sees what its peer took: a close that lost nothing is `Clean.Confirmed`, exactly. */
 class FakeNetworkCloseContractTests : TcpCloseContract(FakeNetworkCloseRig())

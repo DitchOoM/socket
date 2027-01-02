@@ -15,6 +15,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,7 @@ class WriteOwnershipTests {
             peer.awaitAccepted()
             body(client)
         } finally {
-            client.close()
+            client.close(Shutdown.DEFAULT_WITHIN)
             peer.close()
         }
     }
@@ -81,7 +82,7 @@ class WriteOwnershipTests {
     fun aWriteOnAClosedConnectionIsRefusedAndThePayloadStaysWithTheCaller() =
         runTestNoTimeSkipping {
             withClient { client ->
-                client.close()
+                client.close(Shutdown.DEFAULT_WITHIN)
                 val payload = payloads.payload(SMALL)
                 assertTrue(!client.write(payload).isOk(), "a write on a closed connection was accepted")
                 payloads.assertStillTheCallers("refused write", payload, SMALL)
@@ -130,7 +131,7 @@ class WriteOwnershipTests {
             withClient { client ->
                 assertTrue(client.write(payloads.segments(SMALL)).isOk(), "the write was refused")
                 // Closing the connection ends whatever it still held of them.
-                client.close()
+                client.close(Shutdown.DEFAULT_WITHIN)
                 payloads.assertTheLibraryGaveBack("accepted segments")
             }
         }
@@ -139,7 +140,7 @@ class WriteOwnershipTests {
     fun segmentsRefusedAreStillTheLibrarysToGiveBack() =
         runTestNoTimeSkipping {
             withClient { client ->
-                client.close()
+                client.close(Shutdown.DEFAULT_WITHIN)
                 assertTrue(!client.write(payloads.segments(SMALL)).isOk(), "a write on a closed connection was accepted")
                 payloads.assertTheLibraryGaveBack("refused segments")
             }
@@ -157,7 +158,7 @@ class WriteOwnershipTests {
                     }
                 withTimeoutOrNull(PARKED) { writing.join() }
                 writing.cancelAndJoin()
-                client.close()
+                client.close(Shutdown.DEFAULT_WITHIN)
                 payloads.assertTheLibraryGaveBack("cancelled segments")
             }
         }

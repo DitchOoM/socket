@@ -18,9 +18,12 @@ import com.ditchoom.transport.ConnectionScope;
 import com.ditchoom.transport.OnThrow;
 import com.ditchoom.transport.Shutdown;
 import com.ditchoom.transport.TransportConfig;
+import java.lang.invoke.MethodHandle;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import kotlin.Unit;
+import kotlin.time.DurationKt;
+import kotlin.time.DurationUnit;
 import kotlinx.coroutines.CoroutineScopeKt;
 import kotlinx.coroutines.Dispatchers;
 
@@ -173,8 +176,27 @@ final class Net implements AutoCloseable {
 
         /** Graceful: what was written is delivered, then our FIN, then the peer's rest is drained. */
         CompletableFuture<Object> closeGracefully() {
-            return Suspend.future(c -> tcp.close((kotlin.coroutines.Continuation) c));
+            return Suspend.future(
+                    c -> {
+                        try {
+                            return (Object) CLOSE_WITHIN.invoke(tcp, TEN_SECONDS, (kotlin.coroutines.Continuation) c);
+                        } catch (Throwable t) {
+                            throw new IllegalStateException(t);
+                        }
+                    });
         }
+
+        /** TcpConnection.close takes a kotlin.time.Duration: a bare long and a mangled name for Java (as Quic.java's connect). */
+        private static final MethodHandle CLOSE_WITHIN =
+                Reflect.handle(
+                        TcpConnection.class,
+                        "close-VtjQ1oo",
+                        false,
+                        Object.class,
+                        long.class,
+                        kotlin.coroutines.Continuation.class);
+
+        private static final long TEN_SECONDS = DurationKt.toDuration(10L, DurationUnit.SECONDS);
 
         @Override
         public void close() {
